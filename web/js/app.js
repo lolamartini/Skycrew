@@ -2,12 +2,13 @@
 // model.js = what a project is · path.js = flight maths · presets.js = ready-made moves
 // stage.js = 3D drawing · fly.js = flying by hand · exporters.js = files for drones
 
-import { uid, KINDS, COLORS, DRONES, ASPECTS, aspectOf, aimPoint, lensName, newThing, emptyProject, validProject, shotDuration } from './model.js';
-import { clamp, poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch } from './path.js';
+import { uid, KINDS, COLORS, DRONES, ASPECTS, PACES, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration } from './model.js';
+import { clamp, poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, aimAt, groundAt, setWorld } from './path.js';
+import { scenery, LOCATIONS, timeName } from './terrain.js';
 import { PRESETS, defaults, compassName } from './presets.js';
 import { ADAPTERS, canRun } from './exporters.js';
 import { createStage } from './stage.js';
-import { createFly } from './fly.js';
+import { createFly, LAYOUTS } from './fly.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -17,9 +18,25 @@ const fmtT = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0'
 const STORE = 'skycrew-project';
 const IDLE = { x: 0, y: 3, z: 14, yaw: 0, pitch: -5, focal: 24, speed: 0 };
 
-const S = { project: null, shotId: null, t: 0, selKey: null, selThing: null, mode: 'plan', view: 'director', playing: false, rec: null, flyPose: null, poseDirty: true };
+const S = { project: null, shotId: null, t: 0, selKey: null, selThing: null, selWalk: null, playAll: false, mode: 'plan', view: 'director', playing: false, rec: null, flyPose: null, poseDirty: true };
 const derived = new Map();
-let history = [], hi = -1, drag = null, lastT = -1;
+let history = [], hi = -1, drag = null, lastT = -1, lastLook = '', padSeen = null;
+// Controller choices belong to this computer, not to the film, so they live in the browser's own storage.
+const PAD = { layout: 'game', invertY: false, overlay: true };
+try { Object.assign(PAD, JSON.parse(localStorage.getItem('skycrew-pad')) || {}); } catch { /* keep the defaults */ }
+if (!LAYOUTS[PAD.layout]) PAD.layout = 'game';
+const savePad = () => { try { localStorage.setItem('skycrew-pad', JSON.stringify(PAD)); } catch { /* not saved, still works */ } renderChrome(); };
+const PAD_ART = `<svg viewBox="0 0 200 120" aria-hidden="true"><path d="M52 22h96c22 0 34 16 40 44 5 24 4 44-10 44-12 0-18-12-28-26H50c-10 14-16 26-28 26-14 0-15-20-10-44 6-28 18-44 40-44z" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.55)" stroke-width="2"/>
+  <rect x="36" y="10" width="34" height="9" rx="4" class="hl"/><rect x="130" y="10" width="34" height="9" rx="4" class="hl"/>
+  <circle cx="72" cy="72" r="13" class="hl"/><circle cx="128" cy="72" r="13" class="hl"/>
+  <path d="M44 40h8v-8h8v8h8v8h-8v8h-8v-8h-8z" fill="rgba(255,255,255,.3)"/>
+  <circle cx="150" cy="30" r="5" class="hl"/><circle cx="150" cy="58" r="5" class="hl"/><circle cx="136" cy="44" r="5" fill="rgba(255,255,255,.3)"/><circle cx="164" cy="44" r="5" fill="rgba(255,255,255,.3)"/></svg>`;
+function padOverlay() {
+  const L = LAYOUTS[PAD.layout], chip = (k, what) => `<div><kbd>${k}</kbd><span>${what}</span></div>`;
+  return `<div class="pad"><div class="pad-col">${chip('L2', 'Zoom out')}${chip('L1', L.l1)}${chip('Left stick', L.left)}</div>${PAD_ART}
+    <div class="pad-col right">${chip('R2', 'Zoom in')}${chip('R1', L.r1)}${chip('△', 'Record')}${chip('✕', 'Keyframe')}${chip('Right stick', L.right)}</div></div>
+    <div class="pad-foot">${L.name} layout · change it below the picture · <kbd>H</kbd> hides this</div>`;
+}
 
 const shot = () => S.project.shots.find((s) => s.id === S.shotId) || null;
 const thing = (id) => S.project.things.find((t) => t.id === id) || null;
@@ -27,12 +44,13 @@ const thing = (id) => S.project.things.find((t) => t.id === id) || null;
 // ---------------------------------------------------------------- project
 
 function bake(sh, target) { // store the heading and tilt that look at the target, so unlocking the camera doesn't jump
-  const aim = aimPoint(target);
-  for (const k of sh.keys) { const yp = yawPitchTo(k, aim); if (yp.yaw !== null) k.yaw = r2(yp.yaw); k.pitch = r2(yp.pitch); }
+  for (const k of sh.keys) { const yp = yawPitchTo(k, aimAt(target, k.t)); if (yp.yaw !== null) k.yaw = r2(yp.yaw); k.pitch = r2(yp.pitch); }
 }
 function makeShot(preset, targetId, P) {
   const target = thing(targetId);
-  const built = preset.build(target ? { x: target.x, z: target.z } : { x: 0, z: 0 }, { ...defaults(preset), ...P }, S.project.drone);
+  const c = target ? { x: target.x, z: target.z } : { x: 0, z: 0 }, lift = r2(groundAt(c.x, c.z));
+  const built = preset.build(c, { ...defaults(preset), ...P }, S.project.drone, target);
+  if (lift) for (const k of built.keys) k.y = r2(k.y + lift); // the subject is standing on a hill
   const sh = { id: uid(), name: preset.name + (target ? ' · ' + target.name : ''), lookAt: built.lookAt && target ? target.id : null, keys: built.keys };
   if (built.lookAt) bake(sh, target || { kind: 'person', x: 0, z: 0 });
   return sh;
@@ -47,11 +65,14 @@ function demoProject() {
   add('block', -17, -15, 'Cabin');
   add('tree', 14, -15, 'Pine', { size: 1.1 }); add('tree', 23, -4, 'Tall pine', { size: 1.5 }); add('tree', -13, 13, 'Young pine', { size: 0.8 });
   add('tree', 26, 9, 'Far pine', { size: 1.2 }); add('tree', -25, 3, 'West pine', { size: 1.3 });
-  p.shots.push(makeShot(PRESETS[0], hero.id, {}), makeShot(PRESETS[1], hero.id, { from: 135 }));
+  const runner = add('person', -20, 18, 'Runner', { color: COLORS[1], pace: 3, walk: [{ x: 10, z: 26 }, { x: 30, z: 14 }] });
+  const P = (id) => PRESETS.find((q) => q.id === id);
+  p.shots.push(makeShot(P('orbit'), hero.id, {}), makeShot(P('reveal'), hero.id, { from: 135 }), makeShot(P('follow'), runner.id, {}));
   return p;
 }
 
 function recompute(all = true) {
+  setWorld(scenery(S.project.settings.location));
   const live = new Set();
   for (const s of S.project.shots) {
     live.add(s.id);
@@ -65,7 +86,9 @@ const D = () => derived.get(S.shotId) || { samples: [], issues: [] };
 
 function syncStage() {
   const d = D();
-  stage.sync(S.project, shot(), d.samples, d.issues, { key: S.selKey, thing: S.selThing });
+  stage.sync(S.project, shot(), d.samples, d.issues, { key: S.selKey, thing: S.selThing, walk: S.selWalk }, S.t);
+  const look = S.project.settings.location + '@' + S.project.settings.time;
+  if (look !== lastLook) { lastLook = look; stage.setTime(S.project.settings.time, true); }
   S.poseDirty = true;
 }
 // Quick update while something is being dragged: no list rebuilds.
@@ -90,10 +113,11 @@ function fixSelection() {
   const sh = shot();
   if (!sh || S.selKey == null || S.selKey >= sh.keys.length) S.selKey = null;
   if (!thing(S.selThing)) S.selThing = null;
+  if (!S.selThing || !(thing(S.selThing).walk || [])[S.selWalk]) S.selWalk = null;
   S.t = clamp(S.t, 0, sh ? shotDuration(sh) : 0);
 }
 function loadProject(p, note) {
-  S.project = p; S.shotId = null; S.selKey = null; S.selThing = null; S.t = 0; S.playing = false;
+  S.project = upgrade(p); S.shotId = null; S.selKey = null; S.selThing = null; S.t = 0; S.playing = false;
   fixSelection(); commit();
   if (note) toast(note);
 }
@@ -104,7 +128,7 @@ function renderAll() {
   $('#proj-name').value = S.project.name;
   $('#aspect').value = S.project.settings.aspect;
   $('#undo').disabled = hi <= 0; $('#redo').disabled = hi >= history.length - 1;
-  renderShots(); renderThings(); renderInspector(); renderChecks(); renderTimeline(); renderChrome();
+  renderShots(); renderThings(); renderScene(); renderInspector(); renderChecks(); renderTimeline(); renderChrome();
 }
 function renderShots() {
   $('#shots').innerHTML = S.project.shots.map((s, i) => {
@@ -120,6 +144,12 @@ function renderThings() {
   $('#things').innerHTML = S.project.things.map((t) => `<div class="card slim ${t.id === S.selThing ? 'on' : ''}" data-thing="${t.id}">
     <span class="ico">${KINDS[t.kind].icon}</span><span class="nm">${esc(t.name)}</span>
     ${t.kind === 'person' ? `<span class="sw" style="background:${esc(t.color)}"></span>` : ''}</div>`).join('') || '<p class="hint">Your set is empty.</p>';
+}
+
+function renderScene() {
+  const st = S.project.settings;
+  $('#scene').innerHTML = `${row('Location', `<select id="loc">${Object.entries(LOCATIONS).map(([id, L]) => `<option value="${id}" ${id === st.location ? 'selected' : ''}>${L.name}</option>`).join('')}</select>`)}
+    ${row('Light', `<input type="range" id="tod" min="5" max="19.5" step="0.1" value="${st.time}"><output>${timeName(st.time)}</output>`)}`;
 }
 
 // ---------------------------------------------------------------- inspector
@@ -141,6 +171,10 @@ function renderInspector() {
       ${slider('thing.size', 'Size', th.size || 1, 0.5, 3, 0.1, outText['thing.size'](th.size || 1))}
       ${th.kind === 'person' ? row('Colour', `<span class="swatches">${COLORS.map((c) => `<button class="sw ${c === th.color ? 'on' : ''}" data-color="${c}" style="background:${c}"></button>`).join('')}</span>`) : ''}
       <p class="hint">Drag the arrows in the 3D view to move it.</p>
+      ${th.kind === 'person' ? `<h2 class="sub2">Movement</h2>
+        ${(th.walk || []).length ? row('Pace', `<select data-c="thing.pace">${PACES.map((q) => `<option value="${q.v}" ${q.v === (th.pace || 1.4) ? 'selected' : ''}>${q.label} · ${q.v} m/s</option>`).join('')}</select>`) : ''}
+        <p class="hint">${(th.walk || []).length ? `Moves through ${th.walk.length} point${th.walk.length > 1 ? 's' : ''} from the start of every shot. Click a white disc to move it.` : 'Stands still. Add a walk point and they will move there during each shot.'}</p>
+        <div class="pair"><button data-act="add-walk">＋ Add walk point</button>${S.selWalk != null ? '<button data-act="del-walk">Remove this point</button>' : (th.walk || []).length ? '<button data-act="clear-walk">Stand still</button>' : ''}</div>` : ''}
       <button data-act="del-thing" class="danger">Remove from set</button></section>`;
   }
   if (sh) {
@@ -149,7 +183,8 @@ function renderInspector() {
       ${row('Name', `<input type="text" data-c="shot.name" value="${esc(sh.name)}">`)}
       ${row('Keep camera on', `<select data-c="shot.lookAt"><option value="">Nobody (aim by hand)</option>${p.things.map((t) => `<option value="${t.id}" ${t.id === sh.lookAt ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`)}
       ${num('shot.duration', 'Length', f1(shotDuration(sh)), 1, 600, 0.5, 's')}
-      <p class="hint">Changing the length stretches the whole move: longer means slower and smoother.</p></section>`;
+      <p class="hint">Changing the length stretches the whole move: longer means slower and smoother.</p>
+      ${sh.source ? `<p class="hint">Made from a recorded flight, shown as the faint white line. Duplicate this shot (⧉) to try a variation.</p><button data-act="reset-source">Back to the original recording</button>` : ''}</section>`;
     if (k) {
       const fixed = d.focalMin === d.focalMax;
       h += `<section><h2><span class="dia"></span> Keyframe ${S.selKey + 1} of ${sh.keys.length}</h2>
@@ -205,7 +240,7 @@ function applyField(f, el) {
   } else if (group === 'thing') {
     const th = thing(S.selThing);
     if (!th) return;
-    th[name] = name === 'name' ? v.trim() || KINDS[th.kind].label : v;
+    th[name] = name === 'name' ? v.trim() || KINDS[th.kind].label : name === 'pace' ? Number(v) : v;
   } else if (group === 'drone') {
     if (name === 'profile') Object.assign(p.drone, { profile: v }, DRONES[v]);
     else { p.drone[name] = v; if (p.drone.focalMax < p.drone.focalMin) p.drone[name === 'focalMin' ? 'focalMax' : 'focalMin'] = v; }
@@ -250,7 +285,7 @@ function timeAt(e) {
 function seek(t) { S.t = clamp(t, 0, shotDuration(shot() || { keys: [] })); S.playing = false; renderChrome(); }
 function selectKey(i) {
   const sh = shot();
-  S.selKey = i; S.selThing = null;
+  S.selKey = i; S.selThing = null; S.selWalk = null;
   if (i != null && sh.keys[i]) { S.t = sh.keys[i].t; S.playing = false; }
   renderInspector(); renderThings(); light(); renderChrome();
 }
@@ -284,6 +319,16 @@ function delKey() {
   if (off > 0) for (const k of sh.keys) k.t = r2(k.t - off);
   S.selKey = null; fixSelection(); commit();
 }
+function addWalk() {
+  const th = thing(S.selThing);
+  if (!th) return;
+  th.walk = th.walk || []; th.pace = th.pace || 1.4;
+  const a = th.walk[th.walk.length - 1] || th, b = th.walk[th.walk.length - 2] || (th.walk.length ? th : { x: a.x - 1, z: a.z });
+  const len = Math.hypot(a.x - b.x, a.z - b.z) || 1;
+  th.walk.push({ x: r2(a.x + ((a.x - b.x) / len) * 8), z: r2(a.z + ((a.z - b.z) / len) * 8) });
+  S.selWalk = th.walk.length - 1; S.selKey = null; S.t = 0;
+  commit(); toast('Walk point added. Drag its arrows to place it.');
+}
 function delThing() {
   const id = S.selThing;
   if (!id) return;
@@ -311,7 +356,10 @@ function stopRecording() {
   if (!rec || rec.t < 1.5) { renderChrome(); return toast('That take was too short to keep.'); }
   rec.samples.push({ t: rec.t, ...S.flyPose });
   const n = S.project.shots.filter((s) => s.name.startsWith('Flown take')).length + 1;
-  const sh = { id: uid(), name: `Flown take ${n}`, lookAt: null, keys: simplify(rec.samples) };
+  // The recording itself is kept beside the keyframes, so the shot can always be compared with what was really flown.
+  // A real drone's flight log can come in the same way: as a `source` with samples [t, x, y, z, yaw, pitch, focal].
+  const source = { kind: 'sim', rate: 10, samples: rec.samples.map((q) => [q.t, q.x, q.y, q.z, q.yaw, q.pitch, q.focal].map(r2)) };
+  const sh = { id: uid(), name: `Flown take ${n}`, lookAt: null, keys: simplify(rec.samples), source };
   S.project.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.t = 0;
   S.mode = 'plan'; fly.setActive(false);
   commit();
@@ -410,7 +458,7 @@ function renderChrome() {
   for (const b of document.querySelectorAll('#mode button')) b.classList.toggle('on', b.dataset.mode === S.mode);
   document.body.dataset.mode = S.mode; document.body.dataset.view = S.view;
   $('#play').textContent = S.playing ? '⏸' : '▶';
-  $('#play').disabled = $('#rewind').disabled = fly_;
+  $('#play').disabled = $('#rewind').disabled = $('#play-all').disabled = fly_;
   $('#record').hidden = !fly_;
   $('#record').textContent = S.rec ? '■ Stop recording' : '● Record flight';
   $('#record').classList.toggle('live', !!S.rec);
@@ -422,7 +470,12 @@ function renderChrome() {
   if (pa >= 1) { pip.style.width = 'clamp(200px, 32%, 440px)'; pip.style.height = 'auto'; } else { pip.style.height = 'min(62%, 420px)'; pip.style.width = 'auto'; }
   $('#frame').classList.toggle('small', S.view === 'director');
   $('#hud-name').textContent = fly_ ? 'Free flight' : shot() ? shot().name : '';
-  $('#fly-help').innerHTML = fly_ ? `<b>You're flying ✦</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Q</kbd><kbd>E</kbd> turn · <kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>↑</kbd><kbd>↓</kbd> tilt camera · <kbd>Z</kbd><kbd>X</kbd> zoom · <kbd>K</kbd> keyframe · <kbd>R</kbd> record` : '';
+  $('#pad-tools').hidden = !fly_;
+  $('#pad-layout').value = PAD.layout; $('#pad-invert').checked = PAD.invertY;
+  $('#pad-invert').parentElement.hidden = PAD.layout !== 'game';
+  $('#pad-overlay').classList.toggle('on', PAD.overlay);
+  $('#fly-help').classList.toggle('wide', fly_ && !!padSeen && PAD.overlay);
+  $('#fly-help').innerHTML = !fly_ ? '' : padSeen ? (PAD.overlay ? padOverlay() : `<b>You're flying ✦</b> ${LAYOUTS[PAD.layout].name} layout · <kbd>H</kbd> shows the controls`) : `<b>You're flying ✦</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Q</kbd><kbd>E</kbd> turn · <kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>↑</kbd><kbd>↓</kbd> tilt camera · <kbd>Z</kbd><kbd>X</kbd> zoom · <kbd>K</kbd> keyframe · <kbd>R</kbd> record <span class="dimmer">· or plug in a controller</span>`;
   stage.invalidate();
 }
 function updateHud(pose) {
@@ -439,14 +492,14 @@ function currentPose() {
 
 // ---------------------------------------------------------------- the loop: runs every screen refresh, draws only on change
 
-let prev = performance.now(), padSeen = null;
+let prev = performance.now();
 function frame(now) {
   const real = Math.min(0.5, (now - prev) / 1000), dt = Math.min(0.1, real); // playback keeps real time; flying takes small steps
   prev = now;
   if (S.mode === 'fly') {
     const inp = fly.read();
-    if (fly.step(S.flyPose, inp, dt, S.project.drone)) S.poseDirty = true;
-    if (inp.pad !== padSeen) { padSeen = inp.pad; $('#pad-status').textContent = inp.pad ? '🎮 Controller connected' : 'No controller found: keyboard works too'; }
+    if (fly.step(S.flyPose, inp, dt, S.project.drone, groundAt(S.flyPose.x, S.flyPose.z)) || S.rec) S.poseDirty = true;
+    if (inp.pad !== padSeen) { padSeen = inp.pad; $('#pad-status').textContent = inp.pad ? '🎮 Controller connected' : 'No controller found: keyboard works too'; renderChrome(); }
     if (inp.pressed.key) addKey();
     if (inp.pressed.rec) toggleRecord();
     if (S.rec) {
@@ -456,7 +509,11 @@ function frame(now) {
   } else if (S.playing) {
     const dur = shotDuration(shot() || { keys: [] });
     S.t += real;
-    if (S.t >= dur) { S.t = dur; S.playing = false; renderChrome(); }
+    if (S.t >= dur) {
+      const next = S.playAll && S.project.shots[S.project.shots.indexOf(shot()) + 1];
+      if (next) { S.shotId = next.id; S.selKey = null; S.t = 0; full(); }
+      else { S.t = dur; S.playing = false; S.playAll = false; renderChrome(); }
+    }
   }
   if (S.t !== lastT) {
     lastT = S.t; S.poseDirty = true;
@@ -467,7 +524,7 @@ function frame(now) {
   if (S.poseDirty) {
     S.poseDirty = false;
     const pose = currentPose();
-    stage.setPose(pose, S.project, S.mode === 'fly' ? null : shot(), aspectOf(S.project));
+    stage.setPose(pose, S.project, S.mode === 'fly' ? null : shot(), aspectOf(S.project), S.rec ? S.rec.t : S.t);
     updateHud(pose);
   }
   stage.render();
@@ -476,14 +533,16 @@ function frame(now) {
 
 // ---------------------------------------------------------------- wiring
 
-const fly = createFly();
+const fly = createFly(() => PAD);
 const stage = createStage($('#stage'), {
   onPick(p) {
     if (S.mode === 'fly') return;
     if (p && p.key != null) return selectKey(p.key);
-    S.selKey = null; S.selThing = p ? p.thing : null;
-    renderInspector(); renderThings(); light();
+    S.selKey = null; S.selThing = p ? p.thing : null; S.selWalk = p && p.walk != null ? p.walk : null;
+    if (S.selThing && (thing(S.selThing).walk || []).length) { S.t = 0; S.playing = false; }
+    renderInspector(); renderThings(); light(); renderChrome();
   },
+  onWalkMoved(id, i, pos) { const w = thing(id).walk[i]; w.x = r2(pos.x); w.z = r2(pos.z); light(true); },
   onKeyMoved(i, pos) {
     const k = shot().keys[i];
     k.x = r2(pos.x); k.y = r2(pos.y); k.z = r2(pos.z);
@@ -514,10 +573,30 @@ $('#file').onchange = async (e) => {
 $('#export').onclick = exportDialog;
 $('#add-shot').onclick = () => presetDialog();
 $('#pip').onclick = () => setView(S.view === 'director' ? 'drone' : 'director');
-$('#play').onclick = () => togglePlay();
+$('#play').onclick = () => { S.playAll = false; togglePlay(); };
+$('#play-all').onclick = () => {
+  if (!S.project.shots.length || S.mode === 'fly') return;
+  S.shotId = S.project.shots[0].id; S.selKey = null; S.selThing = null; S.t = 0; S.playAll = true; S.playing = true;
+  if (S.view !== 'drone') setView('drone');
+  full();
+};
+$('#scene').addEventListener('input', (e) => {
+  if (e.target.id !== 'tod') return;
+  S.project.settings.time = Number(e.target.value);
+  e.target.nextElementSibling.textContent = timeName(S.project.settings.time);
+  lastLook = ''; stage.setTime(S.project.settings.time, false);
+});
+$('#scene').addEventListener('change', (e) => {
+  if (e.target.id === 'loc') { S.project.settings.location = e.target.value; S.project.settings.time = LOCATIONS[e.target.value].time; }
+  commit();
+});
 $('#rewind').onclick = () => seek(0);
 $('#add-key').onclick = addKey;
 $('#record').onclick = toggleRecord;
+$('#pad-layout').innerHTML = Object.entries(LAYOUTS).map(([id, L]) => `<option value="${id}">${L.name}</option>`).join('');
+$('#pad-layout').onchange = (e) => { PAD.layout = e.target.value; PAD.overlay = true; savePad(); e.target.blur(); };
+$('#pad-invert').onchange = (e) => { PAD.invertY = e.target.checked; savePad(); e.target.blur(); };
+$('#pad-overlay').onclick = () => { PAD.overlay = !PAD.overlay; savePad(); };
 function togglePlay() {
   const sh = shot();
   if (!sh || sh.keys.length < 2 || S.mode === 'fly') return;
@@ -537,9 +616,10 @@ $('#shots').onclick = (e) => {
 $('#things').onclick = (e) => {
   const card = e.target.closest('[data-thing]');
   if (!card) return;
-  S.selThing = card.dataset.thing; S.selKey = null;
+  S.selThing = card.dataset.thing; S.selKey = null; S.selWalk = null;
   const t = thing(S.selThing);
-  stage.focusOn({ x: t.x, y: 2, z: t.z });
+  if ((t.walk || []).length) { S.t = 0; S.playing = false; }
+  stage.focusOn({ x: t.x, y: groundAt(t.x, t.z) + 2, z: t.z });
   renderInspector(); renderThings(); light();
 };
 document.querySelector('.adders').onclick = (e) => {
@@ -569,6 +649,14 @@ right.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]'), color = e.target.closest('[data-color]'), issue = e.target.closest('[data-seek]');
   if (act && act.dataset.act === 'del-key') delKey();
   if (act && act.dataset.act === 'del-thing') delThing();
+  if (act && act.dataset.act === 'add-walk') addWalk();
+  if (act && act.dataset.act === 'del-walk') { thing(S.selThing).walk.splice(S.selWalk, 1); S.selWalk = null; commit(); }
+  if (act && act.dataset.act === 'clear-walk') { thing(S.selThing).walk = []; S.selWalk = null; commit(); }
+  if (act && act.dataset.act === 'reset-source') {
+    const sh = shot();
+    sh.keys = simplify(sh.source.samples.map(([t, x, y, z, yaw, pitch, focal]) => ({ t, x, y, z, yaw, pitch, focal })));
+    sh.lookAt = null; S.selKey = null; S.t = 0; commit(); toast('Back to the flight as it was recorded.');
+  }
   if (color) { thing(S.selThing).color = color.dataset.color; commit(); }
   if (issue) seek(Number(issue.dataset.seek));
 });
@@ -609,6 +697,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') return setMode(S.mode === 'fly' ? 'plan' : 'fly');
   if (e.code === 'KeyV') return setView(S.view === 'director' ? 'drone' : 'director');
   if (e.code === 'KeyK') return addKey();
+  if (e.code === 'KeyH' && S.mode === 'fly') { PAD.overlay = !PAD.overlay; return savePad(); }
   if (S.mode === 'fly') { if (e.code === 'KeyR') toggleRecord(); return; }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if (e.code === 'Delete' || e.code === 'Backspace') { if (S.selKey != null) delKey(); else if (S.selThing) delThing(); }
@@ -622,8 +711,8 @@ window.addEventListener('resize', () => { drawSpeed(); stage.invalidate(); });
 
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem(STORE)); } catch { /* nothing saved, or not readable */ }
-S.project = validProject(saved) ? saved : demoProject();
+S.project = validProject(saved) ? upgrade(saved) : demoProject();
 fixSelection();
 commit();
-window.skycrew = { S, stage, derived }; // for testing from the browser console
+window.skycrew = { S, stage, derived, fly, PAD }; // for testing from the browser console
 requestAnimationFrame(frame);

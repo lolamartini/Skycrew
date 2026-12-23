@@ -1,9 +1,14 @@
 // Skycrew flight simulator input: flying the drone by hand with a game controller or the keyboard.
 //
-// Controller (standard layout, "mode 2" like most drone remotes):
-//   left stick  up/down = climb/descend, left/right = turn
-//   right stick up/down = forward/back,  left/right = slide sideways
-//   LB / RB = tilt camera down / up,  LT / RT = zoom out / in,  A = drop a keyframe,  Y = start/stop recording
+// Two controller layouts (button names are PlayStation / Xbox):
+//   "game", like a first-person game:
+//     left stick = move (forward/back, slide left/right),  right stick = look (turn, tilt the camera)
+//     R1 / RB = up,  L1 / LB = down
+//   "drone", like most drone remotes ("mode 2"):
+//     left stick = up/down and turn,  right stick = move
+//     R1 / RB = tilt camera up,  L1 / LB = tilt camera down
+//   Both: R2 / RT = zoom in,  L2 / LT = zoom out,  ✕ / A = drop a keyframe,  △ / Y = start/stop recording.
+//   Browsers hide a controller until one of its buttons is pressed, so the first press "wakes" it.
 // Keyboard: W S A D move, Q E turn, Space up, Shift down, arrow up/down tilt, Z X zoom.
 
 import { clamp, norm360 } from './path.js';
@@ -11,7 +16,13 @@ import { clamp, norm360 } from './path.js';
 const DEG = Math.PI / 180;
 const dead = (v) => (Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88);
 
-export function createFly() {
+export const LAYOUTS = {
+  game: { name: 'Game style', left: 'Move', right: 'Look around', l1: 'Down', r1: 'Up' },
+  drone: { name: 'Drone remote', left: 'Up / down and turn', right: 'Move', l1: 'Tilt camera down', r1: 'Tilt camera up' },
+};
+
+// `settings()` returns the player's choices: { layout: 'game' | 'drone', invertY: boolean }.
+export function createFly(settings = () => ({ layout: 'game', invertY: false })) {
   const held = new Set();
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
   let active = false;
@@ -40,18 +51,22 @@ export function createFly() {
       tilt: k('ArrowUp', 'ArrowDown'), zoom: k('KeyX', 'KeyZ'), pressed: {}, pad: p ? p.id : null };
     if (p) {
       const b = p.buttons.map((x) => x.value || (x.pressed ? 1 : 0));
-      inp.yaw += dead(p.axes[0]); inp.u += -dead(p.axes[1]); inp.r += dead(p.axes[2]); inp.f += -dead(p.axes[3]);
-      inp.tilt += (b[5] || 0) - (b[4] || 0); inp.zoom += (b[7] || 0) - (b[6] || 0);
+      const cfg = settings(), lx = dead(p.axes[0]), ly = dead(p.axes[1]), rx = dead(p.axes[2]), ry = dead(p.axes[3]);
+      const bumpers = (b[5] || 0) - (b[4] || 0);
+      if (cfg.layout === 'drone') { inp.yaw += lx; inp.u += -ly; inp.r += rx; inp.f += -ry; inp.tilt += bumpers; }
+      else { inp.r += lx; inp.f += -ly; inp.yaw += rx; inp.tilt += (cfg.invertY ? ry : -ry) * 1.3; inp.u += bumpers; }
+      inp.zoom += (b[7] || 0) - (b[6] || 0);
       inp.pressed.key = b[0] > 0.5 && !(prevButtons[0] > 0.5);
       inp.pressed.rec = b[3] > 0.5 && !(prevButtons[3] > 0.5);
       prevButtons = b;
     }
-    for (const a of ['f', 'r', 'u', 'yaw', 'tilt', 'zoom']) inp[a] = clamp(inp[a], -1, 1);
+    for (const a of ['f', 'r', 'u', 'yaw', 'zoom']) inp[a] = clamp(inp[a], -1, 1);
+    inp.tilt = clamp(inp.tilt, -1.3, 1.3);
     return inp;
   }
 
   // Moves the drone for one frame. Speeds ease in and out so it feels like a real aircraft, not a cursor.
-  function step(pose, inp, dt, drone) {
+  function step(pose, inp, dt, drone, ground = 0) {
     const top = Math.min(drone.maxSpeed, 14) * 0.7, ease = Math.min(1, dt * 3.2);
     vel.f += (inp.f * top - vel.f) * ease;
     vel.r += (inp.r * top - vel.r) * ease;
@@ -61,8 +76,8 @@ export function createFly() {
     const y = pose.yaw * DEG;
     pose.x += (Math.sin(y) * vel.f + Math.cos(y) * vel.r) * dt;
     pose.z += (-Math.cos(y) * vel.f + Math.sin(y) * vel.r) * dt;
-    pose.y = Math.max(0.3, pose.y + vel.u * dt);
-    if (pose.y <= 0.3 && vel.u < 0) vel.u = 0;
+    pose.y = Math.max(ground + 0.3, pose.y + vel.u * dt);
+    if (pose.y <= ground + 0.3 && vel.u < 0) vel.u = 0;
     pose.pitch = clamp(pose.pitch + inp.tilt * 45 * dt, -90, 30);
     pose.focal = clamp(pose.focal * Math.exp(inp.zoom * 0.9 * dt), drone.focalMin, drone.focalMax);
     pose.speed = Math.hypot(vel.f, vel.r, vel.u);

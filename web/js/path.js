@@ -1,7 +1,32 @@
 // Skycrew flight maths: turning keyframes into a smooth flight, and checking that a drone can fly it.
 // Pure functions, no drawing, so they can be tested on their own (see web/tests.html).
 
-import { KINDS, aimPoint, shotDuration } from './model.js';
+import { KINDS, shotDuration } from './model.js';
+
+// The landscape the flight happens in. Flat until a location is set (see terrain.js).
+let ground = () => 0, sceneryHit = null;
+export function setWorld(world) { ground = world ? world.ground : () => 0; sceneryHit = world ? world.hit : null; }
+export const groundAt = (x, z) => ground(x, z);
+
+// Where a person or thing is at time t. Things with a walk path move along it at their pace, then stop.
+// `heading` is the compass direction they are moving in (null if they never move).
+export function thingAt(th, t = 0) {
+  const pts = th.walk;
+  if (!pts || !pts.length) return { x: th.x, z: th.z, heading: null };
+  let left = Math.max(0, t) * (th.pace || 1.4), a = { x: th.x, z: th.z }, heading = null;
+  for (const b of pts) {
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len > 1e-6) heading = norm360(Math.atan2(b.x - a.x, -(b.z - a.z)) / DEG);
+    if (left <= len && len > 0) return { x: a.x + ((b.x - a.x) * left) / len, z: a.z + ((b.z - a.z) * left) / len, heading };
+    left -= len; a = b;
+  }
+  return { x: a.x, z: a.z, heading };
+}
+// The point on a thing the camera looks at (chest height on a person), at time t.
+export function aimAt(th, t = 0) {
+  const p = thingAt(th, t), k = KINDS[th.kind] || KINDS.person;
+  return { x: p.x, y: ground(p.x, p.z) + k.aim * (th.size || 1), z: p.z };
+}
 
 export const DEG = Math.PI / 180;
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -58,7 +83,7 @@ export function poseAt(shot, t, things, prep) {
   let pitch = clamp(curve(p.t, p.pitch, t), -90, 45);
   const target = shot.lookAt && things.find((th) => th.id === shot.lookAt);
   if (target) {
-    const yp = yawPitchTo(pos, aimPoint(target));
+    const yp = yawPitchTo(pos, aimAt(target, t));
     if (yp.yaw !== null) yaw = yp.yaw;
     pitch = yp.pitch;
   }
@@ -105,23 +130,25 @@ export function checkShot(samples, project) {
       msg: (p) => `Turning too fast: ${Math.round(p)}° per second (limit ${Math.round(drone.maxYawRate)}). The picture would whip round.` },
     { kind: 'high', v: (s) => s.y, bad: (v) => v > settings.ceiling + 0.01,
       msg: (p) => `Too high: ${f1(p)} m, above your ${settings.ceiling} m ceiling.` },
-    { kind: 'low', v: (s) => -s.y, bad: (v) => -v < settings.floor - 0.01,
-      msg: (p) => `Too low: ${f1(-p)} m above the ground (your minimum is ${settings.floor} m).` },
+    { kind: 'low', v: (s) => ground(s.x, s.z) - s.y, bad: (v) => -v < settings.floor - 0.01,
+      msg: (p) => (p > 0 ? 'The path goes into the hillside. Raise it or move it.' : `Too low: ${f1(-p)} m above the ground (your minimum is ${settings.floor} m).`) },
     { kind: 'zoom', v: (s) => Math.max(s.focal - drone.focalMax, drone.focalMin - s.focal), bad: (v) => v > 0.5,
       msg: () => `The lens can't do this zoom: this drone covers ${drone.focalMin}–${drone.focalMax} mm.` },
   ];
   for (const th of things) {
     const k = KINDS[th.kind] || KINDS.person, sz = th.size || 1;
     if (th.kind === 'person') {
-      tests.push({ kind: 'close', v: (s) => -Math.hypot(s.x - th.x, s.z - th.z, Math.max(0, s.y - k.h * sz)),
+      tests.push({ kind: 'close', v: (s) => { const p = thingAt(th, s.t); return -Math.hypot(s.x - p.x, s.z - p.z, Math.max(0, s.y - ground(p.x, p.z) - k.h * sz)); },
         bad: (v) => -v < settings.safeDistance,
         msg: (p) => `Too close to ${th.name}: ${f1(-p)} m (keep at least ${settings.safeDistance} m from people).` });
     } else {
-      const r = k.r * sz + 1, top = k.h * sz + 1;
+      const r = k.r * sz + 1, top = ground(th.x, th.z) + k.h * sz + 1;
       tests.push({ kind: 'hit', v: (s) => (Math.abs(s.x - th.x) < r && Math.abs(s.z - th.z) < r && s.y < top ? 1 : 0),
         bad: (v) => v > 0, msg: () => `The path goes through ${th.name}. Move a keyframe around or above it.` });
     }
   }
+  if (sceneryHit) tests.push({ kind: 'trees', v: (s) => (sceneryHit(s.x, s.y, s.z) ? 1 : 0), bad: (v) => v > 0,
+    msg: () => 'The path goes through the trees around the set. Raise it above them or move it.' });
   const issues = [];
   for (const test of tests) {
     let open = null;

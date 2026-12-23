@@ -36,11 +36,6 @@ export const ASPECTS = [
 ];
 export const aspectOf = (project) => (ASPECTS.find((a) => a.id === project.settings.aspect) || ASPECTS[2]).v;
 
-export function aimPoint(thing) {
-  const k = KINDS[thing.kind] || KINDS.person;
-  return { x: thing.x, y: k.aim * (thing.size || 1), z: thing.z };
-}
-
 export function lensName(f) {
   if (f < 20) return 'ultra-wide';
   if (f < 35) return 'wide';
@@ -63,7 +58,7 @@ export function newThing(kind, x, z, n) {
 export function emptyProject() {
   return {
     format: FORMAT, version: VERSION, name: 'Untitled film',
-    settings: { aspect: '2.39', ceiling: 120, floor: 1, safeDistance: 3, home: { lat: null, lon: null } },
+    settings: { aspect: '2.39', ceiling: 120, floor: 1, safeDistance: 3, home: { lat: null, lon: null }, location: 'alpine', time: 17.5 },
     drone: { profile: 'cine', ...DRONES.cine },
     things: [], shots: [],
   };
@@ -72,5 +67,12 @@ export function emptyProject() {
 export function validProject(p) {
   return !!p && p.format === FORMAT && Array.isArray(p.shots) && Array.isArray(p.things) && !!p.drone && !!p.settings;
 }
+// Fills in anything a film saved by an older Skycrew doesn't have yet.
+export function upgrade(p) {
+  p.settings = { ...emptyProject().settings, ...p.settings };
+  return p;
+}
+// How fast people on the set move, in metres a second.
+export const PACES = [{ v: 0.8, label: 'Stroll' }, { v: 1.4, label: 'Walk' }, { v: 3, label: 'Jog' }, { v: 5.5, label: 'Run' }, { v: 8, label: 'Bike' }, { v: 14, label: 'Car' }];
 
 export const shotDuration = (shot) => (shot.keys.length ? shot.keys[shot.keys.length - 1].t : 0);

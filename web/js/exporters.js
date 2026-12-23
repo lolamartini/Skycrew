@@ -1,8 +1,8 @@
 // Drone adapters: each one turns a Skycrew shot into a file some drone software understands.
 // To support another drone, add an object to ADAPTERS with the same shape. See docs/ADAPTERS.md.
 
-import { sampleShot, toENU, toLatLon, dirFromYawPitch } from './path.js';
-import { aimPoint, aspectOf, shotDuration } from './model.js';
+import { sampleShot, toENU, toLatLon, dirFromYawPitch, aimAt } from './path.js';
+import { aspectOf, shotDuration } from './model.js';
 
 const r = (v, d = 2) => Number(v.toFixed(d));
 const safeName = (s) => (s || 'shot').trim().replace(/[^\w\-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'shot';
@@ -11,10 +11,10 @@ const hasHome = (p) => Number.isFinite(p.settings.home.lat) && Number.isFinite(p
 // One shot in the open Skycrew flight plan form (docs/FLIGHT-PLAN-FORMAT.md).
 export function planShot(project, shot, rate = 10) {
   const target = shot.lookAt && project.things.find((t) => t.id === shot.lookAt);
-  const aim = target ? aimPoint(target) : null;
+  const aim = target ? aimAt(target, 0) : null, moving = !!(target && target.walk && target.walk.length);
   return {
     name: shot.name, duration: r(shotDuration(shot)), sampleRate: rate,
-    lookAt: aim ? { name: target.name, ...mapENU(aim) } : null,
+    lookAt: aim ? { name: target.name, moving, ...mapENU(aim) } : null,
     keyframes: shot.keys.map((k) => ({ t: k.t, ...mapENU(k), focal35: k.focal })),
     samples: sampleShot(shot, project.things, 1 / rate).map((s) => {
       const d = dirFromYawPitch(s.yaw, s.pitch);
@@ -55,18 +55,19 @@ export const ADAPTERS = [
       const ll = (s) => { const q = toENU(s); return toLatLon(home, q.e, q.n); };
       add(0, 16, [0, 0, 0, 0], home.lat, home.lon, 0); // home
       add(3, 22, [0, 0, 0, 0], home.lat, home.lon, Math.max(2, samples[0].y)); // take off
-      if (target) { const a = aimPoint(target), g = ll(a); add(3, 201, [0, 0, 0, 0], g.lat, g.lon, a.y); } // keep camera on the subject
+      const fixed = target && !(target.walk && target.walk.length); // a walking subject can't be a fixed point of interest
+      if (fixed) { const a = aimAt(target, 0), g = ll(a); add(3, 201, [0, 0, 0, 0], g.lat, g.lon, a.y); } // keep camera on the subject
       samples.forEach((s, i) => {
         const g = ll(s), next = samples[Math.min(samples.length - 1, i + 1)];
         const speed = Math.max(0.5, i < samples.length - 1 ? Math.hypot(next.x - s.x, next.y - s.y, next.z - s.z) / Math.max(0.1, next.t - s.t) : s.speed);
-        if (!target) {
+        if (!fixed) {
           add(3, 115, [r(s.yaw, 1), 0, 0, 0]); // turn to heading
           add(3, 205, [r(s.pitch, 1), 0, 0, 0], 0, 0, 2); // tilt the camera
         }
         add(3, 16, [0, 0, 0, 0], g.lat, g.lon, s.y); // fly to
         add(3, 178, [1, r(speed), -1, 0]); // speed for the next leg
       });
-      if (target) add(3, 201, [0, 0, 0, 0], 0, 0, 0); // release the camera
+      if (fixed) add(3, 201, [0, 0, 0, 0], 0, 0, 0); // release the camera
       add(3, 20, [0, 0, 0, 0]); // come home
       const fmt = (v, i) => (i >= 8 && i <= 9 ? v.toFixed(8) : i === 10 || (i >= 4 && i <= 7) ? v.toFixed(3) : String(v));
       const text = 'QGC WPL 110\n' + rows.map((row) => row.map(fmt).join('\t')).join('\n') + '\n';

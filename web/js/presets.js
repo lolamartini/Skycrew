@@ -1,7 +1,7 @@
 // Ready-made camera moves. Each one builds a shot around a chosen person or thing on the set.
 // `P` holds the numbers the user picked; `c` is the point the move is centred on; `drone` gives the lens range.
 
-import { clamp } from './path.js';
+import { clamp, thingAt } from './path.js';
 
 const DEG = Math.PI / 180;
 // A point `dist` metres from the centre, in compass direction `bearing`.
@@ -34,6 +34,19 @@ export const PRESETS = [
       const f = wide(drone);
       return { lookAt: true, keys: [key(0, at(c, P.from, 4.5), 1.8, f), key(P.time * 0.45, at(c, P.from, 4.5 + (P.far - 4.5) * 0.3), 1.8 + (P.height - 1.8) * 0.25, f),
         key(P.time, at(c, P.from, P.far), P.height, f)] };
+    },
+  },
+  {
+    id: 'follow', name: 'Follow', icon: '➜', blurb: 'Chase behind someone as they move. Give the person a walk path first (select them, then "Add walk point").',
+    params: [{ key: 'dist', label: 'Distance behind', unit: 'm', min: 3.5, max: 30, step: 0.5, def: 7 },
+      { key: 'height', label: 'Height', unit: 'm', min: 1.5, max: 30, step: 0.5, def: 3.5 }, time(14)],
+    build(c, P, drone, target) {
+      const n = Math.max(2, Math.round(P.time / 2)), keys = [];
+      for (let i = 0; i <= n; i++) {
+        const t = (P.time * i) / n, p = target ? thingAt(target, t) : { x: c.x, z: c.z, heading: 0 };
+        keys.push(key(t, at(p, (p.heading ?? 0) + 180, P.dist), P.height, wide(drone)));
+      }
+      return { lookAt: true, keys };
     },
   },
   {

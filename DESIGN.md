@@ -31,18 +31,19 @@ Coordinates: `x` east, `y` up, `z` south, in metres. Heading is compass degrees 
 web/
   index.html, styles.css   the screen
   js/model.js       what a project is: set pieces, drone profiles, frame shapes, lens maths
-  js/path.js        flight maths: curve, sampling, flight check, simplifying a recorded flight, metres <-> lat/lon
+  js/path.js        flight maths: curve, sampling, flight check, walking subjects, simplifying a recorded flight
+  js/terrain.js     locations: the landscape's shape, its trees and rocks, and a simple sun for time of day
   js/presets.js     ready-made camera moves
   js/exporters.js   drone adapters (Skycrew flight plan, MAVLink waypoints, CSV)
-  js/stage.js       3D drawing with three.js: the set, drone, path, both views
+  js/stage.js       3D drawing with three.js: landscape, sky and light, the set, drone, path, both views
   js/fly.js         flight simulator input: controller and keyboard
   js/app.js         the interface and the glue: lists, inspector, timeline, dialogs, undo, saving
-  tests.html        checks for model, path, presets and exporters
+  tests.html        checks for model, path, terrain, presets and exporters
   vendor/           three.js (MIT)
 serve.ps1           tiny local web server for Windows (localhost only)
 ```
 
-`model`, `path`, `presets` and `exporters` are pure: no screen, no three.js. That is deliberate. They are the part a
+`model`, `path`, `terrain`, `presets` and `exporters` are pure: no screen, no three.js. That is deliberate. They are the part a
 drone, a command-line tool or a different interface could reuse, and the part that must be right, so they are the
 part with tests.
 
@@ -63,49 +64,85 @@ Speed is a design goal, not a later optimisation.
 - **Cheap edits.** While you drag, only the current shot is recomputed and no lists are rebuilt; everything else
   waits until you let go.
 
-Measured on an integrated laptop GPU (Intel UHD), the demo set draws both views in about 1.5 ms: roughly a tenth
-of the time available at 60 frames a second.
+- **Instanced forests.** A thousand trees are one shape drawn a thousand times in a single call; only the nearby
+  ones cast shadows.
+- **Landscape built once.** The terrain is generated from a seed when the location changes, never per frame. The
+  forest has a coarse grid so the flight check can ask "is there a tree here?" without looking at every tree.
 
-Next steps when sets get big: instanced meshes for repeated set pieces, a web worker for the flight check, and a
-spatial index for collisions (the check is currently every sample against every thing).
+Measured on an integrated laptop GPU (Intel UHD): the alpine valley (about 270,000 triangles: 3.4 km of terrain,
+1,100 trees, lake, sky with clouds) draws both views in about 2 ms, an eighth of the time available at 60 frames a
+second.
+
+Next steps when sets get big: a web worker for the flight check, and level-of-detail for the terrain.
+
+## Locations and light
+
+A location is a landscape generated from a seed (`terrain.js`): rolling ground, mountains or mesas, water, and
+scattered trees and rocks. The middle 60 m is always a flat meadow at height 0, so the set and the flight maths stay
+simple; beyond it `ground(x, z)` gives the height anywhere and the flight check uses it. Drone heights are always
+measured from the take-off point in the meadow.
+
+The sky is three.js's physically based sky with clouds. A time-of-day slider moves a simple sun (east at 6, south at
+noon, west at 18) and the sun colour, shadows, haze and exposure follow. It is for choosing a look, not a forecast
+of where the real sun will be.
+
+## Recorded flights, scenes and variations
+
+A shot can carry a `source`: the flight as it was actually flown, as raw samples `[t, x, y, z, yaw, pitch, focal]`.
+The keyframes are a tidy, editable version of it. Today the source comes from the simulator; the same field is where
+a real drone's flight log will land. This gives one route for three things:
+
+- **Import a real flight:** read the drone's log into `source` samples, then simplify to keyframes.
+- **Plot scenes from a flight:** cut a long source into several shots by marking in and out points on it.
+- **Prototype variations:** duplicate a shot, reshape its keyframes, and compare against the source (drawn as a
+  faint line). "Back to the original recording" throws the edits away.
 
 ## Roadmap
 
-**0.1 (now):** set, presets, keyframes, drone-camera preview, flight simulator with recording, flight check,
-three exporters, save/open, undo.
+**0.1:** set, presets, keyframes, drone-camera preview, flight simulator with recording, flight check, three
+exporters, save/open, undo.
 
-**0.2 Moving subjects and whole films**
-- People and vehicles that walk a path, so the camera can follow action.
-- Play all shots back to back; a storyboard strip with a thumbnail per shot; export a preview video.
-- Draw a path directly on the ground with the mouse.
+**0.2 (now):** three locations with terrain, forests, water and sky; light by time of day; walking subjects and the
+Follow move; whole-film playback; recorded flights keep their original recording.
 
-**0.3 Real places**
+**0.3 Flights as footage**
+- Import a real drone's flight log as a shot source. Mark in and out points on a long flight to cut it into scenes.
+- Side-by-side variations of a shot, with the original shown behind them.
+- A storyboard strip with a thumbnail per shot; export a preview video. Draw a path on the ground with the mouse.
+
+**0.4 Real places**
 - Import terrain and a satellite picture for a real location; import 3D scans and models (glTF).
 - Take-off point picked on a map. No-fly zones and height limits drawn on the set.
 
-**0.4 Cinematic light**
-- Sun and sky by date, time and place, so you can plan for golden hour and see where shadows fall.
+**0.5 More cinematic light**
+- Sun by real date, time and place, so golden hour and shadow directions can be planned for a real shoot.
 - Film lights on the set, using real lamp data (IES files).
 - White balance and exposure controls on the drone camera; depth of field from aperture and focus distance.
-- An offline high-quality preview render.
+- Bloom, colour grades and an offline high-quality preview render.
 - Source notes: the author's `polartrace` project (MIT/Apache-2.0) has IES and EULUMDAT lamp-file readers and CIE
   colour and colour-temperature code that fit here. Its ray tracer is built for lens and polarization design, not
   for rendering scenes, so sun, sky and soft shadows should come from three.js instead.
 
-**0.5 Live drones**
+**0.6 Live drones**
 - A live link to a drone or simulator (MAVLink over a small bridge) to upload a plan and watch telemetry on the stage.
 - Skycrew reference firmware/companion app: an open drone-side player for the Skycrew flight plan, which flies the
   timed path exactly rather than approximating it with waypoints.
 - More adapters (see `docs/ADAPTERS.md`).
+- First real test drone: the author's Ruko. Consumer drones like it are flown from the maker's phone app and usually
+  have no public programming interface, so the first step is to find out what its app can import (waypoints, a
+  flight log) and, failing that, to use Skycrew as a rehearsal: fly the shot by hand from a printed shot sheet,
+  then import the log and compare it with the plan.
 
 **Later:** several drones in one shot with separation checks; a physics-based flight model with wind; virtual-reality
 scouting; shared projects.
 
-## Known limits in 0.1
+## Known limits in 0.2
 
 - Not flown on a real drone. The MAVLink export is checked for format only, not in a ground station or simulator.
-- The set is flat ground with simple shapes. No terrain, no real locations.
-- Subjects stand still.
-- The flight check treats buildings and trees as upright boxes and knows nothing about wind or battery.
+- Locations are invented landscapes, not real places. Set pieces are simple shapes.
+- Walkers move in straight lines at one pace and restart at the beginning of every shot.
+- The sun is a simple model, not the real sun for a date and place.
+- The flight check treats buildings and trees as upright boxes, does not know about scattered rocks, and knows
+  nothing about wind or battery.
 - Lens field of view uses the 35 mm-equivalent width; real cameras differ slightly by sensor and crop mode.
 - A desktop tool. It opens on a phone but is not designed for one yet.

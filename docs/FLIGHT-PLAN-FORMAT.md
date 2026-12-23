@@ -55,7 +55,7 @@ tilted and zoomed, ten times a second. A player's job is to follow that path aga
 | `limits` | The film-maker's own ceiling, minimum height and distance to keep from people, in metres. |
 | `shots[].duration` | Length in seconds. |
 | `shots[].sampleRate` | Samples per second (10). The last sample is always exactly at `duration`. |
-| `shots[].lookAt` | The point the camera is locked onto for the whole shot, or `null`. Already baked into every sample's `heading` and `gimbalPitch`; given so a player can track it live instead. |
+| `shots[].lookAt` | The point the camera is locked onto for the whole shot, or `null`. Already baked into every sample's `heading` and `gimbalPitch`; given so a player can track it live instead. `moving: true` means the subject walks during the shot and this is only where they start, so follow the samples. |
 | `shots[].keyframes` | The film-maker's original keyframes, for editors. Players should fly `samples`. |
 | `shots[].samples[]` | The path. `speed` is in m/s and is informational. |
 

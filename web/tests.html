@@ -6,7 +6,8 @@
 <script type="module">
 // Checks of the flight maths, presets and exporters. Open this page; every line should start with "ok".
 import { emptyProject, newThing, DRONES, fovs, shotDuration } from './js/model.js';
-import { poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, toLatLon, angDiff } from './js/path.js';
+import { poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, toLatLon, angDiff, thingAt, aimAt, setWorld } from './js/path.js';
+import { scenery, LOCATIONS, sunAt, timeName } from './js/terrain.js';
 import { PRESETS, defaults } from './js/presets.js';
 import { ADAPTERS, canRun } from './js/exporters.js';
 
@@ -97,6 +98,39 @@ try {
   const csv = ADAPTERS[2].run(film, film.shots[0]).text.trim().split('\n');
   ok('CSV has a header and one row per sample', csv.length === 242 && csv[0].startsWith('time_s,east_m'));
   ok('drone profiles all have sane lens ranges', Object.values(DRONES).every((v) => v.focalMin <= v.focalMax && v.maxSpeed > 0));
+
+  // walking subjects
+  const walker = { ...newThing('person', 0, 0, 2), pace: 2, walk: [{ x: 0, z: -10 }, { x: 10, z: -10 }] };
+  const w1 = thingAt(walker, 2.5), w2 = thingAt(walker, 7.5), w3 = thingAt(walker, 99);
+  ok('a walker moves along their path at their pace', near(w1.x, 0) && near(w1.z, -5) && near(w1.heading, 0) && near(w2.x, 5) && near(w2.z, -10) && near(w2.heading, 90));
+  ok('a walker stops at the end of their path', near(w3.x, 10) && near(w3.z, -10));
+  ok('someone with no path stands still', thingAt(hero, 50).x === hero.x && thingAt(hero, 50).heading === null);
+  const chase = P('follow').build({ x: 0, z: 0 }, defaults(P('follow')), project.drone, walker);
+  const k2 = chase.keys[1], p2 = thingAt(walker, k2.t);
+  ok('Follow keeps the drone its distance behind a walker', near(Math.hypot(k2.x - p2.x, k2.z - p2.z), 7, 0.02) && k2.z > p2.z, `${Math.hypot(k2.x - p2.x, k2.z - p2.z).toFixed(2)} m`);
+  const lock = { lookAt: walker.id, keys: [{ t: 0, x: 0, y: 3, z: 12, yaw: 0, pitch: 0, focal: 24 }, { t: 10, x: 0, y: 3, z: 12, yaw: 0, pitch: 0, focal: 24 }] };
+  ok('a locked camera turns to follow a walker', near(poseAt(lock, 0, [walker]).yaw, 0, 0.01) && poseAt(lock, 9, [walker]).yaw > 15);
+
+  // locations
+  for (const id of Object.keys(LOCATIONS)) {
+    const sc = scenery(id);
+    let flat = true;
+    for (let a = 0; a < 6.3; a += 0.3) for (const d of [0, 20, 40, 59]) if (sc.ground(Math.cos(a) * d, Math.sin(a) * d) !== 0) flat = false;
+    const closest = Math.min(...sc.trees.map((t) => Math.hypot(t.x, t.z)));
+    ok(`${sc.L.name}: flat meadow for 60 m, scenery trees kept out of it`, flat && closest > 75 && sc.trees.length > 200, `${sc.trees.length} trees, nearest ${closest.toFixed(0)} m`);
+  }
+  const alp = scenery('alpine');
+  ok('a location is always the same shape', alp.ground(300, -420) === scenery('alpine').ground(300, -420) && alp.ground(300, -420) !== 0);
+  setWorld(alp);
+  let hx = 0, hz = 0; for (let d = 200; d < 900; d += 10) if (alp.ground(d, d * 0.3) > 25) { hx = d; hz = d * 0.3; break; }
+  const intoHill = { lookAt: null, keys: [{ t: 0, x: 0, y: 6, z: 0, yaw: 90, pitch: 0, focal: 24 }, { t: 120, x: hx, y: 6, z: hz, yaw: 90, pitch: 0, focal: 24 }] };
+  ok('flight check catches flying into a hillside', hx > 0 && checkShot(sampleShot(intoHill, []), project).some((q) => q.kind === 'low'), `hill ${alp.ground(hx, hz).toFixed(0)} m at ${hx} m`);
+  const tr = alp.trees[0];
+  ok('flight check knows where the forest is', alp.hit(tr.x, tr.y + 2, tr.z) && !alp.hit(tr.x, tr.y + 60, tr.z) && !alp.hit(0, 2, 0));
+  ok('someone standing on a hill is aimed at on the hill', near(aimAt({ kind: 'person', x: hx, z: hz }, 0).y, alp.ground(hx, hz) + 1.5));
+  setWorld(null);
+  ok('simple sun: east at 6, south and high at noon, down by 19', near(sunAt(6).azimuth, 90) && near(sunAt(12).azimuth, 180) && sunAt(12).elevation > 60 && sunAt(19).elevation < 0);
+  ok('time of day reads naturally', timeName(17.5) === '5:30 pm · golden hour' && timeName(12) === '12:00 pm · midday', timeName(17.5));
 } catch (e) { failed++; lines.push('FAIL  crashed: ' + (e.stack || e)); }
 
 lines.push('', failed ? `${failed} FAILED` : `ALL ${lines.length} PASSED`);

@@ -33,6 +33,10 @@
       <div id="shots"></div>
     </section>
     <section>
+      <h2>Scene</h2>
+      <div id="scene"></div>
+    </section>
+    <section>
       <h2>On set</h2>
       <div id="things"></div>
       <div class="adders">
@@ -61,8 +65,14 @@
     <button id="rewind" class="icon" title="Back to the start">⏮</button>
     <button id="play" class="icon big" title="Play / pause (Space)">▶</button>
     <span id="clock">0:00.0</span>
+    <button id="play-all" title="Play every shot, one after another, through the drone camera">▶ Play film</button>
     <button id="add-key" title="Add a keyframe at this moment (K)">＋ Keyframe</button>
     <button id="record" class="rec" hidden>● Record flight</button>
+    <span id="pad-tools" hidden>
+      <label class="padpick">Controller <select id="pad-layout" title="How the sticks work"></select></label>
+      <label class="padpick" title="Push the right stick up to look down, like a plane"><input type="checkbox" id="pad-invert"> Invert look</label>
+      <button id="pad-overlay" title="Show or hide the controls picture (H)">🎮 Controls</button>
+    </span>
     <span id="pad-status"></span>
   </div>
   <div id="timeline"></div>
