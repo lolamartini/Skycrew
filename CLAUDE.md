@@ -47,6 +47,11 @@ locations, time slider, walk points add/remove/undo, Follow, film playback movin
 for both views of the alpine valley (270k triangles) on Intel UHD. Not tested: dragging a walk point with the
 mouse, "Back to the original recording", night-time looks.
 
+Trees (2026-12-23): `trees.js` grows them from a seed (no model files): 4 detailed variants per style near the set,
+2 simple ones far away, colour painted per corner, one generated 128 px foliage texture. Shapes are cached.
+Seen in the browser in the alpine and coast locations; the desert shrubs were not looked at.
+Lola's idea, not built: importing Unreal Engine scenes and props (via glTF; in the DESIGN.md roadmap).
+
 Controllers (2026-12-23): Lola flew 0.1 with her DualSense and it worked, but found the drone-remote sticks
 unintuitive. Added `LAYOUTS` in `fly.js`: `game` (default; left stick moves, right stick looks, R1/L1 up/down) and
 `drone` (the original mode 2), an "Invert look" switch, and a controls picture (`padOverlay`, `H` toggles). The

@@ -15,31 +15,11 @@ import { Sky } from '../vendor/Sky.js';
 import { KINDS, fovs } from './model.js';
 import { thingAt, aimAt, groundAt } from './path.js';
 import { scenery, fbm, smooth, sunAt } from './terrain.js';
+import { treeGeometry, foliageTexture, VARIANTS } from './trees.js';
 
 const DEG = Math.PI / 180;
 const ACCENT = 0xff7a9c, AMBER = 0xffc46b, BAD = 0xff4d5e;
 const SIZE = 3400, SEG = 300; // the landscape: 3.4 km across
-
-// Several shapes joined into one, each painted its own colour.
-function merged(parts) {
-  let n = 0;
-  const list = parts.map(([g, c]) => { const q = g.index ? g.toNonIndexed() : g; n += q.attributes.position.count; return [q, new THREE.Color(c)]; });
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
-  let o = 0;
-  for (const [q, c] of list) {
-    const count = q.attributes.position.count;
-    pos.set(q.attributes.position.array, o * 3); nor.set(q.attributes.normal.array, o * 3);
-    for (let i = 0; i < count; i++) c.toArray(col, (o + i) * 3);
-    o += count;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
-}
-const cone = (r, h, y, seg = 8) => new THREE.ConeGeometry(r, h, seg).translate(0, y, 0);
-const blob = (r, x, y, z, sy = 0.85) => new THREE.IcosahedronGeometry(r, 1).scale(1, sy, 1).translate(x, y, z);
 
 export function createStage(el, hooks) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -89,9 +69,8 @@ export function createStage(el, hooks) {
   const mat = {
     land: new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 1 }),
     water: new THREE.MeshStandardMaterial({ color: 0x2c6d8c, roughness: 0.09, metalness: 0.15, transparent: true, opacity: 0.94, envMapIntensity: 0.22 }),
-    forest: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
+    forest: new THREE.MeshStandardMaterial({ vertexColors: true, map: foliageTexture(), roughness: 1, side: THREE.DoubleSide }),
     rock: new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }),
-    tree: new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x4a7a50, roughness: 1 }),
     body: new THREE.MeshStandardMaterial({ color: 0x2a2630, roughness: 0.5 }),
     nose: new THREE.MeshStandardMaterial({ color: ACCENT, roughness: 0.4, emissive: ACCENT, emissiveIntensity: 0.3 }),
     rotor: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }),
@@ -101,13 +80,6 @@ export function createStage(el, hooks) {
     roof: new THREE.MeshStandardMaterial({ color: 0xa95a4a, roughness: 0.9 }),
     walk: new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, side: THREE.DoubleSide }),
     skin: new Map(),
-  };
-  const treeGeo = {
-    pine: merged([[new THREE.CylinderGeometry(0.18, 0.3, 2, 6).translate(0, 1, 0), '#6a5a4c'],
-      [cone(2.3, 3.6, 3.4), '#b9c4b6'], [cone(1.8, 3.2, 5.3), '#d2dccf'], [cone(1.2, 2.8, 7.0), '#f0f6ee']]),
-    round: merged([[new THREE.CylinderGeometry(0.2, 0.32, 3.2, 6).translate(0, 1.6, 0), '#6a5a4c'],
-      [blob(2.4, 0, 4.6, 0), '#d2dccf'], [blob(1.6, 1.3, 5.6, 0.5), '#f0f6ee'], [blob(1.5, -1.2, 5.2, -0.7), '#b9c4b6']]),
-    shrub: merged([[blob(1, 0, 0.45, 0, 0.6), '#e6eede'], [blob(0.7, 0.7, 0.4, 0.3, 0.6), '#c2ccb8']]),
   };
   const geo = {
     key: new THREE.SphereGeometry(0.32, 16, 10), rock: new THREE.IcosahedronGeometry(1, 0),
@@ -158,14 +130,18 @@ export function createStage(el, hooks) {
       list.forEach((t, i) => {
         m4.compose(p.set(t.x, t.y - 0.12 * t.s, t.z), q.setFromAxisAngle(up, t.turn), s.set(t.s, t.s * sy, t.s * sz));
         inst.setMatrixAt(i, m4);
-        inst.setColorAt(i, c.set(base).offsetHSL((t.tint - 0.5) * 0.05, 0, (t.tint - 0.5) * 0.14));
+        inst.setColorAt(i, c.set(base).offsetHSL((t.tint - 0.5) * 0.05, 0, (t.tint - 0.5) * 0.2));
       });
       inst.castShadow = shadow; inst.receiveShadow = true; inst.matrixAutoUpdate = false;
       world.add(inst);
     };
-    const near = (t) => Math.hypot(t.x, t.z) < 230;
-    plant(sc.trees.filter(near), treeGeo[L.trees.style], mat.forest, L.trees.color, true);
-    plant(sc.trees.filter((t) => !near(t)), treeGeo[L.trees.style], mat.forest, L.trees.color, false);
+    // Trees you can get close to are grown in full detail, in several variants, and cast shadows.
+    // Trees far away use a simple version of the same recipe: at that distance the difference can't be seen.
+    const near = (t) => Math.hypot(t.x, t.z) < 260, pick = (t) => Math.floor(t.tint * 7919) % VARIANTS;
+    for (let v = 0; v < VARIANTS; v++) {
+      plant(sc.trees.filter((t) => near(t) && pick(t) === v), treeGeometry(L.trees.style, L.trees.color, v, true), mat.forest, '#ffffff', true);
+      if (v < 2) plant(sc.trees.filter((t) => !near(t) && pick(t) % 2 === v), treeGeometry(L.trees.style, L.trees.color, v, false), mat.forest, '#ffffff', false);
+    }
     plant(sc.rocks, geo.rock, mat.rock, L.colors.rock, false, 0.62, 0.8);
     renderer.shadowMap.needsUpdate = true; envDirty = true; dirty = true;
   }
@@ -308,7 +284,7 @@ export function createStage(el, hooks) {
   function buildThing(th) {
     const g = new THREE.Group();
     const add = (geometry, material, y, ry = 0) => { const m = new THREE.Mesh(geometry, material); m.position.y = y; m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
-    if (th.kind === 'tree') add(treeGeo.pine, mat.tree, 0);
+    if (th.kind === 'tree') add(treeGeometry('pine', '#4a7a50', [...th.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % VARIANTS, true), mat.forest, 0);
     else if (th.kind === 'block') { add(geo.wall, mat.wall, 2.3); add(geo.roof, mat.roof, 5.4, Math.PI / 4); }
     else { g.userData.body = add(geo.body, skin(th.color), 0.78); g.userData.head = add(geo.head, skin(th.color), 1.68); }
     g.userData.thingId = th.id; g.userData.kind = th.kind;

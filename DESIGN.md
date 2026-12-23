@@ -35,6 +35,7 @@ web/
   js/terrain.js     locations: the landscape's shape, its trees and rocks, and a simple sun for time of day
   js/presets.js     ready-made camera moves
   js/exporters.js   drone adapters (Skycrew flight plan, MAVLink waypoints, CSV)
+  js/trees.js       trees grown from a recipe: trunk, branches, layered foliage, a generated leaf texture
   js/stage.js       3D drawing with three.js: landscape, sky and light, the set, drone, path, both views
   js/fly.js         flight simulator input: controller and keyboard
   js/app.js         the interface and the glue: lists, inspector, timeline, dialogs, undo, saving
@@ -112,6 +113,10 @@ Follow move; whole-film playback; recorded flights keep their original recording
 
 **0.4 Real places**
 - Import terrain and a satellite picture for a real location; import 3D scans and models (glTF).
+- Bring in scenes and props from Unreal Engine (and Blender, Unity) as the backdrop and set pieces. Unreal can
+  export a level or an asset as glTF, which three.js reads; Skycrew would load that file, let you place and scale
+  it, and work out its outline for the flight check. Unreal's own materials and lighting do not carry over exactly,
+  and very heavy scenes will need simplifying first.
 - Take-off point picked on a map. No-fly zones and height limits drawn on the set.
 
 **0.5 More cinematic light**
