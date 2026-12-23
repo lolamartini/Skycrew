@@ -7,6 +7,7 @@
 //  - Shapes and materials are made once and shared; moving things only changes positions.
 //  - Shadows are redrawn only when the set or the sun moves, and only nearby trees cast them.
 //  - The landscape is rebuilt only when the location changes; the sky reflection only when the time settles.
+//  - Storyboard pictures are taken one per frame, and only for shots that changed.
 
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
@@ -15,6 +16,7 @@ import { Sky } from '../vendor/Sky.js';
 import { KINDS, fovs } from './model.js';
 import { thingAt, aimAt, groundAt } from './path.js';
 import { scenery, fbm, smooth, sunAt } from './terrain.js';
+import { outlineBuilder } from './outline.js';
 import { treeGeometry, treeMaterials, rockGeometry, rockMaterial, wind, VARIANTS } from './trees.js';
 
 const DEG = Math.PI / 180;
@@ -23,7 +25,7 @@ const SIZE = 3400, SEG = 300; // the landscape: 3.4 km across
 
 export function createStage(el, hooks) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); // sharp on fine screens, but never more than twice the work
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -211,6 +213,8 @@ export function createStage(el, hooks) {
   const walkLines = line(lm(0xffffff, 0.75), true);
   const ghost = line(lm(0xffffff, 0.45)); // the original recording behind an edited flight
   let ghostOf = null;
+  const cage = line(lm(ACCENT, 0.5), true); // the flight check's outline of the selected 3D model
+  let cageOf = null;
   let cap = 0, pathPos, pathCol, groundPos;
   const keyGroup = new THREE.Group(), walkGroup = new THREE.Group();
   helpers.add(keyGroup, walkGroup);
@@ -228,6 +232,8 @@ export function createStage(el, hooks) {
   dirCam.position.set(34, 9, 44); // low enough that the opening view takes in the mountains and sky
   const droneCam = new THREE.PerspectiveCamera(40, 1, 0.3, 6000);
   droneCam.rotation.order = 'YXZ';
+  const snapCam = new THREE.PerspectiveCamera(40, 1, 0.3, 6000); // takes the storyboard pictures
+  snapCam.rotation.order = 'YXZ';
   const orbit = new OrbitControls(dirCam, renderer.domElement);
   orbit.target.set(0, 1.5, 0);
   orbit.enableDamping = true; orbit.dampingFactor = 0.12;
@@ -253,6 +259,7 @@ export function createStage(el, hooks) {
   });
 
   let view = 'director', aspect = 16 / 9, dirty = true, W = 1, H = 1, warmup = 3;
+  let capture = null; // the size of the video being recorded, if one is
   let sel = { key: null, thing: null, walk: null }, pipEl = null, frameEl = null, lastFrame = '';
 
   // ---- picking: a click (not a drag) on a keyframe dot, a walk point or a thing selects it
@@ -290,11 +297,24 @@ export function createStage(el, hooks) {
     root.position.set(root.position.x - mid.x, root.position.y - box.min.y, root.position.z - mid.z); // stand it on the ground, centred
     let triangles = 0;
     root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    // The flight check's outline: every triangle, as it stands on the set, dropped into a grid seen from above.
+    root.updateWorldMatrix(true, true);
+    const ob = outlineBuilder(size.x, size.z), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    root.traverse((o) => {
+      if (!o.isMesh || !o.geometry.attributes.position) return;
+      const pos = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : pos.count;
+      for (let i = 0; i + 2 < n; i += 3) {
+        a.fromBufferAttribute(pos, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld);
+        b.fromBufferAttribute(pos, ix ? ix.getX(i + 1) : i + 1).applyMatrix4(o.matrixWorld);
+        c.fromBufferAttribute(pos, ix ? ix.getX(i + 2) : i + 2).applyMatrix4(o.matrixWorld);
+        ob.add(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      }
+    });
     const holder = new THREE.Group(); holder.add(root);
     models.set(id, { holder });
     for (const [tid, g] of thingMeshes) if (g.userData.model === id) { if (gizmo.object === g) gizmo.detach(); thingGroup.remove(g); thingMeshes.delete(tid); } // rebuilt on the next sync
     dirty = true;
-    return { h: Math.round(size.y * 100) / 100, r: Math.round(Math.max(size.x, size.z) * 50) / 100, triangles: Math.round(triangles) };
+    return { h: Math.round(size.y * 100) / 100, r: Math.round(Math.max(size.x, size.z) * 50) / 100, triangles: Math.round(triangles), shape: ob.done() };
   }
 
   function buildThing(th) {
@@ -311,8 +331,9 @@ export function createStage(el, hooks) {
     return g;
   }
   // Stand everything where it is at time t (walkers move), on the ground.
-  let lastThings = [];
-  function placeThings(t) {
+  let lastThings = [], nowT = 0;
+  function placeThings(t, remember = true) {
+    if (remember) nowT = t;
     let moved = false;
     for (const th of lastThings) {
       const g = thingMeshes.get(th.id);
@@ -406,21 +427,44 @@ export function createStage(el, hooks) {
     if (want !== gizmo.object && !dragging) {
       if (want) { gizmo.attach(want); gizmo.showY = want.userData.keyIndex != null; } else gizmo.detach();
     }
+    // a selected 3D model shows the outline the flight check uses, as a coral cage
+    const picked = th && th.userData.kind === 'model' ? project.things.find((q) => q.id === sel.thing) : null, shape = picked && picked.solid !== false ? picked.shape : null;
+    if (shape !== cageOf) {
+      cageOf = shape || null;
+      const v = [];
+      if (shape) {
+        const cx = shape.w / shape.nx, cz = shape.d / shape.nz;
+        for (let j = 0; j < shape.nz; j++) for (let i = 0; i < shape.nx; i++) {
+          const c = j * shape.nx + i, lo = shape.lo[c], hi = shape.hi[c];
+          if (hi == null) continue;
+          const x0 = -shape.w / 2 + i * cx, x1 = x0 + cx, z0 = -shape.d / 2 + j * cz, z1 = z0 + cz;
+          for (const y of [lo, hi]) v.push(x0, y, z0, x1, y, z0, x1, y, z0, x1, y, z1, x1, y, z1, x0, y, z1, x0, y, z1, x0, y, z0);
+          for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) v.push(x, lo, z, x, hi, z);
+        }
+      }
+      cage.geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    }
+    cage.visible = !!shape;
+    if (shape) { cage.position.copy(th.position); cage.rotation.y = th.rotation.y; cage.scale.copy(th.scale); }
     ring.visible = !!th;
     if (th) { ring.position.set(th.position.x, th.position.y + 0.08, th.position.z); ring.scale.setScalar(Math.max(1, (KINDS[th.userData.kind].r * th.scale.x) / 0.8)); }
     dirty = true;
   }
 
+  function aim(cam, pose, a) {
+    cam.position.set(pose.x, pose.y - 0.1, pose.z);
+    cam.rotation.set(pose.pitch * DEG, -pose.yaw * DEG, 0);
+    const f = fovs(pose.focal, a);
+    cam.fov = f.v / DEG; cam.aspect = a; cam.updateProjectionMatrix();
+    return f;
+  }
   // Put the drone and its camera where the flight says they are at time t.
   function setPose(pose, project, shot, a, t) {
     aspect = a;
     placeThings(t);
     drone.position.set(pose.x, pose.y, pose.z);
     drone.rotation.y = -pose.yaw * DEG;
-    droneCam.position.set(pose.x, pose.y - 0.1, pose.z);
-    droneCam.rotation.set(pose.pitch * DEG, -pose.yaw * DEG, 0);
-    const f = fovs(pose.focal, aspect);
-    droneCam.fov = f.v / DEG; droneCam.aspect = aspect; droneCam.updateProjectionMatrix();
+    const f = aim(droneCam, pose, aspect);
     const L = 3.5;
     frustum.position.copy(droneCam.position); frustum.quaternion.copy(droneCam.quaternion);
     frustum.scale.set(Math.tan(f.h / 2) * L, Math.tan(f.v / 2) * L, L);
@@ -440,7 +484,9 @@ export function createStage(el, hooks) {
   }
   function setOverlays(pip, frame) { pipEl = pip; frameEl = frame; }
 
+  const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
   function resize() {
+    if (capture) return; // a video is being recorded at its own size
     W = Math.max(1, el.clientWidth); H = Math.max(1, el.clientHeight);
     renderer.setSize(W, H, false);
     renderer.domElement.style.width = W + 'px'; renderer.domElement.style.height = H + 'px';
@@ -468,6 +514,50 @@ export function createStage(el, hooks) {
       Object.assign(frameEl.style, { left: f.x + 'px', top: f.y + 'px', width: f.w + 'px', height: f.h + 'px' });
     }
   }
+  const pipRect = () => {
+    if (!pipEl || !pipEl.offsetParent) return null;
+    const a = pipEl.getBoundingClientRect(), b = el.getBoundingClientRect();
+    return { x: Math.round(a.left - b.left), y: Math.round(a.top - b.top), w: Math.round(a.width), h: Math.round(a.height) };
+  };
+  function drawViews(which = 'both') {
+    const full = { x: 0, y: 0, w: W, h: H }, pip = which === 'both' ? pipRect() : null;
+    if (which === 'drone' || (which === 'both' && view !== 'director')) { drawDrone(full); if (pip) drawDirector(pip); }
+    else { drawDirector(full); if (pip) drawDrone(pip); }
+  }
+
+  // ---- storyboard pictures: what the drone camera sees at one moment of a shot, copied into a small canvas.
+  // They are drawn in a corner of the main canvas just before the normal draw covers it again, one per frame,
+  // so a film with many shots never makes the screen stutter.
+  const snaps = [];
+  function snapshot(target, pose, a, t) { // `target` is a 2D canvas already sized in pixels
+    const i = snaps.findIndex((q) => q.target === target);
+    if (i >= 0) snaps.splice(i, 1);
+    snaps.push({ target, pose, a, t }); dirty = true;
+  }
+  function takeSnap(job) {
+    const pr = renderer.getPixelRatio(), cv = renderer.domElement;
+    const w = Math.min(job.target.width, cv.width), h = Math.min(job.target.height, cv.height);
+    aim(snapCam, job.pose, job.a);
+    const back = nowT;
+    placeThings(job.t, false);
+    helpers.visible = false; gizmoObj.visible = false;
+    vp({ x: 0, y: 0, w: w / pr, h: h / pr });
+    renderer.render(scene, snapCam);
+    job.target.getContext('2d').drawImage(cv, 0, 0, w, h, 0, 0, job.target.width, job.target.height);
+    placeThings(back, false);
+  }
+
+  // ---- recording a video: the canvas becomes exactly the video's size and shows only the drone camera
+  function setCapture(size) {
+    capture = size || null;
+    const st = renderer.domElement.style;
+    if (capture) {
+      renderer.setPixelRatio(1); renderer.setSize(capture.w, capture.h, false);
+      st.width = '100%'; st.height = '100%'; st.objectFit = 'contain';
+    } else { st.objectFit = ''; renderer.setPixelRatio(dpr()); resize(); }
+    dirty = true;
+  }
+
   // Called every animation frame; does nothing unless something changed.
   function render() {
     orbit.update();
@@ -475,21 +565,47 @@ export function createStage(el, hooks) {
     if (!dirty || !cur) return false;
     dirty = false;
     if (envDirty) bakeEnv();
-    const full = { x: 0, y: 0, w: W, h: H };
-    let pip = null;
-    if (pipEl && pipEl.offsetParent) {
-      const a = pipEl.getBoundingClientRect(), b = el.getBoundingClientRect();
-      pip = { x: Math.round(a.left - b.left), y: Math.round(a.top - b.top), w: Math.round(a.width), h: Math.round(a.height) };
+    if (capture) {
+      helpers.visible = false; gizmoObj.visible = false;
+      vp({ x: 0, y: 0, w: capture.w, h: capture.h }); renderer.render(scene, droneCam);
+      return true;
     }
-    if (view === 'director') { drawDirector(full); if (pip) drawDrone(pip); }
-    else { drawDrone(full); if (pip) drawDirector(pip); }
+    if (snaps.length) { takeSnap(snaps.shift()); if (snaps.length) dirty = true; }
+    drawViews();
     if (warmup-- > 0) dirty = true; // the sky prepares its clouds on the first draw; draw again so they show
     return true;
+  }
+
+  // ---- a speed test that does not depend on the screen's refresh: draw, wait until the graphics card has
+  // really finished (reading one pixel back forces that), and time it. Gives the middle value of `n` draws.
+  function measure(n = 24) {
+    if (!cur || capture) return null;
+    const gl = renderer.getContext(), px = new Uint8Array(4), info = renderer.info.render;
+    if (envDirty) bakeEnv();
+    let triangles = 0;
+    const time = (which, shadows) => {
+      const ms = [];
+      for (let i = 0; i < n + 3; i++) {
+        if (shadows) renderer.shadowMap.needsUpdate = true;
+        const t0 = performance.now();
+        drawViews(which);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        if (i >= 3) ms.push(performance.now() - t0); // the first few draws warm things up
+        if (which !== 'both') triangles = info.triangles;
+      }
+      ms.sort((a, b) => a - b);
+      return Math.round(ms[ms.length >> 1] * 10) / 10;
+    };
+    const both = time('both', false), director = time('director', false), tris = triangles, drone = time('drone', false), moving = time('both', true);
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    dirty = true;
+    return { both, director, drone, moving, triangles: tris + triangles, width: renderer.domElement.width, height: renderer.domElement.height,
+      pixelRatio: renderer.getPixelRatio(), gpu: ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown', location: cur.L.name };
   }
 
   function focusOn(p) { orbit.target.set(p.x, p.y, p.z); dirty = true; }
 
   let windOn = false;
   const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
-  return { addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  return { measure, snapshot, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

@@ -79,3 +79,17 @@ export function upgrade(p) {
 export const PACES = [{ v: 0.8, label: 'Stroll' }, { v: 1.4, label: 'Walk' }, { v: 3, label: 'Jog' }, { v: 5.5, label: 'Run' }, { v: 8, label: 'Bike' }, { v: 14, label: 'Car' }];
 
 export const shotDuration = (shot) => (shot.keys.length ? shot.keys[shot.keys.length - 1].t : 0);
+
+// Files (imported 3D models) travel inside a saved film as text. These turn bytes into that text and back.
+export function bytesToBase64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+export function base64ToBytes(text) {
+  const s = atob(text), out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+// The 3D-model files a film needs: one storage id per file, however many times it stands on the set.
+export const modelIds = (project) => [...new Set(project.things.filter((t) => t.kind === 'model' && t.model).map((t) => t.model))];

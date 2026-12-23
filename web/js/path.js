@@ -2,6 +2,7 @@
 // Pure functions, no drawing, so they can be tested on their own (see web/tests.html).
 
 import { dimsOf, shotDuration } from './model.js';
+import { modelHit } from './outline.js';
 
 // The landscape the flight happens in. Flat until a location is set (see terrain.js).
 let ground = () => 0, sceneryHit = null;
@@ -145,7 +146,12 @@ export function checkShot(samples, project) {
         msg: (p) => `Too close to ${th.name}: ${f1(-p)} m (keep at least ${settings.safeDistance} m from people).` });
     } else {
       const r = k.r * sz + 1, top = ground(th.x, th.z) + k.h * sz + 1;
-      tests.push({ kind: 'hit', v: (s) => (Math.abs(s.x - th.x) < r && Math.abs(s.z - th.z) < r && s.y < top ? 1 : 0),
+      // An imported model with an outline is tested against its real shape; everything else is an upright box.
+      const base = ground(th.x, th.z), reach = Math.hypot(r, r);
+      const inside = th.kind === 'model' && th.shape
+        ? (s) => Math.abs(s.x - th.x) < reach && Math.abs(s.z - th.z) < reach && modelHit(th, base, s.x, s.y, s.z, 1)
+        : (s) => Math.abs(s.x - th.x) < r && Math.abs(s.z - th.z) < r && s.y < top;
+      tests.push({ kind: 'hit', v: (s) => (inside(s) ? 1 : 0),
         bad: (v) => v > 0, msg: () => `The path goes through ${th.name}. Move a keyframe around or above it.` });
     }
   }

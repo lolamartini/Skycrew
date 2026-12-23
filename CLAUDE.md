@@ -10,7 +10,7 @@ plainly what you couldn't test. Lola uses she/her.
 
 - `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
-- `model.js`, `path.js`, `terrain.js`, `presets.js`, `exporters.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+- `model.js`, `path.js`, `terrain.js`, `presets.js`, `exporters.js`, `flightlog.js`, `outline.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
 - `stage.js` is the only file that touches three.js. Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
@@ -36,7 +36,29 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-23, version 0.3, later the same day)
+## Status (2026-12-23, after 0.3; built in a cloud session, not on Lola's PC)
+
+Tested there in headless Chromium with a software renderer (67 maths checks pass), using the real file pickers and
+real downloads through Playwright. Nothing below has run on Lola's computer yet.
+- Speed test: `stage.measure()` and "Measure drawing speed" in the Scene panel. Times 24 draws with a pixel read-back
+  after each, so it does not depend on animation frames. Reports both views, each alone, and with shadows. The
+  dialog has a line to copy. Lola has not run it yet: **the alpine valley's real number is still unknown**; if it is
+  over 16 ms, the first idea is splitting the instanced forests into sectors so trees behind the camera are skipped.
+- Storyboard: `#board` strip in the dock, `renderBoard` in `app.js`, `stage.snapshot(canvas, pose, aspect, t)`.
+  Pictures are taken mid-shot, one per frame, only when their signature changes. Toggle stored in `skycrew-board`.
+- Preview video: `videoDialog`/`startVideo`/`stopVideo` in `app.js`, `stage.setCapture({w, h})`. Real-time
+  `MediaRecorder`; produced a valid H.264 MP4 here (checked with ffprobe). Pauses when the tab is hidden. Not tested:
+  Lola's browser, WebM, 1920 size, opening the file in an editor.
+- Models in the film: `saveFilm`/`openFilm` write and read `models` (base64) in `.skycrew.json`; autosave and undo
+  never hold model data. Tested: save, open in a fresh profile, reload. Only with a 36-triangle archway.
+- Outline: `outline.js` (`outlineBuilder`, `outlineHit`, `modelHit`, `outlineFill`); `stage.addModel` returns
+  `shape`, stored on the thing; `checkShot` uses it when present, else the old box. A selected model shows the
+  outline as a coral cage. Old films get `shape` filled in when their model loads.
+- Movie-clip feature: designed in DESIGN.md ("Camera moves from a movie clip"), not built.
+- Ruko: waiting for Lola to give the exact model.
+- Still only Lola can check: DualSense, wind by eye, a real .glb, a real flight log, speed on her graphics card.
+
+## Earlier status (2026-12-23, version 0.3)
 
 Added on Lola's requests, all seen working in the in-app browser (60 maths checks pass):
 - Boulders (`rockGeometry`, `rockMaterial` in `trees.js`): noise plus flat cuts, smooth normals, 3 variants.
