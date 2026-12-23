@@ -178,7 +178,7 @@ function renderInspector() {
         ${slider('thing.turn', 'Turn', th.turn || 0, 0, 359, 1, outText['thing.turn'](th.turn || 0))}
         ${row('Flight check', `<select data-c="thing.solid"><option value="yes" ${th.solid !== false ? 'selected' : ''}>Keep the drone out of it</option><option value="no" ${th.solid === false ? 'selected' : ''}>Ignore it (a backdrop)</option></select>`)}
         <p class="hint">${f1(dimsOf(th).r * 2 * (th.size || 1))} m across and ${f1(dimsOf(th).h * (th.size || 1))} m tall. The flight check treats it as a box that size.</p>
-        ${stage.hasModel(th.model) ? '' : `<p class="warn">The file for this model (${esc(th.file || 'unknown')}) isn't on this computer, so it shows as a pink outline.</p><button data-act="relink">Choose the file again</button>`}`
+        ${stage.hasModel(th.model) ? '' : `<p class="warn">The file for this model (${esc(th.file || 'unknown')}) isn't on this computer, so it shows as a coral outline.</p><button data-act="relink">Choose the file again</button>`}`
     : slider('thing.size', 'Size', th.size || 1, 0.5, 3, 0.1, outText['thing.size'](th.size || 1))}
       ${th.kind === 'person' ? row('Colour', `<span class="swatches">${COLORS.map((c) => `<button class="sw ${c === th.color ? 'on' : ''}" data-color="${c}" style="background:${c}"></button>`).join('')}</span>`) : ''}
       <p class="hint">Drag the arrows in the 3D view to move it.</p>
@@ -293,7 +293,7 @@ function drawSpeed() {
   x.beginPath(); x.moveTo(0, h);
   for (const s of samples) x.lineTo((s.t / dur) * w, Y(s.hSpeed));
   x.lineTo((samples[samples.length - 1].t / dur) * w, h); x.closePath();
-  x.fillStyle = 'rgba(255,122,156,.16)'; x.fill();
+  x.fillStyle = 'rgba(255,138,92,.16)'; x.fill();
   x.setLineDash([4, 5]); x.strokeStyle = 'rgba(255,255,255,.22)'; x.beginPath(); x.moveTo(0, Y(lim)); x.lineTo(w, Y(lim)); x.stroke();
 }
 function timeAt(e) {

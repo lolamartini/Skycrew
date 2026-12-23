@@ -1,4 +1,6 @@
-# ✦ Skycrew
+<p align="center"><img src="web/logo-wordmark.svg" alt="Skycrew: your camera crew in the sky" width="440"></p>
+
+# Skycrew
 
 **Your camera crew in the sky.** Skycrew is a free, open-source tool for designing drone camera moves for films,
 without needing to be technical. Lay out your set, pick a move (orbit, reveal, dolly zoom…), see exactly what

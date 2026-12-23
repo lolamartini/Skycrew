@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 128" role="img" aria-label="Skycrew">
+  <!-- Skycrew logo with its name. Copyright (c) 2026 Lola Rosa Martinez. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#33202a"/><stop offset="1" stop-color="#150d12"/></linearGradient>
+    <linearGradient id="glow" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#ffc978"/><stop offset="0.55" stop-color="#ff8a5c"/><stop offset="1" stop-color="#e6457a"/></linearGradient>
+    <radialGradient id="lens" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#5a3340"/><stop offset="1" stop-color="#1a0f14"/></radialGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff8a5c"/><stop offset="1" stop-color="#e6457a"/></linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#bg)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#ffdcc4" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#ffe9a8"/>
+  <circle cx="23" cy="108" r="2.6" fill="#8fd3ff"/>
+  <g fill="none" stroke="#ffe9d9" stroke-width="2.4" opacity="0.9">
+    <circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/>
+  </g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glow)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lens)" stroke="#fff5ec" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#ffc978" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/>
+  <text x="158" y="84" font-family="'Segoe UI Variable Display','Segoe UI',Inter,system-ui,-apple-system,sans-serif" font-size="68" font-weight="700" letter-spacing="-2" fill="url(#ink)">sky<tspan font-weight="300" fill="#a08a90">crew</tspan></text>
+  <text x="162" y="110" font-family="'Segoe UI',Inter,system-ui,sans-serif" font-size="14.5" letter-spacing="3.2" fill="#a08a90">YOUR CAMERA CREW IN THE SKY</text>
+</svg>

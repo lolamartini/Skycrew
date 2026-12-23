@@ -1,7 +1,7 @@
 /* Skycrew: a dark screening-room look, so the picture is the brightest thing on screen. */
 :root {
-  --bg: #16131a; --panel: #1e1a23; --raise: #29242f; --line: #37303f; --text: #f3edf2; --dim: #a59bab;
-  --accent: #ff7a9c; --accent-ink: #2a0d16; --amber: #ffc46b; --bad: #ff4d5e; --ok: #7ad7a4;
+  --bg: #171214; --panel: #1f191c; --raise: #2b2327; --line: #3b3035; --text: #f5eeec; --dim: #ab9c9f;
+  --accent: #ff8a5c; --accent-ink: #2b1208; --amber: #ffc978; --bad: #ff3d6e; --ok: #7ad7a4;
   --r: 10px; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   color-scheme: dark;
 }
@@ -31,7 +31,7 @@ kbd { font: 11px var(--mono); background: rgba(255,255,255,.14); border-radius: 
 /* top bar */
 #bar { display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .brand { font-weight: 750; font-size: 16px; letter-spacing: .2px; margin-right: 6px; white-space: nowrap; }
-.brand .star { color: var(--accent); }
+.brand { display: flex; align-items: center; gap: 8px; } .brand img { display: block; border-radius: 7px; }
 .ghost { background: transparent; border-color: transparent; font-size: 14px; width: 200px; }
 .ghost:hover, .ghost:focus { border-color: var(--line); background: #131016; }
 .seg { display: flex; background: #131016; border: 1px solid var(--line); border-radius: 9px; padding: 2px; }

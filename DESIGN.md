@@ -160,7 +160,7 @@ scouting; shared projects.
 - The flight check treats buildings and trees as upright boxes, does not know about scattered rocks, and knows
   nothing about wind or battery.
 - Lens field of view uses the 35 mm-equivalent width; real cameras differ slightly by sensor and crop mode.
-- Imported 3D models are kept in the browser's storage on one computer. A film opened elsewhere shows a pink outline
+- Imported 3D models are kept in the browser's storage on one computer. A film opened elsewhere shows a coral outline
   until the file is chosen again. Unreal's own materials and lighting do not carry over exactly. Tested with a
   simple model only, not with a real Unreal export.
 - Flight-log import reads CSV tables. It has not been tried on a log from a real drone.

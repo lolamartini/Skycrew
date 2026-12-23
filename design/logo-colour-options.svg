@@ -1,0 +1,188 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 750" font-family="'Segoe UI Variable Display','Segoe UI',Inter,system-ui,sans-serif">
+<g transform="translate(0,0)"><rect x="8" y="8" width="454" height="234" rx="18" fill="#121216"/>
+<g transform="translate(34,34)"><defs>
+  <linearGradient id="bgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a2748"/><stop offset="1" stop-color="#0a0f1f"/></linearGradient>
+  <linearGradient id="glA" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#8fd0ff"/><stop offset="0.55" stop-color="#6a8dff"/><stop offset="1" stop-color="#b58cff"/></linearGradient>
+  <radialGradient id="lnA" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#33406e"/><stop offset="1" stop-color="#0c1124"/></radialGradient>
+  <linearGradient id="inkA" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6a8dff"/><stop offset="1" stop-color="#b58cff"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgA)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#cfe0ff" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#ffd27a"/>
+  <circle cx="23" cy="108" r="2.6" fill="#7ad7c4"/>
+  <g fill="none" stroke="#dbe6ff" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glA)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnA)" stroke="#f2f6ff" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#8fd0ff" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<g transform="translate(34,182) scale(0.25)"><defs>
+  <linearGradient id="bgAs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a2748"/><stop offset="1" stop-color="#0a0f1f"/></linearGradient>
+  <linearGradient id="glAs" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#8fd0ff"/><stop offset="0.55" stop-color="#6a8dff"/><stop offset="1" stop-color="#b58cff"/></linearGradient>
+  <radialGradient id="lnAs" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#33406e"/><stop offset="1" stop-color="#0c1124"/></radialGradient>
+  <linearGradient id="inkAs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6a8dff"/><stop offset="1" stop-color="#b58cff"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgAs)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#cfe0ff" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#ffd27a"/>
+  <circle cx="23" cy="108" r="2.6" fill="#7ad7c4"/>
+  <g fill="none" stroke="#dbe6ff" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glAs)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnAs)" stroke="#f2f6ff" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#8fd0ff" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkA)">sky<tspan font-weight="300" fill="#8791ad">crew</tspan></text>
+<text x="80" y="204" font-size="17" font-weight="600" fill="#f0eef5">A · Blue hour</text><text x="80" y="224" font-size="13" fill="#8c8a99">cool and cinematic</text></g>
+<g transform="translate(470,0)"><rect x="8" y="8" width="454" height="234" rx="18" fill="#121216"/>
+<g transform="translate(34,34)"><defs>
+  <linearGradient id="bgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#11303a"/><stop offset="1" stop-color="#081216"/></linearGradient>
+  <linearGradient id="glB" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#7df5cf"/><stop offset="0.55" stop-color="#3ccfd6"/><stop offset="1" stop-color="#7aa5ff"/></linearGradient>
+  <radialGradient id="lnB" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#1f4a55"/><stop offset="1" stop-color="#07151a"/></radialGradient>
+  <linearGradient id="inkB" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3ccfd6"/><stop offset="1" stop-color="#7aa5ff"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgB)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#c9f7ee" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#f3ff8f"/>
+  <circle cx="23" cy="108" r="2.6" fill="#ff8fb1"/>
+  <g fill="none" stroke="#d8fff4" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glB)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnB)" stroke="#f0fffb" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#7df5cf" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<g transform="translate(34,182) scale(0.25)"><defs>
+  <linearGradient id="bgBs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#11303a"/><stop offset="1" stop-color="#081216"/></linearGradient>
+  <linearGradient id="glBs" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#7df5cf"/><stop offset="0.55" stop-color="#3ccfd6"/><stop offset="1" stop-color="#7aa5ff"/></linearGradient>
+  <radialGradient id="lnBs" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#1f4a55"/><stop offset="1" stop-color="#07151a"/></radialGradient>
+  <linearGradient id="inkBs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3ccfd6"/><stop offset="1" stop-color="#7aa5ff"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgBs)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#c9f7ee" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#f3ff8f"/>
+  <circle cx="23" cy="108" r="2.6" fill="#ff8fb1"/>
+  <g fill="none" stroke="#d8fff4" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glBs)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnBs)" stroke="#f0fffb" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#7df5cf" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkB)">sky<tspan font-weight="300" fill="#7f9aa0">crew</tspan></text>
+<text x="80" y="204" font-size="17" font-weight="600" fill="#f0eef5">B · Aurora</text><text x="80" y="224" font-size="13" fill="#8c8a99">fresh, a bit sci-fi</text></g>
+<g transform="translate(0,250)"><rect x="8" y="8" width="454" height="234" rx="18" fill="#121216"/>
+<g transform="translate(34,34)"><defs>
+  <linearGradient id="bgC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#33202a"/><stop offset="1" stop-color="#150d12"/></linearGradient>
+  <linearGradient id="glC" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#ffc978"/><stop offset="0.55" stop-color="#ff8a5c"/><stop offset="1" stop-color="#e6457a"/></linearGradient>
+  <radialGradient id="lnC" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#5a3340"/><stop offset="1" stop-color="#1a0f14"/></radialGradient>
+  <linearGradient id="inkC" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff8a5c"/><stop offset="1" stop-color="#e6457a"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgC)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#ffdcc4" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#ffe9a8"/>
+  <circle cx="23" cy="108" r="2.6" fill="#8fd3ff"/>
+  <g fill="none" stroke="#ffe9d9" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glC)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnC)" stroke="#fff5ec" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#ffc978" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<g transform="translate(34,182) scale(0.25)"><defs>
+  <linearGradient id="bgCs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#33202a"/><stop offset="1" stop-color="#150d12"/></linearGradient>
+  <linearGradient id="glCs" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#ffc978"/><stop offset="0.55" stop-color="#ff8a5c"/><stop offset="1" stop-color="#e6457a"/></linearGradient>
+  <radialGradient id="lnCs" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#5a3340"/><stop offset="1" stop-color="#1a0f14"/></radialGradient>
+  <linearGradient id="inkCs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff8a5c"/><stop offset="1" stop-color="#e6457a"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgCs)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#ffdcc4" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#ffe9a8"/>
+  <circle cx="23" cy="108" r="2.6" fill="#8fd3ff"/>
+  <g fill="none" stroke="#ffe9d9" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glCs)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnCs)" stroke="#fff5ec" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#ffc978" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkC)">sky<tspan font-weight="300" fill="#a08a90">crew</tspan></text>
+<text x="80" y="204" font-size="17" font-weight="600" fill="#f0eef5">C · Sunset reel</text><text x="80" y="224" font-size="13" fill="#8c8a99">warm, golden hour</text></g>
+<g transform="translate(470,250)"><rect x="8" y="8" width="454" height="234" rx="18" fill="#121216"/>
+<g transform="translate(34,34)"><defs>
+  <linearGradient id="bgD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c2548"/><stop offset="1" stop-color="#110f1e"/></linearGradient>
+  <linearGradient id="glD" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#e0c2ff"/><stop offset="0.55" stop-color="#a88bff"/><stop offset="1" stop-color="#7fc8ff"/></linearGradient>
+  <radialGradient id="lnD" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#463a70"/><stop offset="1" stop-color="#13101f"/></radialGradient>
+  <linearGradient id="inkD" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a88bff"/><stop offset="1" stop-color="#7fc8ff"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgD)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#e3d8ff" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#ffd6f0"/>
+  <circle cx="23" cy="108" r="2.6" fill="#9af0d0"/>
+  <g fill="none" stroke="#efe6ff" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glD)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnD)" stroke="#faf6ff" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#e0c2ff" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<g transform="translate(34,182) scale(0.25)"><defs>
+  <linearGradient id="bgDs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c2548"/><stop offset="1" stop-color="#110f1e"/></linearGradient>
+  <linearGradient id="glDs" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#e0c2ff"/><stop offset="0.55" stop-color="#a88bff"/><stop offset="1" stop-color="#7fc8ff"/></linearGradient>
+  <radialGradient id="lnDs" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#463a70"/><stop offset="1" stop-color="#13101f"/></radialGradient>
+  <linearGradient id="inkDs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a88bff"/><stop offset="1" stop-color="#7fc8ff"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgDs)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#e3d8ff" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#ffd6f0"/>
+  <circle cx="23" cy="108" r="2.6" fill="#9af0d0"/>
+  <g fill="none" stroke="#efe6ff" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glDs)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnDs)" stroke="#faf6ff" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#e0c2ff" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkD)">sky<tspan font-weight="300" fill="#928ab0">crew</tspan></text>
+<text x="80" y="204" font-size="17" font-weight="600" fill="#f0eef5">D · Lavender haze</text><text x="80" y="224" font-size="13" fill="#8c8a99">soft and dreamy</text></g>
+<g transform="translate(0,500)"><rect x="8" y="8" width="454" height="234" rx="18" fill="#f4f6fb"/>
+<g transform="translate(34,34)"><defs>
+  <linearGradient id="bgE" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3ebff"/></linearGradient>
+  <linearGradient id="glE" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#5b9bff"/><stop offset="0.55" stop-color="#7b6bff"/><stop offset="1" stop-color="#ff7ab8"/></linearGradient>
+  <radialGradient id="lnE" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#3a4270"/><stop offset="1" stop-color="#151a33"/></radialGradient>
+  <linearGradient id="inkE" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7b6bff"/><stop offset="1" stop-color="#ff7ab8"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgE)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#9aa8d8" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#ffb648"/>
+  <circle cx="23" cy="108" r="2.6" fill="#2fc7a8"/>
+  <g fill="none" stroke="#7f8cc0" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glE)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnE)" stroke="#ffffff" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#9fc2ff" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<g transform="translate(34,182) scale(0.25)"><defs>
+  <linearGradient id="bgEs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3ebff"/></linearGradient>
+  <linearGradient id="glEs" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#5b9bff"/><stop offset="0.55" stop-color="#7b6bff"/><stop offset="1" stop-color="#ff7ab8"/></linearGradient>
+  <radialGradient id="lnEs" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#3a4270"/><stop offset="1" stop-color="#151a33"/></radialGradient>
+  <linearGradient id="inkEs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7b6bff"/><stop offset="1" stop-color="#ff7ab8"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgEs)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#9aa8d8" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#ffb648"/>
+  <circle cx="23" cy="108" r="2.6" fill="#2fc7a8"/>
+  <g fill="none" stroke="#7f8cc0" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glEs)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnEs)" stroke="#ffffff" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#9fc2ff" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkE)">sky<tspan font-weight="300" fill="#9aa3bd">crew</tspan></text>
+<text x="80" y="204" font-size="17" font-weight="600" fill="#2a2f45">E · Daylight</text><text x="80" y="224" font-size="13" fill="#8c8a99">light and airy</text></g>
+<g transform="translate(470,500)"><rect x="8" y="8" width="454" height="234" rx="18" fill="#121216"/>
+<g transform="translate(34,34)"><defs>
+  <linearGradient id="bgF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d1e23"/><stop offset="1" stop-color="#0b0c0f"/></linearGradient>
+  <linearGradient id="glF" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#eceff5"/><stop offset="1" stop-color="#c9d0de"/></linearGradient>
+  <radialGradient id="lnF" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#34363f"/><stop offset="1" stop-color="#0b0c0f"/></radialGradient>
+  <linearGradient id="inkF" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#eceff5"/><stop offset="1" stop-color="#c9d0de"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgF)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#c9ced9" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#ffcc4d"/>
+  <circle cx="23" cy="108" r="2.6" fill="#ff7a9c"/>
+  <g fill="none" stroke="#d5d9e2" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glF)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnF)" stroke="#ffffff" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#ffcc4d" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<g transform="translate(34,182) scale(0.25)"><defs>
+  <linearGradient id="bgFs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d1e23"/><stop offset="1" stop-color="#0b0c0f"/></linearGradient>
+  <linearGradient id="glFs" x1="0.15" y1="0.1" x2="0.85" y2="0.95"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#eceff5"/><stop offset="1" stop-color="#c9d0de"/></linearGradient>
+  <radialGradient id="lnFs" cx="0.38" cy="0.35" r="0.8"><stop offset="0" stop-color="#34363f"/><stop offset="1" stop-color="#0b0c0f"/></radialGradient>
+  <linearGradient id="inkFs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#eceff5"/><stop offset="1" stop-color="#c9d0de"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgFs)"/>
+  <path d="M17 97 C8 62 40 22 78 23 C91 23.5 99 27 104 31" fill="none" stroke="#c9ced9" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 7.2" opacity="0.85"/>
+  <path d="M109 16 C110 23 112 25 119 26 C112 27 110 29 109 36 C108 29 106 27 99 26 C106 25 108 23 109 16Z" fill="#ffcc4d"/>
+  <circle cx="23" cy="108" r="2.6" fill="#ff7a9c"/>
+  <g fill="none" stroke="#d5d9e2" stroke-width="2.4" opacity="0.9"><circle cx="64" cy="27" r="9.5"/><circle cx="101" cy="64" r="9.5"/><circle cx="64" cy="101" r="9.5"/><circle cx="27" cy="64" r="9.5"/></g>
+  <path d="M64 20 C67.5 46 82 60.5 108 64 C82 67.5 67.5 82 64 108 C60.5 82 46 67.5 20 64 C46 60.5 60.5 46 64 20Z" fill="url(#glFs)"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#lnFs)" stroke="#ffffff" stroke-width="2.6"/>
+  <circle cx="64" cy="64" r="6" fill="none" stroke="#ffcc4d" stroke-width="1.8" opacity="0.9"/>
+  <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkF)">sky<tspan font-weight="300" fill="#8a8e99">crew</tspan></text>
+<text x="80" y="204" font-size="17" font-weight="600" fill="#f0eef5">F · Studio</text><text x="80" y="224" font-size="13" fill="#8c8a99">black and white, one pop of gold</text></g>
+</svg>

@@ -18,7 +18,7 @@ import { scenery, fbm, smooth, sunAt } from './terrain.js';
 import { treeGeometry, treeMaterials, rockGeometry, rockMaterial, wind, VARIANTS } from './trees.js';
 
 const DEG = Math.PI / 180;
-const ACCENT = 0xff7a9c, AMBER = 0xffc46b, BAD = 0xff4d5e;
+const ACCENT = 0xff8a5c, AMBER = 0xffc978, BAD = 0xff3d6e;
 const SIZE = 3400, SEG = 300; // the landscape: 3.4 km across
 
 export function createStage(el, hooks) {
@@ -281,7 +281,7 @@ export function createStage(el, hooks) {
   }
   // Imported 3D models (glTF binary, as Unreal, Blender and most 3D tools export). The loader is only fetched the
   // first time a model is used, so it costs nothing when a film has none.
-  const models = new Map(), outline = new THREE.MeshBasicMaterial({ color: 0xff7a9c, wireframe: true });
+  const models = new Map(), outline = new THREE.MeshBasicMaterial({ color: 0xff8a5c, wireframe: true });
   async function addModel(id, buffer) {
     const { GLTFLoader } = await import('../vendor/loaders/GLTFLoader.js');
     const root = (await new GLTFLoader().parseAsync(buffer, '')).scene;
@@ -301,7 +301,7 @@ export function createStage(el, hooks) {
     const g = new THREE.Group();
     const add = (geometry, material, y, ry = 0) => { const m = new THREE.Mesh(geometry, material); m.position.y = y; m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
     if (th.kind === 'tree') add(treeGeometry('pine', '#4a7a50', [...th.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % VARIANTS, true), treeMaterials('pine', true), 0);
-    else if (th.kind === 'model') { // an imported file, or a pink outline of its size until the file has loaded
+    else if (th.kind === 'model') { // an imported file, or a coral outline of its size until the file has loaded
       const m = models.get(th.model), d = th.dims || KINDS.model;
       g.userData.model = th.model; g.userData.loaded = !!m;
       if (m) g.add(m.holder.clone(true)); else add(new THREE.BoxGeometry(d.r * 2, d.h, d.r * 2), outline, d.h / 2).castShadow = false;
