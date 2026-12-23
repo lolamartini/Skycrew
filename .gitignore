@@ -1,0 +1,9 @@
+# Windows and editor leftovers
+Thumbs.db
+desktop.ini
+.vscode/
+*.log
+# Films you save next to the app stay yours
+*.skycrew.json
+*.flightplan.json
+*.waypoints

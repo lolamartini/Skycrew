@@ -1,0 +1,50 @@
+# Skycrew: notes for Claude
+
+Skycrew is Lola's open-source drone film planner (MIT OR Apache-2.0). Read `README.md` (what it does) and
+`DESIGN.md` (architecture, speed rules, roadmap) before changing anything big.
+
+Lola is a researcher and film-maker, not a programmer. Explain in plain language, test changes yourself, and say
+plainly what you couldn't test. Lola uses she/her.
+
+## How it fits together
+
+- `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
+  (`three.module.js` + `three.core.js`, OrbitControls, TransformControls), loaded through the import map in `index.html`.
+- `model.js`, `path.js`, `presets.js`, `exporters.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+  Keep them pure; add a test line for anything new.
+- `stage.js` is the only file that touches three.js. Its speed rules are at the top of the file: draw only when
+  `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
+  Lola asked for the engine to be fast: don't add per-frame work or allocations.
+- `app.js` is the interface. `light()` is the cheap update used while dragging; `commit()` records undo, saves to
+  localStorage (`skycrew-project`) and redraws everything.
+- `serve.ps1` is a static server on localhost (default port 8780, tries the next nine if busy).
+
+## Testing
+
+- Start a test server on another port: `powershell -NoProfile -ExecutionPolicy Bypass -File serve.ps1 -Port 8790 -NoBrowser`,
+  open `/tests.html` (every line `ok`), then the app. Stop only the server you started.
+- `window.skycrew` exposes `S`, `stage` and `derived` for checks from the console.
+- The in-app test browser throttles animation frames when its pane is hidden, so playback and flying look slow
+  there. Recording was tested by filling `S.rec.samples` by hand.
+- Check new UI at about 800 px wide as well as full width.
+
+## Rules
+
+- Ask before downloads, commits, pushes and anything that changes GitHub.
+- No private details (Lola's email, unpublished research) in commits, files or outside services.
+- Drone-maker names and specs: the profiles are generic on purpose. Don't present numbers as a real product's spec
+  unless checked against the maker's documentation.
+- Be honest in the app and docs about what has not been flown on real hardware.
+
+## Status (2026-12-23, version 0.1)
+
+Tested in the browser: maths tests (34 pass), loading, playback, keyframe select and 3D drag, timeline, view swap,
+frame shapes, preset gallery, dolly zoom, Fly mode with keyboard, recording to keyframes, set add/remove/resize,
+camera lock and unlock, undo, export dialog and take-off point.
+
+Not tested: a real game controller, actual file downloads and Open, the MAVLink file in a ground station or
+simulator, anything on a real drone, browsers other than the in-app one, `Start Skycrew.bat` by double-click.
+
+Planned next (see DESIGN.md roadmap): moving subjects, whole-film playback, real terrain, cinematic light
+(sun and sky by time of day, film lights from IES files; `C:\Users\Lola\Documents\polartrace` has IES/LDT parsers
+and CIE colour code worth porting, but its tracer is for lens design, not scene rendering).

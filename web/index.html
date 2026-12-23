@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skycrew</title>
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<header id="bar">
+  <div class="brand"><span class="star">✦</span> Skycrew</div>
+  <input id="proj-name" class="ghost" aria-label="Film name" spellcheck="false">
+  <div class="seg" id="mode" role="group" aria-label="Mode">
+    <button data-mode="plan" title="Design shots with keyframes">Plan</button>
+    <button data-mode="fly" title="Fly the drone yourself (F)">Fly</button>
+  </div>
+  <label class="pick">Frame <select id="aspect"></select></label>
+  <span class="grow"></span>
+  <button id="undo" class="icon" title="Undo (Ctrl+Z)">↶</button>
+  <button id="redo" class="icon" title="Redo (Ctrl+Y)">↷</button>
+  <button id="new">New</button>
+  <button id="open">Open</button>
+  <button id="save">Save</button>
+  <button id="export" class="primary">Export for drone</button>
+  <input id="file" type="file" accept=".json,application/json" hidden>
+</header>
+
+<main>
+  <aside id="left">
+    <section>
+      <h2>Shots <button id="add-shot" class="mini primary">＋ New shot</button></h2>
+      <div id="shots"></div>
+    </section>
+    <section>
+      <h2>On set</h2>
+      <div id="things"></div>
+      <div class="adders">
+        <button data-add="person">＋ Person</button><button data-add="tree">＋ Tree</button><button data-add="block">＋ Building</button>
+      </div>
+    </section>
+  </aside>
+
+  <section id="stage">
+    <div id="frame">
+      <i class="third v1"></i><i class="third v2"></i><i class="third h1"></i><i class="third h2"></i>
+      <div id="hud-top"><span id="rec">● REC</span><span id="hud-name"></span></div>
+      <div id="hud"></div>
+    </div>
+    <button id="pip" title="Swap views (V)"><span id="pip-label"></span></button>
+    <div id="view-label"></div>
+    <div id="fly-help"></div>
+    <div id="toast"></div>
+  </section>
+
+  <aside id="right"></aside>
+</main>
+
+<footer id="dock">
+  <div id="transport">
+    <button id="rewind" class="icon" title="Back to the start">⏮</button>
+    <button id="play" class="icon big" title="Play / pause (Space)">▶</button>
+    <span id="clock">0:00.0</span>
+    <button id="add-key" title="Add a keyframe at this moment (K)">＋ Keyframe</button>
+    <button id="record" class="rec" hidden>● Record flight</button>
+    <span id="pad-status"></span>
+  </div>
+  <div id="timeline"></div>
+</footer>
+
+<dialog id="dlg"></dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

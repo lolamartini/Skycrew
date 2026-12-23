@@ -1,0 +1,104 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Skycrew tests</title>
+<body style="font:14px ui-monospace,Consolas,monospace;background:#16131a;color:#f3edf2;padding:20px;white-space:pre-wrap">
+<div id="out">running…</div>
+<script type="module">
+// Checks of the flight maths, presets and exporters. Open this page; every line should start with "ok".
+import { emptyProject, newThing, DRONES, fovs, shotDuration } from './js/model.js';
+import { poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, toLatLon, angDiff } from './js/path.js';
+import { PRESETS, defaults } from './js/presets.js';
+import { ADAPTERS, canRun } from './js/exporters.js';
+
+const lines = []; let failed = 0;
+const ok = (name, cond, extra = '') => { if (!cond) failed++; lines.push(`${cond ? 'ok  ' : 'FAIL'}  ${name}${extra ? '  [' + extra + ']' : ''}`); };
+const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
+const P = (id) => PRESETS.find((p) => p.id === id);
+
+try {
+  const project = emptyProject();
+  const hero = newThing('person', 3, -2, 1);
+  project.things.push(hero);
+  const c = { x: hero.x, z: hero.z };
+  const mk = (id, over = {}) => { const b = P(id).build(c, { ...defaults(P(id)), ...over }, project.drone); return { keys: b.keys, lookAt: b.lookAt ? hero.id : null }; };
+
+  // curve
+  const orbit = mk('orbit');
+  ok('orbit has 9 keyframes over 24 s', orbit.keys.length === 9 && shotDuration(orbit) === 24);
+  ok('the path passes exactly through every keyframe', orbit.keys.every((k) => { const p = poseAt(orbit, k.t, project.things); return near(p.x, k.x, 1e-9) && near(p.y, k.y, 1e-9) && near(p.z, k.z, 1e-9); }));
+  const s = sampleShot(orbit, project.things);
+  const radii = s.map((q) => Math.hypot(q.x - c.x, q.z - c.z));
+  ok('orbit stays near its 12 m circle between keyframes', Math.min(...radii) > 11.3 && Math.max(...radii) < 12.7, `${Math.min(...radii).toFixed(2)}..${Math.max(...radii).toFixed(2)}`);
+  ok('every move starts and ends at rest', s[0].speed < 0.6 && s[s.length - 1].speed < 0.6, `${s[0].speed.toFixed(2)}, ${s[s.length - 1].speed.toFixed(2)}`);
+  ok('samples are 0.1 s apart and end on the last keyframe', near(s[1].t, 0.1) && near(s[s.length - 1].t, 24) && s.length === 241, String(s.length));
+
+  // aiming
+  const mid = poseAt(orbit, 7.3, project.things), d = dirFromYawPitch(mid.yaw, mid.pitch);
+  const to = { x: hero.x - mid.x, y: 1.5 - mid.y, z: hero.z - mid.z }, len = Math.hypot(to.x, to.y, to.z);
+  ok('a locked camera points straight at the subject', near(d.x, to.x / len, 1e-6) && near(d.y, to.y / len, 1e-6) && near(d.z, to.z / len, 1e-6));
+  ok('compass: looking north is 0°, east is 90°', near(yawPitchTo({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -5 }).yaw, 0) && near(yawPitchTo({ x: 0, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }).yaw, 90));
+  ok('straight down has tilt -90 and no heading', yawPitchTo({ x: 0, y: 9, z: 0 }, { x: 0, y: 0, z: 0 }).pitch === -90 && yawPitchTo({ x: 0, y: 9, z: 0 }, { x: 0, y: 0, z: 0 }).yaw === null);
+  const turn = { lookAt: null, keys: [{ t: 0, x: 0, y: 5, z: 0, yaw: 350, pitch: 0, focal: 24 }, { t: 4, x: 0, y: 5, z: 0, yaw: 10, pitch: 0, focal: 24 }] };
+  const y2 = poseAt(turn, 2, []).yaw;
+  ok('turning from 350° to 10° goes the short way through north', near(Math.abs(angDiff(y2, 0)), 0, 0.01), y2.toFixed(2));
+
+  // dolly zoom
+  const dz = mk('dollyzoom');
+  const ratios = sampleShot(dz, project.things).map((q) => q.focal / Math.hypot(q.x - c.x, q.z - c.z));
+  ok('dolly zoom keeps the subject the same size', Math.max(...ratios) / Math.min(...ratios) < 1.002, (Math.max(...ratios) / Math.min(...ratios)).toFixed(5));
+  ok('dolly zoom stays inside the lens range', dz.keys.every((k) => k.focal >= project.drone.focalMin && k.focal <= project.drone.focalMax));
+
+  // all presets are flyable as shipped
+  for (const p of PRESETS) {
+    const sh = mk(p.id), issues = checkShot(sampleShot(sh, project.things), project);
+    ok(`preset "${p.name}" passes the flight check with its default numbers`, issues.length === 0, issues.map((q) => q.kind).join(','));
+  }
+
+  // checks
+  const fast = mk('push', { time: 3, far: 120 });
+  ok('flight check catches a move that is too fast', checkShot(sampleShot(fast, project.things), project).some((q) => q.kind === 'fast'));
+  const close = mk('push', { near: 3.5 }); close.keys[1].x = hero.x; close.keys[1].z = hero.z + 1;
+  ok('flight check catches flying too close to a person', checkShot(sampleShot(close, project.things), project).some((q) => q.kind === 'close'));
+  const high = mk('crane', { height: 100, time: 40 }); high.keys[1].y = 150;
+  ok('flight check catches going above the ceiling', checkShot(sampleShot(high, project.things), project).some((q) => q.kind === 'high'));
+  const house = { ...newThing('block', 20, 0, 1) }; project.things.push(house);
+  const through = { lookAt: null, keys: [{ t: 0, x: 0, y: 3, z: 0, yaw: 90, pitch: 0, focal: 24 }, { t: 10, x: 40, y: 3, z: 0, yaw: 90, pitch: 0, focal: 24 }] };
+  ok('flight check catches a path through a building', checkShot(sampleShot(through, project.things), project).some((q) => q.kind === 'hit'));
+  project.things.pop();
+  retime(fast, 30);
+  ok('making a shot longer fixes "too fast"', shotDuration(fast) === 30 && !checkShot(sampleShot(fast, project.things), project).some((q) => q.kind === 'fast'));
+
+  // recording
+  const flown = sampleShot(mk('orbit', { sweep: 180 }), project.things).map((q) => ({ t: q.t, x: q.x, y: q.y, z: q.z, yaw: q.yaw, pitch: q.pitch, focal: q.focal }));
+  const keys = simplify(flown), back = { lookAt: null, keys };
+  const worst = Math.max(...flown.map((q) => { const p = poseAt(back, q.t, []); return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z); }));
+  ok('a recorded flight is tidied into a few keyframes that fly the same path', keys.length >= 3 && keys.length <= 20 && worst < 0.5, `${flown.length} samples -> ${keys.length} keys, worst ${worst.toFixed(2)} m`);
+
+  // camera
+  const f = fovs(24, 16 / 9);
+  ok('a 24 mm lens sees about 74° across', near(f.h * 180 / Math.PI, 73.74, 0.01));
+  ok('vertical video swaps the wide side', near(fovs(24, 9 / 16).v, f.h, 1e-9));
+
+  // exporters
+  const film = emptyProject(); film.name = 'Test film'; film.things.push(hero);
+  film.shots.push({ id: 'a', name: 'Orbit one', ...orbit });
+  const plan = JSON.parse(ADAPTERS[0].run(film, film.shots[0]).text);
+  const s0 = plan.shots[0].samples[0], k0 = orbit.keys[0];
+  ok('flight plan: east/north/up are right (north = -z)', plan.format === 'skycrew-flightplan' && near(s0.e, k0.x, 0.01) && near(s0.n, -k0.z, 0.01) && near(s0.u, k0.y, 0.01));
+  ok('flight plan: 10 samples a second and a unit look direction', plan.shots[0].samples.length === 241 && near(Math.hypot(...s0.look), 1, 1e-3));
+  ok('MAVLink export is refused without a take-off point', !canRun(ADAPTERS[1], film));
+  film.settings.home = { lat: 40, lon: -3 };
+  const wpl = ADAPTERS[1].run(film, film.shots[0]).text.trim().split('\n');
+  const rows = wpl.slice(1).map((l) => l.split('\t'));
+  ok('MAVLink file: header, 12 columns per row, numbered from 0', wpl[0] === 'QGC WPL 110' && rows.every((r, i) => r.length === 12 && Number(r[0]) === i));
+  ok('MAVLink file: home, take-off, look-at, waypoints, return', rows[0][3] === '16' && rows[1][3] === '22' && rows[2][3] === '201' && rows[rows.length - 1][3] === '20' && rows.filter((r) => r[3] === '16').length === 26);
+  const g = toLatLon({ lat: 40, lon: -3 }, 0, 111.32);
+  ok('111.32 m north is one thousandth of a degree of latitude', near(g.lat, 40.001, 1e-9) && g.lon === -3);
+  const csv = ADAPTERS[2].run(film, film.shots[0]).text.trim().split('\n');
+  ok('CSV has a header and one row per sample', csv.length === 242 && csv[0].startsWith('time_s,east_m'));
+  ok('drone profiles all have sane lens ranges', Object.values(DRONES).every((v) => v.focalMin <= v.focalMax && v.maxSpeed > 0));
+} catch (e) { failed++; lines.push('FAIL  crashed: ' + (e.stack || e)); }
+
+lines.push('', failed ? `${failed} FAILED` : `ALL ${lines.length} PASSED`);
+document.getElementById('out').textContent = lines.join('\n');
+</script>
