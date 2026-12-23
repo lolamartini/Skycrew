@@ -15,7 +15,7 @@ import { Sky } from '../vendor/Sky.js';
 import { KINDS, fovs } from './model.js';
 import { thingAt, aimAt, groundAt } from './path.js';
 import { scenery, fbm, smooth, sunAt } from './terrain.js';
-import { treeGeometry, foliageTexture, VARIANTS } from './trees.js';
+import { treeGeometry, treeMaterials, rockGeometry, rockMaterial, wind, VARIANTS } from './trees.js';
 
 const DEG = Math.PI / 180;
 const ACCENT = 0xff7a9c, AMBER = 0xffc46b, BAD = 0xff4d5e;
@@ -69,8 +69,6 @@ export function createStage(el, hooks) {
   const mat = {
     land: new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 1 }),
     water: new THREE.MeshStandardMaterial({ color: 0x2c6d8c, roughness: 0.09, metalness: 0.15, transparent: true, opacity: 0.94, envMapIntensity: 0.22 }),
-    forest: new THREE.MeshStandardMaterial({ vertexColors: true, map: foliageTexture(), roughness: 1, side: THREE.DoubleSide }),
-    rock: new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }),
     body: new THREE.MeshStandardMaterial({ color: 0x2a2630, roughness: 0.5 }),
     nose: new THREE.MeshStandardMaterial({ color: ACCENT, roughness: 0.4, emissive: ACCENT, emissiveIntensity: 0.3 }),
     rotor: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }),
@@ -82,7 +80,7 @@ export function createStage(el, hooks) {
     skin: new Map(),
   };
   const geo = {
-    key: new THREE.SphereGeometry(0.32, 16, 10), rock: new THREE.IcosahedronGeometry(1, 0),
+    key: new THREE.SphereGeometry(0.32, 16, 10),
     body: new THREE.CapsuleGeometry(0.28, 1.0, 4, 12), head: new THREE.SphereGeometry(0.17, 16, 12),
     wall: new THREE.BoxGeometry(8, 4.6, 8), roof: new THREE.ConeGeometry(6.1, 1.6, 4),
     walk: new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2),
@@ -137,12 +135,12 @@ export function createStage(el, hooks) {
     };
     // Trees you can get close to are grown in full detail, in several variants, and cast shadows.
     // Trees far away use a simple version of the same recipe: at that distance the difference can't be seen.
-    const near = (t) => Math.hypot(t.x, t.z) < 260, pick = (t) => Math.floor(t.tint * 7919) % VARIANTS;
+    const near = (t) => Math.hypot(t.x, t.z) < 160, pick = (t) => Math.floor(t.tint * 7919) % VARIANTS;
     for (let v = 0; v < VARIANTS; v++) {
-      plant(sc.trees.filter((t) => near(t) && pick(t) === v), treeGeometry(L.trees.style, L.trees.color, v, true), mat.forest, '#ffffff', true);
-      if (v < 2) plant(sc.trees.filter((t) => !near(t) && pick(t) % 2 === v), treeGeometry(L.trees.style, L.trees.color, v, false), mat.forest, '#ffffff', false);
+      plant(sc.trees.filter((t) => near(t) && pick(t) === v), treeGeometry(L.trees.style, L.trees.color, v, true), treeMaterials(L.trees.style, true), '#ffffff', true);
+      if (v < 2) plant(sc.trees.filter((t) => !near(t) && pick(t) % 2 === v), treeGeometry(L.trees.style, L.trees.color, v, false), treeMaterials(L.trees.style, false), '#ffffff', false);
     }
-    plant(sc.rocks, geo.rock, mat.rock, L.colors.rock, false, 0.62, 0.8);
+    for (let v = 0; v < 3; v++) plant(sc.rocks.filter((_, i) => i % 3 === v), rockGeometry(v), rockMaterial(), L.colors.rock, true, 0.7, 0.85);
     renderer.shadowMap.needsUpdate = true; envDirty = true; dirty = true;
   }
 
@@ -153,18 +151,18 @@ export function createStage(el, hooks) {
     const { azimuth, elevation: e } = sunAt(hours), L = cur.L, u = sky.material.uniforms;
     const day = smooth(-6, 8, e), warm = 1 - smooth(4, 30, e);
     const dir = (el) => new THREE.Vector3(Math.sin(azimuth * DEG) * Math.cos(el * DEG), Math.sin(el * DEG), -Math.cos(azimuth * DEG) * Math.cos(el * DEG));
-    u.sunPosition.value.copy(dir(e));
+    u.sunPosition.value.copy(dir(Math.max(e, 0.8))); // before sunrise and after sunset the sky keeps a twilight glow
     u.rayleigh.value = L.sky.rayleigh * (1 + 1.3 * warm);
     u.mieCoefficient.value = L.sky.mie; u.mieDirectionalG.value = 0.8;
     u.cloudCoverage.value = L.sky.clouds; u.cloudDensity.value = 0.5; u.cloudElevation.value = 0.5;
     sun.position.copy(dir(Math.max(e, 5))).multiplyScalar(220);
     mix3(sun.color, '#9db4e8', '#fff4e4', '#ff9a52', day, warm);
-    sun.intensity = 4.6 * smooth(-3, 10, e) * (1 - 0.2 * warm) + 0.3 * (1 - day);
-    mix3(hemi.color, '#33447a', '#cfe1ff', '#ffcfae', day, warm * 0.75);
-    mix3(hemi.groundColor, '#161a28', '#6c6b55', '#7c5a47', day, warm);
-    hemi.intensity = 0.5 + 1.5 * day;
-    mix3(scene.fog.color, '#0f1524', '#b4cde8', '#f1b697', day, warm);
-    renderer.toneMappingExposure = 0.42 + 0.36 * day - 0.2 * (1 - warm) * day;
+    sun.intensity = 4.6 * smooth(-3, 10, e) * (1 - 0.2 * warm) + 0.9 * (1 - day);
+    mix3(hemi.color, '#6f86c8', '#cfe1ff', '#ffcfae', day, warm * 0.75);
+    mix3(hemi.groundColor, '#2a3048', '#6c6b55', '#7c5a47', day, warm);
+    hemi.intensity = 1.5 + 0.5 * day;
+    mix3(scene.fog.color, '#2c3a5c', '#b4cde8', '#f1b697', day, warm);
+    renderer.toneMappingExposure = 1.05 - 0.27 * day - 0.2 * (1 - warm) * day; // blue hour is exposed up, like a camera would
     renderer.shadowMap.needsUpdate = true;
     if (settled) envDirty = true;
     dirty = true;
@@ -281,11 +279,33 @@ export function createStage(el, hooks) {
     if (!mat.skin.has(color)) mat.skin.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
     return mat.skin.get(color);
   }
+  // Imported 3D models (glTF binary, as Unreal, Blender and most 3D tools export). The loader is only fetched the
+  // first time a model is used, so it costs nothing when a film has none.
+  const models = new Map(), outline = new THREE.MeshBasicMaterial({ color: 0xff7a9c, wireframe: true });
+  async function addModel(id, buffer) {
+    const { GLTFLoader } = await import('../vendor/loaders/GLTFLoader.js');
+    const root = (await new GLTFLoader().parseAsync(buffer, '')).scene;
+    const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+    if (!(size.x + size.y + size.z > 0) || !Number.isFinite(size.y)) throw new Error('The model is empty.');
+    root.position.set(root.position.x - mid.x, root.position.y - box.min.y, root.position.z - mid.z); // stand it on the ground, centred
+    let triangles = 0;
+    root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    const holder = new THREE.Group(); holder.add(root);
+    models.set(id, { holder });
+    for (const [tid, g] of thingMeshes) if (g.userData.model === id) { if (gizmo.object === g) gizmo.detach(); thingGroup.remove(g); thingMeshes.delete(tid); } // rebuilt on the next sync
+    dirty = true;
+    return { h: Math.round(size.y * 100) / 100, r: Math.round(Math.max(size.x, size.z) * 50) / 100, triangles: Math.round(triangles) };
+  }
+
   function buildThing(th) {
     const g = new THREE.Group();
     const add = (geometry, material, y, ry = 0) => { const m = new THREE.Mesh(geometry, material); m.position.y = y; m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
-    if (th.kind === 'tree') add(treeGeometry('pine', '#4a7a50', [...th.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % VARIANTS, true), mat.forest, 0);
-    else if (th.kind === 'block') { add(geo.wall, mat.wall, 2.3); add(geo.roof, mat.roof, 5.4, Math.PI / 4); }
+    if (th.kind === 'tree') add(treeGeometry('pine', '#4a7a50', [...th.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % VARIANTS, true), treeMaterials('pine', true), 0);
+    else if (th.kind === 'model') { // an imported file, or a pink outline of its size until the file has loaded
+      const m = models.get(th.model), d = th.dims || KINDS.model;
+      g.userData.model = th.model; g.userData.loaded = !!m;
+      if (m) g.add(m.holder.clone(true)); else add(new THREE.BoxGeometry(d.r * 2, d.h, d.r * 2), outline, d.h / 2).castShadow = false;
+    } else if (th.kind === 'block') { add(geo.wall, mat.wall, 2.3); add(geo.roof, mat.roof, 5.4, Math.PI / 4); }
     else { g.userData.body = add(geo.body, skin(th.color), 0.78); g.userData.head = add(geo.head, skin(th.color), 1.68); }
     g.userData.thingId = th.id; g.userData.kind = th.kind;
     return g;
@@ -298,7 +318,8 @@ export function createStage(el, hooks) {
       const g = thingMeshes.get(th.id);
       if (!g || (dragging && gizmo.object === g)) continue;
       const p = thingAt(th, t), y = groundAt(p.x, p.z), s = th.size || 1;
-      if (g.position.x !== p.x || g.position.z !== p.z || g.position.y !== y || g.scale.x !== s) { g.position.set(p.x, y, p.z); g.scale.setScalar(s); moved = true; }
+      const ry = th.kind === 'model' ? (-(th.turn || 0) * Math.PI) / 180 : g.rotation.y;
+      if (g.position.x !== p.x || g.position.z !== p.z || g.position.y !== y || g.scale.x !== s || g.rotation.y !== ry) { g.position.set(p.x, y, p.z); g.scale.setScalar(s); g.rotation.y = ry; moved = true; }
     }
     if (moved) { renderer.shadowMap.needsUpdate = true; dirty = true; }
   }
@@ -312,7 +333,7 @@ export function createStage(el, hooks) {
     for (const th of project.things) {
       seen.add(th.id);
       let g = thingMeshes.get(th.id);
-      if (g && g.userData.kind !== th.kind) { thingGroup.remove(g); g = null; }
+      if (g && (g.userData.kind !== th.kind || (th.kind === 'model' && g.userData.loaded !== models.has(th.model)))) { thingGroup.remove(g); g = null; }
       if (!g) { g = buildThing(th); thingMeshes.set(th.id, g); thingGroup.add(g); renderer.shadowMap.needsUpdate = true; }
       if (g.userData.body && g.userData.body.material !== skin(th.color)) { g.userData.body.material = g.userData.head.material = skin(th.color); }
     }
@@ -450,6 +471,7 @@ export function createStage(el, hooks) {
   // Called every animation frame; does nothing unless something changed.
   function render() {
     orbit.update();
+    if (windOn) { wind.time.value = performance.now() / 1000; dirty = true; } // wind is the one thing that redraws all the time
     if (!dirty || !cur) return false;
     dirty = false;
     if (envDirty) bakeEnv();
@@ -467,5 +489,7 @@ export function createStage(el, hooks) {
 
   function focusOn(p) { orbit.target.set(p.x, p.y, p.z); dirty = true; }
 
-  return { sync, setPose, setView, setTime, setOverlays, render, focusOn, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  let windOn = false;
+  const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
+  return { addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

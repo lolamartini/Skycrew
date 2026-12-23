@@ -14,7 +14,10 @@ export const KINDS = {
   person: { label: 'Person', h: 1.75, r: 0.4, aim: 1.5, icon: '🧍' },
   tree: { label: 'Tree', h: 8, r: 2.2, aim: 4.5, icon: '🌲' },
   block: { label: 'Building', h: 6, r: 4, aim: 3, icon: '🏠' },
+  model: { label: '3D model', h: 3, r: 2, aim: 1.8, icon: '📦' }, // an imported file; its real size is in thing.dims
 };
+// Height, half-width and aim height of a thing at size 1. Imported models carry their own measurements.
+export const dimsOf = (th) => (th.kind === 'model' && th.dims ? { ...KINDS.model, h: th.dims.h, r: th.dims.r, aim: th.dims.h * 0.6 } : KINDS[th.kind] || KINDS.person);
 
 export const COLORS = ['#ff7a9c', '#ffc46b', '#7ad7c4', '#9aa8ff', '#f29be0', '#ffffff'];
 

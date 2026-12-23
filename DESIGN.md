@@ -35,8 +35,9 @@ web/
   js/terrain.js     locations: the landscape's shape, its trees and rocks, and a simple sun for time of day
   js/presets.js     ready-made camera moves
   js/exporters.js   drone adapters (Skycrew flight plan, MAVLink waypoints, CSV)
-  js/trees.js       trees grown from a recipe: trunk, branches, layered foliage, a generated leaf texture
+  js/trees.js       trees grown from a recipe: bark-covered trunk and branches, foliage made of generated leaf and needle pictures
   js/stage.js       3D drawing with three.js: landscape, sky and light, the set, drone, path, both views
+  js/flightlog.js   reading a real drone's flight log (CSV), cutting a shot in two, smoothness settings
   js/fly.js         flight simulator input: controller and keyboard
   js/app.js         the interface and the glue: lists, inspector, timeline, dialogs, undo, saving
   tests.html        checks for model, path, terrain, presets and exporters
@@ -44,7 +45,7 @@ web/
 serve.ps1           tiny local web server for Windows (localhost only)
 ```
 
-`model`, `path`, `terrain`, `presets` and `exporters` are pure: no screen, no three.js. That is deliberate. They are the part a
+`model`, `path`, `terrain`, `presets`, `exporters` and `flightlog` are pure: no screen, no three.js. That is deliberate. They are the part a
 drone, a command-line tool or a different interface could reuse, and the part that must be right, so they are the
 part with tests.
 
@@ -70,9 +71,9 @@ Speed is a design goal, not a later optimisation.
 - **Landscape built once.** The terrain is generated from a seed when the location changes, never per frame. The
   forest has a coarse grid so the flight check can ask "is there a tree here?" without looking at every tree.
 
-Measured on an integrated laptop GPU (Intel UHD): the alpine valley (about 270,000 triangles: 3.4 km of terrain,
-1,100 trees, lake, sky with clouds) draws both views in about 2 ms, an eighth of the time available at 60 frames a
-second.
+Measured on an integrated laptop GPU (Intel UHD): the alpine valley (3.4 km of terrain, 1,100 detailed trees, lake,
+sky with clouds; about 870,000 triangles across both views) draws in about 11 ms, inside the 16 ms available at 60
+frames a second. The coast takes about 3 ms and the desert under 1 ms. The trees are most of that cost.
 
 Next steps when sets get big: a web worker for the flight check, and level-of-detail for the terrain.
 
@@ -103,20 +104,29 @@ a real drone's flight log will land. This gives one route for three things:
 **0.1:** set, presets, keyframes, drone-camera preview, flight simulator with recording, flight check, three
 exporters, save/open, undo.
 
-**0.2 (now):** three locations with terrain, forests, water and sky; light by time of day; walking subjects and the
+**0.2:** three locations with terrain, forests, water and sky; light by time of day; walking subjects and the
 Follow move; whole-film playback; recorded flights keep their original recording.
 
-**0.3 Flights as footage**
-- Import a real drone's flight log as a shot source. Mark in and out points on a long flight to cut it into scenes.
+**0.3 (now):** trees made of generated leaves, needles and bark; weathered boulders; wind; import of flight logs
+(CSV); cutting a shot into scenes; shaping a flown path (smoothness refit, a bend per knot); import of 3D models
+(.glb) as props or backdrops.
+
+**Next: flights as footage**
+- Flight logs in the formats real drones write, beyond plain CSV, starting with whatever the author's Ruko produces.
 - Side-by-side variations of a shot, with the original shown behind them.
 - A storyboard strip with a thumbnail per shot; export a preview video. Draw a path on the ground with the mouse.
+- **Camera moves from a movie clip.** Load a clip, recover the camera's path and zoom from it, and bring it in as a
+  shot source, the same way a flight log comes in, so a famous shot can be recreated and reshaped. This is camera
+  tracking ("match-moving"): follow many points across frames and solve for the camera that explains how they
+  move. A learned model can supply the point tracks and depth. Limits to design around: a clip has no scale (the
+  user sets "this person is 1.7 m" or "this move covers 30 m"); a zoom and a move toward the subject look alike
+  unless the background shifts; cuts must be detected and each cut solved alone; moving subjects must be masked
+  out. It would run in the browser where possible, with the heavy solve as an optional helper program.
 
 **0.4 Real places**
-- Import terrain and a satellite picture for a real location; import 3D scans and models (glTF).
-- Bring in scenes and props from Unreal Engine (and Blender, Unity) as the backdrop and set pieces. Unreal can
-  export a level or an asset as glTF, which three.js reads; Skycrew would load that file, let you place and scale
-  it, and work out its outline for the flight check. Unreal's own materials and lighting do not carry over exactly,
-  and very heavy scenes will need simplifying first.
+- Import terrain and a satellite picture for a real location.
+- Imported models (done in 0.3 for .glb): next, a tighter outline than one box for the flight check, compressed
+  files (Draco, Meshopt), and models travelling with the film file instead of staying on one computer.
 - Take-off point picked on a map. No-fly zones and height limits drawn on the set.
 
 **0.5 More cinematic light**
@@ -141,7 +151,7 @@ Follow move; whole-film playback; recorded flights keep their original recording
 **Later:** several drones in one shot with separation checks; a physics-based flight model with wind; virtual-reality
 scouting; shared projects.
 
-## Known limits in 0.2
+## Known limits in 0.3
 
 - Not flown on a real drone. The MAVLink export is checked for format only, not in a ground station or simulator.
 - Locations are invented landscapes, not real places. Set pieces are simple shapes.
@@ -150,4 +160,10 @@ scouting; shared projects.
 - The flight check treats buildings and trees as upright boxes, does not know about scattered rocks, and knows
   nothing about wind or battery.
 - Lens field of view uses the 35 mm-equivalent width; real cameras differ slightly by sensor and crop mode.
+- Imported 3D models are kept in the browser's storage on one computer. A film opened elsewhere shows a pink outline
+  until the file is chosen again. Unreal's own materials and lighting do not carry over exactly. Tested with a
+  simple model only, not with a real Unreal export.
+- Flight-log import reads CSV tables. It has not been tried on a log from a real drone.
+- Cutting a shot makes the drone ease to a stop at the cut, and walking subjects restart in the second part.
+- Wind moves the trees but not their shadows.
 - A desktop tool. It opens on a phone but is not designed for one yet.

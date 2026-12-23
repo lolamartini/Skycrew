@@ -4,7 +4,7 @@
 without needing to be technical. Lay out your set, pick a move (orbit, reveal, dolly zoom…), see exactly what
 the drone's camera will see, fly it yourself with a game controller if you like, and export a flight plan a drone can follow.
 
-> **Status: early (version 0.2).** The planner, the camera preview, the flight simulator and the file exports work.
+> **Status: early (version 0.3).** The planner, the camera preview, the flight simulator and the file exports work.
 > Skycrew has **not yet been flown on a real drone**. Treat exported files as something to try in a simulator first.
 
 ## What you can do
@@ -13,6 +13,10 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   coast, each under a real sky with clouds. Slide the time of day from dawn through golden hour to dusk and the
   sun, shadows and colours follow.
 - **Build your set**: people, trees and buildings you drag around a meadow in the middle of the landscape.
+- **Bring your own 3D models**: import a `.glb` file exported from Unreal Engine, Blender or another 3D tool as a
+  prop or a whole backdrop. Scale it, turn it, and choose whether the flight check keeps the drone out of it.
+- **Wind**: switch on "Wind in the trees" and the forest sways. It is off to start with, because it makes Skycrew
+  redraw all the time.
 - **Make people move**: give anyone a walk path and a pace (stroll, walk, jog, run, bike, car) and they move
   during every shot, so you can plan around action.
 - **Pick a camera move**: Orbit, Reveal, Follow, Push in, Crane up, Side slide, Bird's eye, Dolly zoom. Each is a starting
@@ -25,6 +29,12 @@ the drone's camera will see, fly it yourself with a game controller if you like,
 - **Fly it yourself**: Fly mode is a small flight simulator. Use a game controller or the keyboard, press Record,
   and your flight becomes a shot with tidy keyframes you can edit. The original recording is kept beside it, so you
   can duplicate the shot, try variations, and go back to what you really flew.
+- **Import a real flight**: New shot → "Import a flight log" reads a CSV log (latitude, longitude, height, heading)
+  and turns the flight into a shot you can edit.
+- **Shape a flight**: on a flown or imported shot, a Smoothness slider redraws the path through fewer or more knots,
+  from faithful to flowing. Add knots, drag them, and set each knot's Bend from "stop and turn" to "wide sweep". The
+  flight as it was really flown stays visible as a faint line.
+- **Cut a flight into scenes**: put the playhead on a moment and press "Cut into two shots here".
 - **Watch the film**: Play film runs every shot back to back through the drone camera.
 - **Flight check**: plain-language warnings when a move is too fast, too high, too low, too close to a person, or
   goes through a tree, a hillside or the forest, with the moment marked in red on the timeline.

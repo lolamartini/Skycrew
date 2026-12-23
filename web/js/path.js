@@ -1,7 +1,7 @@
 // Skycrew flight maths: turning keyframes into a smooth flight, and checking that a drone can fly it.
 // Pure functions, no drawing, so they can be tested on their own (see web/tests.html).
 
-import { KINDS, shotDuration } from './model.js';
+import { dimsOf, shotDuration } from './model.js';
 
 // The landscape the flight happens in. Flat until a location is set (see terrain.js).
 let ground = () => 0, sceneryHit = null;
@@ -24,7 +24,7 @@ export function thingAt(th, t = 0) {
 }
 // The point on a thing the camera looks at (chest height on a person), at time t.
 export function aimAt(th, t = 0) {
-  const p = thingAt(th, t), k = KINDS[th.kind] || KINDS.person;
+  const p = thingAt(th, t), k = dimsOf(th);
   return { x: p.x, y: ground(p.x, p.z) + k.aim * (th.size || 1), z: p.z };
 }
 
@@ -48,7 +48,8 @@ export function yawPitchTo(from, to) {
 
 // Smooth curve through values at given times (cubic Hermite, Catmull-Rom tangents).
 // The first and last tangents are zero, so every move starts and ends gently.
-function curve(times, vals, t) {
+// `bend` scales the tangent at each knot: 1 is natural, 0 makes the path stop and turn there, 2 sweeps wide.
+function curve(times, vals, t, bend) {
   const n = times.length;
   if (n === 0) return 0;
   if (n === 1 || t <= times[0]) return vals[0];
@@ -57,7 +58,7 @@ function curve(times, vals, t) {
   while (i < n - 2 && times[i + 1] <= t) i++;
   const h = times[i + 1] - times[i];
   if (h <= 0) return vals[i + 1];
-  const tan = (j) => (j === 0 || j === n - 1 ? 0 : (vals[j + 1] - vals[j - 1]) / (times[j + 1] - times[j - 1]));
+  const tan = (j) => (j === 0 || j === n - 1 ? 0 : ((vals[j + 1] - vals[j - 1]) / (times[j + 1] - times[j - 1])) * (bend ? bend[j] : 1));
   const s = (t - times[i]) / h, s2 = s * s, s3 = s2 * s;
   return (2 * s3 - 3 * s2 + 1) * vals[i] + (s3 - 2 * s2 + s) * h * tan(i)
     + (-2 * s3 + 3 * s2) * vals[i + 1] + (s3 - s2) * h * tan(i + 1);
@@ -70,14 +71,14 @@ export function prepare(shot) {
   for (let i = 0; i < k.length; i++) yaw.push(i ? yaw[i - 1] + angDiff(k[i].yaw, k[i - 1].yaw) : k[i].yaw);
   return {
     t: k.map((a) => a.t), x: k.map((a) => a.x), y: k.map((a) => a.y), z: k.map((a) => a.z),
-    focal: k.map((a) => a.focal), pitch: k.map((a) => a.pitch), yaw,
+    focal: k.map((a) => a.focal), pitch: k.map((a) => a.pitch), yaw, bend: k.map((a) => a.bend ?? 1),
   };
 }
 
 // Where the drone is, where it points and how far it is zoomed at time t.
 export function poseAt(shot, t, things, prep) {
   const p = prep || prepare(shot);
-  const pos = { x: curve(p.t, p.x, t), y: curve(p.t, p.y, t), z: curve(p.t, p.z, t) };
+  const pos = { x: curve(p.t, p.x, t, p.bend), y: curve(p.t, p.y, t, p.bend), z: curve(p.t, p.z, t, p.bend) };
   const focal = clamp(curve(p.t, p.focal, t), 8, 400);
   let yaw = norm360(curve(p.t, p.yaw, t));
   let pitch = clamp(curve(p.t, p.pitch, t), -90, 45);
@@ -136,7 +137,8 @@ export function checkShot(samples, project) {
       msg: () => `The lens can't do this zoom: this drone covers ${drone.focalMin}–${drone.focalMax} mm.` },
   ];
   for (const th of things) {
-    const k = KINDS[th.kind] || KINDS.person, sz = th.size || 1;
+    const k = dimsOf(th), sz = th.size || 1;
+    if (th.solid === false) continue; // a backdrop the drone is meant to fly through or over
     if (th.kind === 'person') {
       tests.push({ kind: 'close', v: (s) => { const p = thingAt(th, s.t); return -Math.hypot(s.x - p.x, s.z - p.z, Math.max(0, s.y - ground(p.x, p.z) - k.h * sz)); },
         bad: (v) => -v < settings.safeDistance,

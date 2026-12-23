@@ -10,6 +10,8 @@ import { poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYaw
 import { scenery, LOCATIONS, sunAt, timeName } from './js/terrain.js';
 import { PRESETS, defaults } from './js/presets.js';
 import { ADAPTERS, canRun } from './js/exporters.js';
+import { parseFlightLog, splitAt, smoothTolerance } from './js/flightlog.js';
+import { dimsOf } from './js/model.js';
 
 const lines = []; let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; lines.push(`${cond ? 'ok  ' : 'FAIL'}  ${name}${extra ? '  [' + extra + ']' : ''}`); };
@@ -131,6 +133,33 @@ try {
   setWorld(null);
   ok('simple sun: east at 6, south and high at noon, down by 19', near(sunAt(6).azimuth, 90) && near(sunAt(12).azimuth, 180) && sunAt(12).elevation > 60 && sunAt(19).elevation < 0);
   ok('time of day reads naturally', timeName(17.5) === '5:30 pm · golden hour' && timeName(12) === '12:00 pm · midday', timeName(17.5));
+  // flight logs, cutting and shaping
+  {
+    let csv = 'time(millisecond),latitude,longitude,height_above_takeoff(feet),compass_heading(degrees)\n';
+    for (let i = 0; i <= 200; i++) csv += `${i * 100},${45 + (i * 0.5) / 110540},7,${10 / 0.3048},0\n`; // 100 m due north in 20 s, 10 m up
+    const log = parseFlightLog(csv), last = log.samples.at(-1);
+    ok('flight log: 20 s read as ten samples a second', log.samples.length === 201 && Math.abs(log.duration - 20) < 0.01, log.samples.length);
+    ok('flight log: north is -z, feet become metres', Math.abs(last.z + 100) < 0.5 && Math.abs(last.x) < 0.01 && Math.abs(last.y - 10) < 0.05, JSON.stringify(last));
+    ok('flight log: remembers where it took off', log.home && log.home.lat === 45 && log.home.lon === 7);
+    const flat = parseFlightLog('time_s,east_m,north_m,up_m\n0,0,0,5\n5,10,0,5\n10,10,10,5\n');
+    ok('flight log: reads Skycrew\'s own spreadsheet columns', Math.abs(flat.samples.at(-1).x - 10) < 0.01 && Math.abs(flat.samples.at(-1).z + 10) < 0.01);
+    ok('flight log: heading follows travel when missing', Math.abs(angDiff(flat.samples[0].yaw, 90)) < 2, flat.samples[0].yaw);
+    let msg = ''; try { parseFlightLog('a,b\n1,2\n3,4\n'); } catch (e) { msg = e.message; }
+    ok('flight log: a file without positions gives a plain message', /latitude/.test(msg));
+    const keys = simplify(log.samples, smoothTolerance(5), 60), shot = { name: 'F', lookAt: null, keys, source: { kind: 'log', samples: log.samples.map((q) => [q.t, q.x, q.y, q.z, q.yaw, q.pitch, q.focal]) } };
+    const [a, b] = splitAt(shot, 8, poseAt(shot, 8, []));
+    ok('cut: parts meet at the cut and keep the full length', a.keys.at(-1).t === 8 && b.keys[0].t === 0 && Math.abs(shotDuration(a) + shotDuration(b) - 20) < 0.01 && a.keys.at(-1).z === b.keys[0].z);
+    ok('cut: the recording is cut at the same moment', a.source.samples.at(-1)[0] === 8 && b.source.samples[0][0] === 0 && a.source.samples.length + b.source.samples.length === 202);
+    ok('smoothness: a higher setting allows more drift', smoothTolerance(10) > smoothTolerance(5) && smoothTolerance(5) > smoothTolerance(0));
+    const bent = { lookAt: null, keys: [{ t: 0, x: 0, y: 5, z: 0, yaw: 0, pitch: 0, focal: 24 }, { t: 5, x: 10, y: 5, z: 0, yaw: 0, pitch: 0, focal: 24 }, { t: 10, x: 10, y: 5, z: 10, yaw: 0, pitch: 0, focal: 24 }] };
+    const natural = poseAt(bent, 4, []); bent.keys[1].bend = 0; const sharp = poseAt(bent, 4, []), atKnot = poseAt(bent, 5, []);
+    ok('bend: changes the curve between knots but not the knot', Math.abs(natural.z - sharp.z) > 0.05 && Math.abs(atKnot.x - 10) < 1e-6 && Math.abs(atKnot.z) < 1e-6, `${natural.z.toFixed(2)} vs ${sharp.z.toFixed(2)}`);
+    const P = emptyProject(); P.things.push({ id: 'm', kind: 'model', name: 'Barn', x: 0, z: 0, size: 2, dims: { h: 3, r: 4 }, solid: true });
+    const through = { lookAt: null, keys: [{ t: 0, x: -20, y: 2, z: 0, yaw: 90, pitch: 0, focal: 24 }, { t: 5, x: 20, y: 2, z: 0, yaw: 90, pitch: 0, focal: 24 }] };
+    const hits = () => checkShot(sampleShot(through, P.things), P).filter((i) => i.kind === 'hit').length;
+    const solid = hits(); P.things[0].solid = false;
+    ok('3D model: uses its own size, and a backdrop is ignored', dimsOf(P.things[0]).h === 3 && solid === 1 && hits() === 0, `${solid}`);
+  }
 } catch (e) { failed++; lines.push('FAIL  crashed: ' + (e.stack || e)); }
 
 lines.push('', failed ? `${failed} FAILED` : `ALL ${lines.length} PASSED`);

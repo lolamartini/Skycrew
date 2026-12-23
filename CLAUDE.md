@@ -36,7 +36,29 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-23, version 0.2)
+## Status (2026-12-23, version 0.3, later the same day)
+
+Added on Lola's requests, all seen working in the in-app browser (60 maths checks pass):
+- Boulders (`rockGeometry`, `rockMaterial` in `trees.js`): noise plus flat cuts, smooth normals, 3 variants.
+- Wind (`wind`, `sways` in `trees.js`; `stage.setWind`): a vertex-shader sway. It makes the stage redraw every
+  frame, so Lola asked for it **off by default**; the switch is in the Scene panel, stored per computer in
+  localStorage `skycrew-wind`. Checked by comparing frames (pixels change with wind, not without); the motion itself
+  was not watched, because the test browser pauses animation.
+- `flightlog.js` (pure): `parseFlightLog` (CSV; loose column names; lat/lon or east/north; feet, milliseconds),
+  `splitAt`, `smoothTolerance`. In the app: New shot → "Import a flight log…", "✂ Cut into two shots here", and
+  "Shape the flight" on shots with a `source` (Smoothness refits `simplify` to the source; it overwrites hand edits).
+- `key.bend` (0 to 2, default 1) scales the curve's tangent at a knot (`curve` in `path.js`).
+- 3D models: `thing.kind === 'model'` with `model` (storage id), `file`, `dims {h, r}`, `turn`, `solid`. Files live
+  in IndexedDB (`skycrew` / `models`), not in the film. `stage.addModel` lazy-loads `vendor/loaders/GLTFLoader.js`
+  (plus `vendor/utils/`), taken from the same three 0.188 package. Use `dimsOf(thing)` for sizes, not `KINDS`.
+- Dawn and dusk were nearly black; `setTime` now gives a blue-hour look with a glowing sky (seen at 5:36 and 19:18).
+- Not tested: a real Unreal or Blender .glb (only a hand-made box), a real drone's log (only made-up CSV), the file
+  pickers themselves (the functions were called directly), wind and trees at night, real controller with any of it.
+- Speed readings in the hidden test browser were inconsistent (1 to 11 ms for the alpine valley); trust neither.
+- Lola's dream feature, in the DESIGN.md roadmap and not built: recover camera motion and zoom from a movie clip
+  (match-moving) and bring it in as a shot source.
+
+## Earlier status (version 0.2)
 
 0.2 added: `terrain.js` (three seeded locations; flat 60 m meadow; `scenery(id)` gives `ground`, `trees`, `rocks`,
 `hit`), the three.js Sky with clouds and `stage.setTime` (light, fog, exposure by sun height; tuned by eye), walking
@@ -47,9 +69,14 @@ locations, time slider, walk points add/remove/undo, Follow, film playback movin
 for both views of the alpine valley (270k triangles) on Intel UHD. Not tested: dragging a walk point with the
 mouse, "Back to the original recording", night-time looks.
 
-Trees (2026-12-23): `trees.js` grows them from a seed (no model files): 4 detailed variants per style near the set,
-2 simple ones far away, colour painted per corner, one generated 128 px foliage texture. Shapes are cached.
-Seen in the browser in the alpine and coast locations; the desert shrubs were not looked at.
+Trees (2026-12-23, second version; Lola found the first, faceted one too "polygony" and wants wow factor):
+`trees.js` grows them from a seed (no model files). Trunk and branches are smooth tubes with a generated bark
+picture; foliage is hundreds of flat cards showing generated leaf-spray or pine-bough pictures with a cut-out mask
+(`alphaTest` + `alphaToCoverage`), lit with normals that point outwards from the crown and painted darker inside.
+`treeGeometry` has two material groups and `treeMaterials(style, fine)` returns `[bark, foliage]`. 4 detailed
+variants within 190 m, 2 light ones beyond (lower `alphaTest` so they stay solid at a distance). Seen in all three
+locations at golden hour. Speed with both views, Intel UHD: alpine about 11 ms a draw (870k triangles), coast
+about 3 ms, desert under 1 ms; slower than the 2 ms before, still drawn only on change. Rocks are still faceted.
 Lola's idea, not built: importing Unreal Engine scenes and props (via glTF; in the DESIGN.md roadmap).
 
 Controllers (2026-12-23): Lola flew 0.1 with her DualSense and it worked, but found the drone-remote sticks

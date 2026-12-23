@@ -2,13 +2,14 @@
 // model.js = what a project is · path.js = flight maths · presets.js = ready-made moves
 // stage.js = 3D drawing · fly.js = flying by hand · exporters.js = files for drones
 
-import { uid, KINDS, COLORS, DRONES, ASPECTS, PACES, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration } from './model.js';
+import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration } from './model.js';
 import { clamp, poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, aimAt, groundAt, setWorld } from './path.js';
 import { scenery, LOCATIONS, timeName } from './terrain.js';
 import { PRESETS, defaults, compassName } from './presets.js';
 import { ADAPTERS, canRun } from './exporters.js';
 import { createStage } from './stage.js';
 import { createFly, LAYOUTS } from './fly.js';
+import { parseFlightLog, splitAt, smoothTolerance } from './flightlog.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,6 +26,8 @@ let history = [], hi = -1, drag = null, lastT = -1, lastLook = '', padSeen = nul
 const PAD = { layout: 'game', invertY: false, overlay: true };
 try { Object.assign(PAD, JSON.parse(localStorage.getItem('skycrew-pad')) || {}); } catch { /* keep the defaults */ }
 if (!LAYOUTS[PAD.layout]) PAD.layout = 'game';
+// Wind is also a per-computer choice: it makes Skycrew redraw continuously, which slower computers may not like.
+const WIND = { on: localStorage.getItem('skycrew-wind') === 'on' }; // off unless switched on
 const savePad = () => { try { localStorage.setItem('skycrew-pad', JSON.stringify(PAD)); } catch { /* not saved, still works */ } renderChrome(); };
 const PAD_ART = `<svg viewBox="0 0 200 120" aria-hidden="true"><path d="M52 22h96c22 0 34 16 40 44 5 24 4 44-10 44-12 0-18-12-28-26H50c-10 14-16 26-28 26-14 0-15-20-10-44 6-28 18-44 40-44z" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.55)" stroke-width="2"/>
   <rect x="36" y="10" width="34" height="9" rx="4" class="hl"/><rect x="130" y="10" width="34" height="9" rx="4" class="hl"/>
@@ -99,7 +102,7 @@ function commit() {
   const j = JSON.stringify(S.project);
   if (j !== history[hi]) { history = history.slice(0, hi + 1); history.push(j); if (history.length > 120) history.shift(); hi = history.length - 1; }
   try { localStorage.setItem(STORE, j); } catch { /* storage full or blocked: the film still works, it just isn't auto-saved */ }
-  full();
+  full(); ensureModels();
 }
 function travel(step) {
   if (hi + step < 0 || hi + step >= history.length) return;
@@ -149,7 +152,8 @@ function renderThings() {
 function renderScene() {
   const st = S.project.settings;
   $('#scene').innerHTML = `${row('Location', `<select id="loc">${Object.entries(LOCATIONS).map(([id, L]) => `<option value="${id}" ${id === st.location ? 'selected' : ''}>${L.name}</option>`).join('')}</select>`)}
-    ${row('Light', `<input type="range" id="tod" min="5" max="19.5" step="0.1" value="${st.time}"><output>${timeName(st.time)}</output>`)}`;
+    ${row('Light', `<input type="range" id="tod" min="5" max="19.5" step="0.1" value="${st.time}"><output>${timeName(st.time)}</output>`)}
+    <label class="onoff" title="Trees sway. Turn it off if Skycrew feels slow or your laptop gets warm."><input type="checkbox" id="wind" ${WIND.on ? 'checked' : ''}> Wind in the trees</label>`;
 }
 
 // ---------------------------------------------------------------- inspector
@@ -159,7 +163,9 @@ const slider = (f, label, v, min, max, step, out) => row(label, `<input type="ra
 const num = (c, label, v, min, max, step, unit) => row(label, `<input type="number" data-c="${c}" min="${min}" max="${max}" step="${step}" value="${v}"><em>${unit}</em>`);
 const outText = {
   'key.y': (v) => `${f1(v)} m`, 'key.focal': (v) => `${Math.round(v)} mm · ${lensName(v)}`,
-  'key.yaw': (v) => `${Math.round(v)}° · ${compassName(v)}`, 'key.pitch': (v) => `${Math.round(v)}°`, 'thing.size': (v) => `× ${f1(v)}`,
+  'key.yaw': (v) => `${Math.round(v)}° · ${compassName(v)}`, 'key.pitch': (v) => `${Math.round(v)}°`, 'thing.size': (v) => `× ${f1(v)}`, 'thing.turn': (v) => `${Math.round(v)}°`,
+  'key.bend': (v) => (v < 0.15 ? 'stop and turn' : v < 0.75 ? 'tight' : v <= 1.25 ? 'natural' : 'wide sweep'),
+  'shot.smooth': (v) => (v < 3 ? 'faithful' : v < 7 ? 'smooth' : 'flowing'),
 };
 
 function renderInspector() {
@@ -168,7 +174,12 @@ function renderInspector() {
   if (th) {
     h += `<section><h2>${KINDS[th.kind].icon} ${KINDS[th.kind].label}</h2>
       ${row('Name', `<input type="text" data-c="thing.name" value="${esc(th.name)}">`)}
-      ${slider('thing.size', 'Size', th.size || 1, 0.5, 3, 0.1, outText['thing.size'](th.size || 1))}
+      ${th.kind === 'model' ? `${num('thing.size', 'Scale', th.size || 1, 0.01, 1000, 0.1, '×')}
+        ${slider('thing.turn', 'Turn', th.turn || 0, 0, 359, 1, outText['thing.turn'](th.turn || 0))}
+        ${row('Flight check', `<select data-c="thing.solid"><option value="yes" ${th.solid !== false ? 'selected' : ''}>Keep the drone out of it</option><option value="no" ${th.solid === false ? 'selected' : ''}>Ignore it (a backdrop)</option></select>`)}
+        <p class="hint">${f1(dimsOf(th).r * 2 * (th.size || 1))} m across and ${f1(dimsOf(th).h * (th.size || 1))} m tall. The flight check treats it as a box that size.</p>
+        ${stage.hasModel(th.model) ? '' : `<p class="warn">The file for this model (${esc(th.file || 'unknown')}) isn't on this computer, so it shows as a pink outline.</p><button data-act="relink">Choose the file again</button>`}`
+    : slider('thing.size', 'Size', th.size || 1, 0.5, 3, 0.1, outText['thing.size'](th.size || 1))}
       ${th.kind === 'person' ? row('Colour', `<span class="swatches">${COLORS.map((c) => `<button class="sw ${c === th.color ? 'on' : ''}" data-color="${c}" style="background:${c}"></button>`).join('')}</span>`) : ''}
       <p class="hint">Drag the arrows in the 3D view to move it.</p>
       ${th.kind === 'person' ? `<h2 class="sub2">Movement</h2>
@@ -184,13 +195,19 @@ function renderInspector() {
       ${row('Keep camera on', `<select data-c="shot.lookAt"><option value="">Nobody (aim by hand)</option>${p.things.map((t) => `<option value="${t.id}" ${t.id === sh.lookAt ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`)}
       ${num('shot.duration', 'Length', f1(shotDuration(sh)), 1, 600, 0.5, 's')}
       <p class="hint">Changing the length stretches the whole move: longer means slower and smoother.</p>
-      ${sh.source ? `<p class="hint">Made from a recorded flight, shown as the faint white line. Duplicate this shot (⧉) to try a variation.</p><button data-act="reset-source">Back to the original recording</button>` : ''}</section>`;
+      <button data-act="split" title="Move the playhead to the moment first">✂ Cut into two shots here</button>
+      ${sh.source ? `<h2 class="sub2">Shape the flight</h2>
+        ${slider('shot.smooth', 'Smoothness', sh.smooth ?? 2.5, 0, 10, 0.5, outText['shot.smooth'](sh.smooth ?? 2.5))}
+        <p class="hint">${sh.keys.length} knots. Slide right for a smoother, simpler path, left to follow the ${sh.source.kind === 'log' ? 'real flight' : 'recording'} more closely. The faint white line is the flight as it was flown. Sliding redraws the path from it, so do this before moving knots by hand.</p>
+        <p class="hint">Then shape it: <b>＋ Keyframe</b> adds a knot at the playhead, drag knots in the 3D view, and each knot has a <b>Bend</b>. Duplicate the shot (⧉) to keep a variation.</p>
+        <button data-act="reset-source">Back to the original ${sh.source.kind === 'log' ? 'flight' : 'recording'}</button>` : ''}</section>`;
     if (k) {
       const fixed = d.focalMin === d.focalMax;
       h += `<section><h2><span class="dia"></span> Keyframe ${S.selKey + 1} of ${sh.keys.length}</h2>
         ${S.selKey === 0 ? row('Time', '<em class="wide">start of the shot</em>') : num('key.t', 'Time', k.t, 0.1, 600, 0.1, 's')}
         ${slider('key.y', 'Height', k.y, 0.5, Math.max(60, p.settings.ceiling), 0.5, outText['key.y'](k.y))}
         ${fixed ? row('Lens', `<em class="wide">${d.focalMin} mm, fixed on this drone</em>`) : slider('key.focal', 'Lens', clamp(k.focal, d.focalMin, d.focalMax), d.focalMin, d.focalMax, 1, outText['key.focal'](k.focal))}
+        ${S.selKey === 0 || S.selKey === sh.keys.length - 1 ? '' : slider('key.bend', 'Bend', k.bend ?? 1, 0, 2, 0.05, outText['key.bend'](k.bend ?? 1))}
         ${sh.lookAt ? '' : slider('key.yaw', 'Facing', k.yaw, 0, 359, 1, outText['key.yaw'](k.yaw)) + slider('key.pitch', 'Tilt', k.pitch, -90, 30, 1, outText['key.pitch'](k.pitch))}
         <p class="hint">${f1(Math.abs(k.x))} m ${k.x >= 0 ? 'east' : 'west'}, ${f1(Math.abs(k.z))} m ${k.z <= 0 ? 'north' : 'south'} of take-off. Drag the arrows in the 3D view to move it.</p>
         <button data-act="del-key" class="danger" ${sh.keys.length < 2 ? 'disabled' : ''}>Delete keyframe</button></section>`;
@@ -236,11 +253,12 @@ function applyField(f, el) {
   } else if (group === 'shot') {
     if (name === 'name') sh.name = v.trim() || 'Shot';
     else if (name === 'duration') { retime(sh, clamp(v, 1, 600)); S.t = S.selKey != null ? sh.keys[S.selKey].t : Math.min(S.t, shotDuration(sh)); }
+    else if (name === 'smooth') { sh.smooth = v; sh.keys = simplify(sourceSamples(sh), smoothTolerance(v), 60); S.selKey = null; S.t = Math.min(S.t, shotDuration(sh)); }
     else if (name === 'lookAt') { const old = thing(sh.lookAt); if (!v && old) bake(sh, old); sh.lookAt = v || null; }
   } else if (group === 'thing') {
     const th = thing(S.selThing);
     if (!th) return;
-    th[name] = name === 'name' ? v.trim() || KINDS[th.kind].label : name === 'pace' ? Number(v) : v;
+    th[name] = name === 'name' ? v.trim() || KINDS[th.kind].label : name === 'pace' ? Number(v) : name === 'solid' ? v === 'yes' : name === 'size' ? clamp(v || 1, 0.01, 1000) : v;
   } else if (group === 'drone') {
     if (name === 'profile') Object.assign(p.drone, { profile: v }, DRONES[v]);
     else { p.drone[name] = v; if (p.drone.focalMax < p.drone.focalMin) p.drone[name === 'focalMin' ? 'focalMax' : 'focalMin'] = v; }
@@ -365,6 +383,66 @@ function stopRecording() {
   commit();
   toast(`Saved as "${sh.name}": ${f1(rec.t)}s, tidied into ${sh.keys.length} keyframes.`);
 }
+const sourceSamples = (sh) => sh.source.samples.map(([t, x, y, z, yaw, pitch, focal]) => ({ t, x, y, z, yaw, pitch, focal }));
+// Cut the current shot in two at the playhead: how one long flight becomes several scenes.
+function splitShot() {
+  const sh = shot(), T = r2(S.t);
+  if (!sh || sh.keys.length < 2) return;
+  if (T < 0.5 || T > shotDuration(sh) - 0.5) return toast('Move the playhead to the moment you want to cut at, at least half a second from either end.');
+  const [a, b] = splitAt(sh, T, poseAt(sh, T, S.project.things));
+  b.id = uid();
+  S.project.shots.splice(S.project.shots.indexOf(sh), 1, a, b);
+  S.shotId = b.id; S.selKey = null; S.t = 0; S.playing = false; commit();
+  toast(`Cut at ${fmtT(T)}. The drone now eases to a stop at the cut; Undo joins them again.`);
+}
+// A real drone's flight log becomes a shot, with the log kept as its original.
+async function importLog(file) {
+  try {
+    const log = parseFlightLog(await file.text());
+    const source = { kind: 'log', name: file.name, rate: 10, samples: log.samples.map((q) => [q.t, q.x, q.y, q.z, q.yaw, q.pitch, q.focal]) };
+    const sh = { id: uid(), name: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Imported flight', lookAt: null, keys: simplify(log.samples, smoothTolerance(5), 60), smooth: 5, source }; // real logs are jittery, so start smoother than a simulator take
+    if (log.home && S.project.settings.home.lat == null) S.project.settings.home = { lat: r6(log.home.lat), lon: r6(log.home.lon) };
+    S.project.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.t = 0; commit();
+    toast(`Imported ${f1(log.duration)}s of flight as ${sh.keys.length} knots.${log.notes.length ? ' Note: ' + log.notes.join('; ') + '.' : ''}`);
+  } catch (err) { toast(err.message || "Skycrew couldn't read that flight log."); }
+}
+const r6 = (v) => Math.round(v * 1e6) / 1e6;
+
+// Imported 3D models are big, so the files are kept in this browser's own storage (IndexedDB), not inside the film.
+const modelStore = (mode, fn) => new Promise((res, rej) => {
+  const o = indexedDB.open('skycrew', 1);
+  o.onupgradeneeded = () => o.result.createObjectStore('models');
+  o.onerror = () => rej(o.error);
+  o.onsuccess = () => { const tx = o.result.transaction('models', mode), rq = fn(tx.objectStore('models')); tx.oncomplete = () => res(rq.result); tx.onerror = () => rej(tx.error); };
+});
+const asked = new Set();
+// Fetch any models the film uses that aren't on screen yet.
+function ensureModels() {
+  for (const th of S.project.things) {
+    if (th.kind !== 'model' || asked.has(th.model) || stage.hasModel(th.model)) continue;
+    asked.add(th.model);
+    modelStore('readonly', (s) => s.get(th.model)).then((buf) => buf && stage.addModel(th.model, buf)).then((d) => { if (d) full(); }).catch(() => {});
+  }
+}
+async function importModel(file) {
+  toast('Reading the model…');
+  try {
+    const buffer = await file.arrayBuffer(), again = S.relink && thing(S.relink), id = again ? again.model : uid();
+    const d = await stage.addModel(id, buffer);
+    asked.add(id);
+    let kept = true;
+    try { await modelStore('readwrite', (s) => s.put(buffer, id)); } catch { kept = false; }
+    if (again) { again.dims = { h: d.h, r: d.r }; again.file = file.name; }
+    else {
+      const big = d.r > 25, n = S.project.things.filter((t) => t.kind === 'model').length + 1, a = S.project.things.length * 2.4, far = d.r + 6 + n * 2;
+      const t = { id: uid(), kind: 'model', name: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || `3D model ${n}`, x: big ? 0 : r2(Math.cos(a) * far), z: big ? 0 : r2(Math.sin(a) * far), size: 1, turn: 0, model: id, file: file.name, dims: { h: d.h, r: d.r }, solid: !big };
+      S.project.things.push(t); S.selThing = t.id; S.selKey = null;
+    }
+    S.relink = null; commit();
+    toast(`${file.name}: ${f1(d.r * 2)} m across, ${f1(d.h)} m tall, ${d.triangles.toLocaleString()} triangles.${d.r > 25 ? ' It is large, so I placed it as a backdrop the flight check ignores.' : ''}${kept ? '' : ' It could not be stored, so it will need choosing again next time.'}`);
+  } catch { S.relink = null; toast("Skycrew couldn't read that model. It needs a .glb file (glTF binary) without Draco or Meshopt compression."); }
+}
+
 function download(name, text) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
@@ -397,7 +475,7 @@ function presetDialog(pid = 'orbit', P = null) {
       ${preset.params.map((p) => row(p.label, `<input type="range" data-p="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}"><output>${p.compass ? compassName(vals[p.key]) : vals[p.key] + ' ' + p.unit}</output>`)).join('')}
     </div>
     ${noZoom ? '<p class="warn">Your drone has a fixed lens, so this move will not zoom. Pick a zoom drone in the Drone panel first.</p>' : ''}
-    <div class="buttons"><button data-blank>Start from scratch instead</button><span class="grow"></span><button class="primary" data-create="${pid}">Create shot</button></div>`);
+    <div class="buttons"><button data-blank>Start from scratch instead</button><button data-log title="A CSV flight log from a real drone">Import a flight log…</button><span class="grow"></span><button class="primary" data-create="${pid}">Create shot</button></div>`);
 }
 dlg.addEventListener('input', (e) => {
   const key = e.target.dataset.p;
@@ -416,6 +494,7 @@ dlg.addEventListener('change', (e) => {
 dlg.addEventListener('click', (e) => {
   const tile = e.target.closest('[data-preset]'), create = e.target.closest('[data-create]'), run = e.target.closest('[data-run]');
   if (tile) return presetDialog(tile.dataset.preset);
+  if (e.target.closest('[data-log]')) { dlg.close(); $('#logfile').click(); return; }
   if (e.target.closest('[data-blank]')) {
     const sh = { id: uid(), name: `Shot ${S.project.shots.length + 1}`, lookAt: null, keys: [] };
     S.project.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.t = 0;
@@ -570,6 +649,8 @@ $('#file').onchange = async (e) => {
   try { const p = JSON.parse(await f.text()); if (!validProject(p)) throw new Error('not a Skycrew film'); loadProject(p, `Opened ${p.name}. Undo brings the old film back.`); }
   catch { toast("That file isn't a Skycrew film (.skycrew.json)."); }
 };
+$('#logfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importLog(f); };
+$('#modelfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importModel(f); };
 $('#export').onclick = exportDialog;
 $('#add-shot').onclick = () => presetDialog();
 $('#pip').onclick = () => setView(S.view === 'director' ? 'drone' : 'director');
@@ -587,6 +668,7 @@ $('#scene').addEventListener('input', (e) => {
   lastLook = ''; stage.setTime(S.project.settings.time, false);
 });
 $('#scene').addEventListener('change', (e) => {
+  if (e.target.id === 'wind') { WIND.on = e.target.checked; try { localStorage.setItem('skycrew-wind', WIND.on ? 'on' : 'off'); } catch { /* still works */ } stage.setWind(WIND.on); return; }
   if (e.target.id === 'loc') { S.project.settings.location = e.target.value; S.project.settings.time = LOCATIONS[e.target.value].time; }
   commit();
 });
@@ -625,6 +707,7 @@ $('#things').onclick = (e) => {
 document.querySelector('.adders').onclick = (e) => {
   const kind = e.target.dataset.add;
   if (!kind) return;
+  if (kind === 'model') { S.relink = null; $('#modelfile').click(); return; }
   const n = S.project.things.filter((t) => t.kind === kind).length + 1, a = S.project.things.length * 2.4;
   const t = newThing(kind, r2(Math.cos(a) * (4 + n * 2)), r2(Math.sin(a) * (4 + n * 2)), n);
   S.project.things.push(t); S.selThing = t.id; S.selKey = null; commit();
@@ -648,13 +731,15 @@ right.addEventListener('change', (e) => {
 right.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]'), color = e.target.closest('[data-color]'), issue = e.target.closest('[data-seek]');
   if (act && act.dataset.act === 'del-key') delKey();
+  if (act && act.dataset.act === 'split') splitShot();
+  if (act && act.dataset.act === 'relink') { S.relink = S.selThing; $('#modelfile').click(); }
   if (act && act.dataset.act === 'del-thing') delThing();
   if (act && act.dataset.act === 'add-walk') addWalk();
   if (act && act.dataset.act === 'del-walk') { thing(S.selThing).walk.splice(S.selWalk, 1); S.selWalk = null; commit(); }
   if (act && act.dataset.act === 'clear-walk') { thing(S.selThing).walk = []; S.selWalk = null; commit(); }
   if (act && act.dataset.act === 'reset-source') {
     const sh = shot();
-    sh.keys = simplify(sh.source.samples.map(([t, x, y, z, yaw, pitch, focal]) => ({ t, x, y, z, yaw, pitch, focal })));
+    sh.keys = simplify(sourceSamples(sh)); delete sh.smooth;
     sh.lookAt = null; S.selKey = null; S.t = 0; commit(); toast('Back to the flight as it was recorded.');
   }
   if (color) { thing(S.selThing).color = color.dataset.color; commit(); }
@@ -714,5 +799,6 @@ try { saved = JSON.parse(localStorage.getItem(STORE)); } catch { /* nothing save
 S.project = validProject(saved) ? upgrade(saved) : demoProject();
 fixSelection();
 commit();
-window.skycrew = { S, stage, derived, fly, PAD }; // for testing from the browser console
+stage.setWind(WIND.on);
+window.skycrew = { S, stage, derived, fly, PAD, importLog, importModel }; // for testing from the browser console
 requestAnimationFrame(frame);
