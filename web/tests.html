@@ -11,7 +11,7 @@ import { scenery, LOCATIONS, sunAt, timeName } from './js/terrain.js';
 import { PRESETS, defaults } from './js/presets.js';
 import { ADAPTERS, canRun } from './js/exporters.js';
 import { parseFlightLog, splitAt, smoothTolerance } from './js/flightlog.js';
-import { dimsOf, bytesToBase64, base64ToBytes, modelIds } from './js/model.js';
+import { dimsOf, bytesToBase64, base64ToBytes, modelIds, lookOf } from './js/model.js';
 import { outlineBuilder, outlineHit, modelHit, outlineFill } from './js/outline.js';
 
 const lines = []; let failed = 0;
@@ -183,6 +183,8 @@ try {
     const bytes = new Uint8Array(70000).map((_, i) => (i * 31 + 7) % 256), back = base64ToBytes(bytesToBase64(bytes));
     ok('saved film: a model file survives the trip into text and back', back.length === bytes.length && back.every((v, i) => v === bytes[i]) && bytesToBase64(new Uint8Array([77, 97, 110])) === 'TWFu');
     A.things.push({ ...th, id: 'b' }, { id: 'c', kind: 'model', model: 'm2' }); th.model = 'm1'; A.things[1].model = 'm1';
+    const la = lookOf({ id: 'abc123' }), lb = lookOf({ id: 'abc123', hair: 'bun', glasses: true, figure: 'man' });
+    ok('people: women by default, always the same for the same person, and choices win', la.figure === 'woman' && la.hair !== 'crop' && !la.glasses && JSON.stringify(la) === JSON.stringify(lookOf({ id: 'abc123' })) && lb.hair === 'bun' && lb.glasses && lb.figure === 'man' && lookOf({ id: 'x', figure: 'man' }).hair === 'crop', JSON.stringify(la));
     ok('saved film: each model file is listed once', modelIds(A).join() === 'm1,m2');
   }
 } catch (e) { failed++; lines.push('FAIL  crashed: ' + (e.stack || e)); }

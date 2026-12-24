@@ -2,7 +2,7 @@
 // model.js = what a project is · path.js = flight maths · presets.js = ready-made moves
 // stage.js = 3D drawing · fly.js = flying by hand · exporters.js = files for drones · outline.js = model shapes
 
-import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration, bytesToBase64, base64ToBytes, modelIds } from './model.js';
+import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration, bytesToBase64, base64ToBytes, modelIds, lookOf, FIGURES, HAIR_STYLES, HAIR_COLORS, SKIN_TONES } from './model.js';
 import { outlineFill } from './outline.js';
 import { clamp, poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, aimAt, groundAt, setWorld } from './path.js';
 import { scenery, LOCATIONS, timeName } from './terrain.js';
@@ -65,7 +65,7 @@ function demoProject() {
   p.name = 'My first film';
   S.project = p;
   const add = (kind, x, z, name, extra = {}) => { const t = { ...newThing(kind, x, z, p.things.length + 1), name, ...extra }; p.things.push(t); return t; };
-  const hero = add('person', 0, 0, 'Hero', { color: COLORS[0] });
+  const hero = add('person', 0, 0, 'Hero', { color: COLORS[0], hair: 'bun', hairColor: HAIR_COLORS[2], glasses: true });
   add('person', -1.4, 0.8, 'Friend', { color: COLORS[2] });
   add('block', -17, -15, 'Cabin');
   add('tree', 14, -15, 'Pine', { size: 1.1 }); add('tree', 23, -4, 'Tall pine', { size: 1.5 }); add('tree', -13, 13, 'Young pine', { size: 0.8 });
@@ -216,7 +216,13 @@ function renderInspector() {
           : 'The flight check treats it as a box that size. Choose the file again to give it a closer outline.'}</p>
         ${stage.hasModel(th.model) ? '' : `<p class="warn">The file for this model (${esc(th.file || 'unknown')}) isn't on this computer, so it shows as a coral outline.</p>`}<button data-act="relink">Choose the file again</button>`
     : slider('thing.size', 'Size', th.size || 1, 0.5, 3, 0.1, outText['thing.size'](th.size || 1))}
-      ${th.kind === 'person' ? row('Colour', `<span class="swatches">${COLORS.map((c) => `<button class="sw ${c === th.color ? 'on' : ''}" data-color="${c}" style="background:${c}"></button>`).join('')}</span>`) : ''}
+      ${th.kind === 'person' ? (() => {
+        const L = lookOf(th), sw = (field, list, cur) => `<span class="swatches">${list.map((c) => `<button class="sw ${c === cur ? 'on' : ''}" data-color="${c}" data-field="${field}" style="background:${c}"></button>`).join('')}</span>`;
+        const pick = (field, list, cur) => `<select data-c="thing.${field}">${list.map((o) => `<option value="${o.id}" ${o.id === cur ? 'selected' : ''}>${o.label}</option>`).join('')}</select>`;
+        return row('Clothes', sw('color', COLORS, th.color)) + row('Figure', pick('figure', FIGURES, L.figure))
+          + row('Hair', pick('hair', L.figure === 'man' ? HAIR_STYLES.slice().reverse() : HAIR_STYLES, L.hair)) + row('Hair colour', sw('hairColor', HAIR_COLORS, L.hairColor))
+          + row('Skin', sw('skin', SKIN_TONES, L.skin)) + row('Glasses', pick('glasses', [{ id: 'no', label: 'None' }, { id: 'yes', label: 'Round glasses' }], L.glasses ? 'yes' : 'no'));
+      })() : ''}
       <p class="hint">Drag the arrows in the 3D view to move it.</p>
       ${th.kind === 'person' ? `<h2 class="sub2">Movement</h2>
         ${(th.walk || []).length ? row('Pace', `<select data-c="thing.pace">${PACES.map((q) => `<option value="${q.v}" ${q.v === (th.pace || 1.4) ? 'selected' : ''}>${q.label} · ${q.v} m/s</option>`).join('')}</select>`) : ''}
@@ -294,7 +300,8 @@ function applyField(f, el) {
   } else if (group === 'thing') {
     const th = thing(S.selThing);
     if (!th) return;
-    th[name] = name === 'name' ? v.trim() || KINDS[th.kind].label : name === 'pace' ? Number(v) : name === 'solid' ? v === 'yes' : name === 'size' ? clamp(v || 1, 0.01, 1000) : v;
+    if (name === 'figure') delete th.hair; // each figure starts with a hairstyle of its own
+    th[name] = name === 'name' ? v.trim() || KINDS[th.kind].label : name === 'pace' ? Number(v) : name === 'solid' || name === 'glasses' ? v === 'yes' : name === 'size' ? clamp(v || 1, 0.01, 1000) : v;
   } else if (group === 'drone') {
     if (name === 'profile') Object.assign(p.drone, { profile: v }, DRONES[v]);
     else { p.drone[name] = v; if (p.drone.focalMax < p.drone.focalMin) p.drone[name === 'focalMin' ? 'focalMax' : 'focalMin'] = v; }
@@ -916,7 +923,7 @@ right.addEventListener('click', (e) => {
     sh.keys = simplify(sourceSamples(sh)); delete sh.smooth;
     sh.lookAt = null; S.selKey = null; S.t = 0; commit(); toast('Back to the flight as it was recorded.');
   }
-  if (color) { thing(S.selThing).color = color.dataset.color; commit(); }
+  if (color) { thing(S.selThing)[color.dataset.field || 'color'] = color.dataset.color; commit(); }
   if (issue) seek(Number(issue.dataset.seek));
 });
 right.addEventListener('toggle', (e) => { if (e.target.id === 'drone-box') S.droneOpen = e.target.open; }, true);

@@ -35,6 +35,7 @@ web/
   js/terrain.js     locations: the landscape's shape, its trees and rocks, and a simple sun for time of day
   js/presets.js     ready-made camera moves
   js/exporters.js   drone adapters (Skycrew flight plan, MAVLink waypoints, CSV)
+  js/hair.js        hairstyles for the people on set, sculpted from a scalp, locks, buns, plaits and ribbons
   js/trees.js       trees grown from a recipe: bark-covered trunk and branches, foliage made of generated leaf and needle pictures
   js/stage.js       3D drawing with three.js: landscape, sky and light, the set, drone, path, both views
   js/flightlog.js   reading a real drone's flight log (CSV), cutting a shot in two, smoothness settings
@@ -241,7 +242,9 @@ scouting; shared projects.
 ## Known limits in 0.3
 
 - Not flown on a real drone. The MAVLink export is checked for format only, not in a ground station or simulator.
-- Locations are invented landscapes, not real places. Set pieces are simple shapes.
+- Locations are invented landscapes, not real places. The building is one log cabin design. People are small stylised figures, simple on purpose, with nine sculpted hairstyles and a
+  choice of hair colour, skin and glasses; their hair does not move as they walk. The cabin's evening glow is painted on (brighter materials and soft halos), not real light, so it does
+  not light the people standing near it.
 - Walkers move in straight lines at one pace and restart at the beginning of every shot.
 - The sun is a simple model, not the real sun for a date and place.
 - The flight check treats buildings and trees as upright boxes (imported models have a closer outline), does not

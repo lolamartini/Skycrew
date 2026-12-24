@@ -14,7 +14,10 @@ the drone's camera will see, fly it yourself with a game controller if you like,
 - **Choose a location and a light**: an alpine valley with a lake and snowy peaks, a red desert canyon, or an island
   coast, each under a real sky with clouds. Slide the time of day from dawn through golden hour to dusk and the
   sun, shadows and colours follow.
-- **Build your set**: people, trees and buildings you drag around a meadow in the middle of the landscape.
+- **Build your set**: people, trees and log cabins you drag around a meadow in the middle of the landscape. Give
+  each person one of nine hairstyles (messy bun, long waves, plaits, space buns, curls…), a hair colour, skin
+  tone and glasses; they face the way they walk. The cabin has climbing
+  roses and a porch, and its windows, lantern and fairy lights glow as the light goes.
 - **Bring your own 3D models**: import a `.glb` file exported from Unreal Engine, Blender or another 3D tool as a
   prop or a whole backdrop. Scale it, turn it, and choose whether the flight check keeps the drone out of it. The
   check follows the model's outline, so the drone can pass under an arch. Models are saved inside the film file.

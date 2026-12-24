@@ -19,6 +19,20 @@ export const KINDS = {
 // Height, half-width and aim height of a thing at size 1. Imported models carry their own measurements.
 export const dimsOf = (th) => (th.kind === 'model' && th.dims ? { ...KINDS.model, h: th.dims.h, r: th.dims.r, aim: th.dims.h * 0.6 } : KINDS[th.kind] || KINDS.person);
 
+// How a person looks. Women by default; every part can be chosen, and anything not chosen is picked from the
+// person's id, so the same person always looks the same.
+export const FIGURES = [{ id: 'woman', label: 'Woman' }, { id: 'man', label: 'Man' }];
+export const HAIR_STYLES = [{ id: 'bun', label: 'Messy bun' }, { id: 'long', label: 'Long waves' }, { id: 'pony', label: 'High ponytail' }, { id: 'bob', label: 'Bob with a fringe' },
+  { id: 'braids', label: 'Two plaits' }, { id: 'buns', label: 'Space buns' }, { id: 'curls', label: 'Curls' }, { id: 'pixie', label: 'Pixie cut' }, { id: 'crop', label: 'Short crop' }];
+export const HAIR_COLORS = ['#2b2024', '#5a3a26', '#8a5a34', '#d9b36c', '#b5482f', '#e8e2dc', '#f2a7c3'];
+export const SKIN_TONES = ['#f6d3b8', '#e9b996', '#c98f68', '#a46c47', '#6f4a33'];
+export function lookOf(th) {
+  const n = [...String(th.id || '')].reduce((q, ch) => (q * 31 + ch.charCodeAt(0)) >>> 0, 7), figure = th.figure === 'man' ? 'man' : 'woman';
+  const styles = figure === 'man' ? ['crop'] : ['long', 'pony', 'bob', 'bun', 'braids', 'buns', 'curls', 'pixie'];
+  return { figure, hair: HAIR_STYLES.some((h) => h.id === th.hair) ? th.hair : styles[n % styles.length],
+    hairColor: th.hairColor || HAIR_COLORS[(n >>> 3) % 6], skin: th.skin || SKIN_TONES[(n >>> 7) % SKIN_TONES.length], glasses: !!th.glasses };
+}
+
 export const COLORS = ['#ff7a9c', '#ffc46b', '#7ad7c4', '#9aa8ff', '#f29be0', '#ffffff'];
 
 // Generic drone profiles. The numbers are round, editable starting points, not any maker's specification.

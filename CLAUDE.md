@@ -12,7 +12,7 @@ plainly what you couldn't test. Lola uses she/her.
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
 - `model.js`, `path.js`, `terrain.js`, `presets.js`, `exporters.js`, `flightlog.js`, `outline.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
-- `stage.js` is the only file that touches three.js. Its speed rules are at the top of the file: draw only when
+- `stage.js` does all the drawing; `trees.js` and `hair.js` make shapes for it and are the only other files that use three.js. For `stage.js`: Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
   Lola asked for the engine to be fast: don't add per-frame work or allocations.
 - `app.js` is the interface. `light()` is the cheap update used while dragging; `commit()` records undo, saves to
@@ -54,6 +54,28 @@ real downloads through Playwright. Nothing below has run on Lola's computer yet.
 - Outline: `outline.js` (`outlineBuilder`, `outlineHit`, `modelHit`, `outlineFill`); `stage.addModel` returns
   `shape`, stored on the thing; `checkShot` uses it when present, else the old box. A selected model shows the
   outline as a coral cage. Old films get `shape` filled in when their model loads.
+- Log cabin (Lola: the box house was "lame"; then "cuter and more realistic, atmosphere and aura, feminine, vines
+  with flowers"): `cabin()` in `stage.js` builds one shared cabin inside the same 8 × 8 × 6 m box the flight check
+  uses: weathered logs with a grain texture, river-stone skirt, porch with posts and lantern, rose door with a
+  wreath, cream frames, rose shutters, curtains, flower boxes, climbing roses on every wall (`vine`), lavender bed,
+  fairy lights, mossy shingles, stone chimney. Four meshes. `cabinLight()` (called from `setTime`) raises the glow
+  of windows and lights, a warm tint on the logs, and additive halos and ground light as daylight goes. No real
+  lights were added, to keep the speed rules.
+  A ginger cat sits on the porch (Lola invited Claude to add a flair of its own); it is part of the cabin's shape.
+- People (Lola: "blobs", then "women by default", one with "a messy hair bun with cute glasses"): `lookOf(thing)`
+  in `model.js` (pure, tested) gives figure (woman unless `figure: 'man'`), hair (`long`, `bun`, `pony`, `bob`,
+  `crop`), `hairColor`, `skin`, `glasses`; anything not set is picked from the id. The inspector has all of them.
+  The demo film's Hero has the bun and round glasses; a film already saved in a browser keeps its people, with
+  looks picked from their ids. Walkers face their heading and swing arms and legs (`placeThings`, only when moving).
+  Seen in screenshots at golden hour and dusk; the walk was seen as a still only. 68 maths checks pass.
+- Hair (Lola: the first hair clipped into the head; she wants hair to have more detail than the rest of the
+  figure, "a flair of excess", and a suite of styles): `web/js/hair.js` (uses three.js, like `trees.js`).
+  `hairGeometry(style)` returns `{ hair, trim }`, built once per style and shared. Pieces: `scalp` (a shell always
+  outside the 0.2 m head, ending in a hairline, with grooves and a shine band in vertex greys), `lock` (tapering
+  ridged ribbons along a path), `bun`, `bow`, `flower`, `scrunchie`. Nine styles: `bun`, `long`, `pony`, `bob`,
+  `braids`, `buns`, `curls`, `pixie`, `crop`. Hair colour is the material colour (`hairMat`); `trim` (ribbons,
+  scrunchies, flowers, hair stick) takes the clothes colour. All nine seen from front and back in a line-up, with
+  no hair cutting into a head. Hair does not move when people walk, and the ponytail and plaits are stiff.
 - Movie-clip feature: designed in DESIGN.md ("Camera moves from a movie clip"), not built.
 - Ruko: waiting for Lola to give the exact model.
 - Still only Lola can check: DualSense, wind by eye, a real .glb, a real flight log, speed on her graphics card.
