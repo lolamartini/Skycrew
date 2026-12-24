@@ -76,7 +76,7 @@ export function routeOf(th) {
 // it is moving in (null if it never moves).
 export function thingAt(th, t = 0) {
   const R = routeOf(th);
-  if (!R || !R.legs.length) return { x: th.x, z: th.z, y: th.y || 0, heading: null, moving: false, dist: 0, speed: 0 };
+  if (!R || !R.legs.length) return { x: th.x, z: th.z, y: th.y || 0, heading: null, moving: false, dist: 0, speed: 0, still: 1e9, until: 1e9 };
   let u = Math.max(0, t - (th.delay || 0)), back = false;
   if (th.repeat === 'loop') u %= R.total;
   else if (th.repeat === 'ping') { u %= 2 * R.total; if (u > R.total) { u = 2 * R.total - u; back = true; } }
@@ -98,7 +98,9 @@ export function thingAt(th, t = 0) {
     if (th.face != null && !th.repeat?.match(/loop|ping/) && u >= R.total) { const w = Math.min(1, (u - R.total) / 0.8); heading = norm360(heading + angDiff(th.face, heading) * w * w * (3 - 2 * w)); }
   }
   return { x: g.a.x + (g.b.x - g.a.x) * f, z: g.a.z + (g.b.z - g.a.z) * f, y: g.a.y + (g.b.y - g.a.y) * f, heading,
-    moving: f < 1 && t > (th.delay || 0), dist: g.d0 + g.len * f, speed: g.len / g.dt }; // `dist`: metres travelled, for the walking stride
+    moving: f < 1 && t > (th.delay || 0), dist: g.d0 + g.len * f, speed: g.len / g.dt,
+    // `still`: seconds since it stopped; `until`: seconds before it moves again (both 0 while it moves)
+    still: f >= 1 ? u - (g.t0 + g.dt) : t > (th.delay || 0) ? 0 : 1e9, until: f >= 1 ? (g.next && !back ? Math.max(0, g.next.t0 - u) : 1e9) : t > (th.delay || 0) ? 0 : (th.delay || 0) - t }; // `dist`: metres travelled, for the walking stride
 }
 function legAt(legs, u) {
   let lo = 0, hi = legs.length - 1;

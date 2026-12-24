@@ -194,7 +194,7 @@ function renderScene() {
   const st = S.project.settings, sc = scene();
   $('#scene').innerHTML = `${row('Name', `<input type="text" id="scene-name" value="${esc(sc.name)}">`)}
     ${row('Light in this scene', `<input type="range" id="tod" min="5" max="19.5" step="0.05" value="${sc.time}"><output>${timeName(sc.time)}</output>`)}
-    <label class="onoff" title="When the film plays, the scene's name appears over its first shot for a few seconds."><input type="checkbox" id="scene-title" ${sc.title ? 'checked' : ''}> Show its name as a title</label>
+    <label class="onoff" title="When the film plays, the scene's name appears in the corner of its first shot for a few seconds. The film's first scene shows the film's name too."><input type="checkbox" id="scene-title" ${sc.title ? 'checked' : ''}> Show its name as a title</label>
     ${row('Location (whole film)', `<select id="loc">${Object.entries(LOCATIONS).map(([id, L]) => `<option value="${id}" ${id === st.location ? 'selected' : ''}>${L.name}</option>`).join('')}</select>`)}
     <label class="onoff" title="Trees sway and loose strands of hair flutter. Turn it off if Skycrew feels slow or your laptop gets warm."><input type="checkbox" id="wind" ${WIND.on ? 'checked' : ''}> Wind in the trees</label>
     <button id="speed" class="mini quiet" title="Times how long this computer takes to draw the picture">⏱ Measure drawing speed</button>`;
@@ -974,7 +974,11 @@ function showOverlay(o) {
   fade.style.opacity = dip; fade.style.background = o.white > o.black ? '#fff' : '#000';
   gh.style.opacity = o.ghost;
   card.style.opacity = o.title;
-  if (o.title) { const i = S.project.scenes.indexOf(scene()); card.innerHTML = `<small>${roman(i + 1)}</small>${esc(scene().name)}`; }
+  if (o.title) { // the film's first scene opens with the film's own name; every other scene gets a quiet chapter line in the corner
+    const i = S.project.scenes.indexOf(scene()), first = S.project.shots.length && S.project.shots[0].scene === scene().id;
+    card.className = first ? 'opening' : 'chapter';
+    card.innerHTML = first ? `${esc(S.project.name)}<small>${roman(i + 1)} · ${esc(scene().name)}</small>` : `<small>${roman(i + 1)}</small>${esc(scene().name)}`;
+  }
 }
 
 // ---------------------------------------------------------------- the loop: runs every screen refresh, draws only on change

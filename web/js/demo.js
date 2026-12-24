@@ -36,13 +36,18 @@ export function demoFilm() {
   // The bumblebee potters about near Mira, hangs in the air beside her, then makes for the cabin and, later, the eaves.
   const bee = add('bee', 'Marigold', 59.2, 26.4, { y: 0.9, pace: 0.8, smooth: true, walk: [
     { x: 60.6, z: 24.6, y: 1.25 }, { x: 62.1, z: 23.9, y: 0.95 }, { x: 61.9, z: 23.3, y: 1.4 }, { x: 61.4, z: 22.2, y: 1.55, wait: 8 },
-    { x: 40, z: 14, y: 3, pace: 5.5 }, { x: -20, z: -4, y: 2.5, pace: 5.5 }, { x: -52.5, z: -5.5, y: 0.9, pace: 5.5, wait: 0 },
-    { x: -54.6, z: -9.3, y: 1.5, pace: 0.8 }, { x: -56.2, z: -9.4, y: 1.9, pace: 0.7, wait: 3 }, { x: -56.9, z: -9.8, y: 4.2, pace: 0.7 }] }); // along the wall to the lit window, then up to the roses on the gable
-  bee.walk[6].wait = r2(88 - routeOf(bee).arrive[6]); // it rests by the door until the story clock reads 88 s
+    { x: 40, z: 14, y: 3, pace: 5.5 }, { x: -20, z: -4, y: 2.5, pace: 5.5 }, { x: -49.4, z: -8.7, y: 1.9, pace: 5.5 },
+    { x: -50.3, z: -8.3, y: 1.6, pace: 0.8 }, // she finds Sam and keeps her company...
+    { x: -45.85, z: -8.6, y: 2.15, pace: 1.5 }, // ...goes with her to meet Mira, and watches Mira come
+    { x: -54.6, z: -9.3, y: 1.5, pace: 1.5 }, { x: -56.2, z: -9.4, y: 1.9, pace: 0.7, wait: 3 }, { x: -56.9, z: -9.8, y: 4.2, pace: 0.7 }, // along the wall to the lit window, up to the roses on the gable
+    // and then she flutters round the house while the evening comes down
+    { x: -53.6, z: -9.5, y: 4.6, pace: 1.4 }, { x: -51.2, z: -12.4, y: 3.5, pace: 1.4 }, { x: -51.5, z: -16.4, y: 4.3, pace: 1.5 }, { x: -55, z: -18.8, y: 5.3, pace: 1.5 }, { x: -59.6, z: -17.4, y: 6.3, pace: 1.5 },
+    { x: -60.8, z: -13, y: 5.6, pace: 1.5 }, { x: -58.6, z: -9.5, y: 4.9, pace: 1.5 }, { x: -54, z: -9.2, y: 5.6, pace: 1.5 }, { x: -51.2, z: -13, y: 6.4, pace: 1.5 }, { x: -53, z: -17.6, y: 6.9, pace: 1.5 }, { x: -57, z: -18, y: 7.2, pace: 1.4 }] });
+  bee.walk[7].wait = r2(66.2 - routeOf(bee).arrive[7]); bee.walk[8].wait = r2(87 - routeOf(bee).arrive[8]); // she leaves with Sam, and leaves the two of them alone at 87 s
   add('bird', 'Bird over the lake', -150, 10, { y: 14, pace: 8, smooth: true, repeat: 'loop', walk: [{ x: -110, z: -30, y: 11 }, { x: -150, z: -75, y: 16 }, { x: -195, z: -30, y: 13 }] });
   // Biscuit the cat washes on the porch, comes down to wait for them by the path, then follows them indoors to her cushion by the fire.
-  const cat = add('cat', 'Biscuit', -52.48, -12.32, { y: 0.22, pace: 1.1, delay: 99, smooth: true, face: 126, walk: [{ x: -51.0, z: -12.4 },
-    { x: -52.3, z: -13.1, y: 0.22, pace: 1.7 }, { x: -54.6, z: -13.1, y: 0.22, pace: 1.7 }, { x: -56.4, z: -12.8, y: 0.22, pace: 1.2 }, { x: -56.75, z: -14.75, y: 0.22, pace: 1 }] });
+  const cat = add('cat', 'Biscuit', -52.48, -12.32, { y: 0.22, pace: 1.1, delay: 99, smooth: true, face: 126, walk: [{ x: -50.9, z: -11.2 }, // clear of the path the two of them take
+    { x: -52.3, z: -13.2, y: 0.22, pace: 1.7 }, { x: -54.1, z: -13.1, y: 0.22, pace: 1.7 }, { x: -54.55, z: -14.2, y: 0.22, pace: 1.3 }, { x: -55.15, z: -15.3, y: 0.22, pace: 1.1 }, { x: -56.75, z: -14.75, y: 0.22, pace: 1 }] }); // indoors she goes round them, not between
   cat.walk[0].wait = r2(HOME + 9.3 - cat.delay - routeOf(cat).arrive[0]);
   add('block', 'Cabin', -56, -14, { turn: 270 }); // its porch and door face east, across the meadow
   add('tree', 'Pine by the cabin', -65, -5, { size: 1.5 }); add('tree', 'Pine behind the cabin', -63, -25, { size: 1.2 });
@@ -51,7 +56,7 @@ export function demoFilm() {
   // ---- scenes
   const scene = (name, time, title = false) => { const s = { id: uid(), name, time, title }; p.scenes.push(s); return s.id; };
   p.scenes = [];
-  const light = scene('The last of the light', 17.2, true), run = scene('Run', 17.45), waiting = scene('Someone waiting', 17.8), dark = scene('Before dark', 18.2, true);
+  const light = scene('The last of the light', 17.2, true), run = scene('Run', 17.45, true), waiting = scene('Someone waiting', 17.8, true), dark = scene('Before dark', 18.2, true);
 
   // ---- shots. `up` is height above the ground under the drone, so the numbers read the same on a slope.
   const K = (t, x, z, up, focal, yaw = 0, pitch = 0) => ({ t: r2(t), x: r2(x), y: r2(ground(x, z) + up), z: r2(z), yaw: r2(yaw), pitch: r2(pitch), focal });

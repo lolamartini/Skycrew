@@ -746,7 +746,22 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       const s = th.size || 1;
       let y = groundAt(p.x, p.z) + p.y;
       // movers face the way they are going; a model's own "front" is unknown, so its Turn is added on top
-      const ry = -(th.kind === 'model' ? (p.heading || 0) + (th.turn || 0) : p.heading ?? (th.turn || 0)) * DEG;
+      let ry = -(th.kind === 'model' ? (p.heading || 0) + (th.turn || 0) : p.heading ?? (th.turn || 0)) * DEG;
+      if (ud.wings && !p.moving) { // a hovering bee turns to look at someone: whoever is beside her, or anyone on their way to her
+        let a = null, da = 8, b = null, db = 30;
+        for (const o of lastThings) {
+          if (o.kind !== 'person') continue;
+          const q = thingAt(o, t), d = Math.hypot(q.x - p.x, q.z - p.z);
+          if (d < da) { da = d; a = q; }
+          if (q.moving && d < db) { db = d; b = q; }
+        }
+        if (a || b) {
+          const to = (q) => Math.atan2(q.x - p.x, -(q.z - p.z)), turn = (from, goal, w) => from + (((goal - from + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * w;
+          let h = a ? to(a) : to(b);
+          if (a && b) h = turn(h, to(b), ease(Math.min(1, (30 - db) / 6)));
+          ry = -turn(-ry, h, Math.min(ease(Math.min(1, p.still / 1.2)), ease(Math.min(1, p.until / 1.0))));
+        }
+      }
       if (ud.wings) { // a bumblebee: wings a blur, a lazy bob and roll, nose down when she is going somewhere
         const beat = Math.sin(t * 61), go = p.moving ? Math.min(1, p.speed / 4) : 0, b = ud.body;
         ud.wings[0].rotation.z = 0.2 + 0.6 * beat; ud.wings[1].rotation.z = -0.2 - 0.6 * beat;
@@ -841,7 +856,9 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       R.head.rotation.x += Math.max(-0.5, Math.min(0.5, Math.atan2(dy, Math.max(0.3, d)))) * w * 0.8;
       // two people who stop face to face within arm's reach take each other's hands
       if (best.userData.rig && d < 1.3 && !me.moving) {
-        const h = ease(Math.min(1, (1.3 - d) / 0.25)) * ease(Math.min(1, Math.max(0, (50 - Math.abs(rel)) / 25)));
+        // the hands come up over a second or so once both have stopped, and let go just before either sets off again
+        const calm = Math.min(1, Math.min(me.still, q.still) / 1.3, Math.min(me.until, q.until) / 0.9);
+        const h = ease(Math.min(1, (1.3 - d) / 0.25)) * ease(Math.min(1, Math.max(0, (50 - Math.abs(rel)) / 25))) * ease(Math.max(0, calm));
         // each hand reaches for the point halfway between them, a little to its own side, so the two pairs of hands meet
         const L = 0.52, fx = (d / 2) * Math.sin(rel * DEG), fz = (d / 2) * Math.cos(rel * DEG);
         R.arms.forEach((arm, i) => {
