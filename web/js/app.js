@@ -382,7 +382,7 @@ function timeAt(e) {
   const b = $('.tl-inner').getBoundingClientRect();
   return clamp((e.clientX - b.left) / b.width, 0, 1) * tlDur();
 }
-function seek(t) { S.playAll = false; S.t = clamp(t, 0, shotDuration(shot() || { keys: [] })); S.playing = false; renderChrome(); }
+function seek(t) { S.t = clamp(t, 0, shotDuration(shot() || { keys: [] })); if (!S.playAll) S.playing = false; renderChrome(); } // while a film plays, the timeline moves you within the shot and the film carries on
 function selectKey(i) {
   const sh = shot();
   S.selKey = i; S.selThing = null; S.selWalk = null; S.playAll = false;
@@ -749,7 +749,8 @@ function renderChrome() {
   const fly_ = S.mode === 'fly', a = aspectOf(S.project), pip = $('#pip');
   for (const b of document.querySelectorAll('#mode button')) b.classList.toggle('on', b.dataset.mode === S.mode);
   document.body.dataset.mode = S.mode; document.body.dataset.view = S.view;
-  document.body.dataset.film = S.playAll ? 'on' : 'off'; document.body.dataset.filmboard = S.board ? 'on' : 'off';
+  document.body.dataset.film = S.playAll ? 'on' : 'off'; document.body.dataset.filmboard = S.board ? 'on' : 'off'; document.body.dataset.playing = S.playing ? 'on' : 'off'; document.body.dataset.filmpip = FILMPIP.on ? 'on' : 'off'; document.body.dataset.recording = S.video ? 'on' : 'off';
+  if (S.playAll) renderFilmBar();
   $('#filmboard').hidden = !S.board;
   $('#play').textContent = S.playing ? '⏸' : '▶';
   $('#play').disabled = $('#rewind').disabled = $('#play-all').disabled = $('#play-scene').disabled = fly_;
@@ -1026,6 +1027,7 @@ function frame(now) {
     const ph = $('#playhead');
     if (ph) ph.style.left = (S.t / tlDur()) * 100 + '%';
     if (!S.rec) $('#clock').textContent = fmtT(S.t);
+    if (S.playAll && !S.video) filmTick();
     if (S.video) { const v = S.video, at = Math.min(v.total, v.done + S.t); $('#video-text').textContent = `Recording the video  ${fmtT(at)} of ${fmtT(v.total)}`; $('#video-fill').style.width = (v.total ? (at / v.total) * 100 : 0) + '%'; }
   }
   if (S.poseDirty) {
@@ -1059,6 +1061,7 @@ const stage = createStage($('#stage'), {
   onMoveEnd: () => commit(),
 });
 stage.setOverlays($('#pip'), $('#frame'));
+stage.canvas.addEventListener('click', () => { if (S.playAll && !S.video) togglePlay(); }); // a film is on: a click on the picture pauses and plays, like any video
 
 $('#right').innerHTML = '<div id="insp"></div><div id="checks"></div>';
 $('#aspect').innerHTML = ASPECTS.map((a) => `<option value="${a.id}">${a.label}</option>`).join('');
@@ -1083,32 +1086,90 @@ $('#modelfile').onchange = (e) => { const f = e.target.files[0]; e.target.value 
 $('#export').onclick = exportDialog;
 $('#add-shot').onclick = () => presetDialog();
 $('#pip').onclick = () => setView(S.view === 'director' ? 'drone' : 'director');
-$('#play').onclick = () => { S.playAll = false; togglePlay(); };
+$('#play').onclick = () => togglePlay();
 // Play the whole film, or only the scene you are in, through the drone camera with its transitions.
-function playFrom(first, scope) {
+function playFrom(first, scope, t = 0) {
   if (!first || S.mode === 'fly') return;
-  S.board = false; S.shotId = first.id; S.selKey = null; S.selThing = null; S.t = 0; S.playAll = scope; S.playing = true;
-  fixSelection();
+  S.board = false; S.shotId = first.id; S.selKey = null; S.selThing = null; S.t = clamp(t, 0, Math.max(0, shotDuration(first) - 0.05)); S.playAll = scope; S.playing = true;
+  fixSelection(); clearGhost();
   if (S.view !== 'drone') setView('drone');
   full();
 }
-const nextInPlay = (sh) => { const n = S.project.shots[S.project.shots.indexOf(sh) + 1]; return n && (S.playAll !== 'scene' || n.scene === sh.scene) ? n : null; };
-$('#play-all').onclick = () => playFrom(S.project.shots.find((q) => q.keys.length > 1), 'film');
-$('#play-scene').onclick = () => playFrom(sceneShots(S.project, S.sceneId).find((q) => q.keys.length > 1), 'scene');
-// Full screen: the picture alone fills the screen and the film plays from the start. Esc (or the film ending) leaves.
-let viewBefore = null;
-$('#fullscreen').onclick = async () => {
-  const first = S.project.shots.find((q) => q.keys.length > 1), el = $('#stage');
-  if (!first) return toast('Make a shot first: there is nothing to play yet.');
-  if (!el.requestFullscreen) return toast('This browser cannot go full screen from here. Press F11 instead, then ▶ Film.');
-  try { await el.requestFullscreen(); } catch { return toast('The browser would not go full screen. Press F11 instead, then ▶ Film.'); }
-  viewBefore = S.view; if (S.mode === 'fly') setMode('plan');
-  setView('drone'); playFrom(first, 'film');
+// ---- moving about in a film that is playing. Film time runs over every shot of the film (or of the scene, for ▶ Scene).
+const clearGhost = () => { const g = $('#ghost'), c = g.getContext && g.getContext('2d'); if (c) c.clearRect(0, 0, g.width, g.height); };
+const FILMPIP = { on: false }; // the small Director's view while a film plays: off unless asked for, remembered on this computer
+try { FILMPIP.on = localStorage.getItem('skycrew-film-pip') === 'on'; } catch { /* stays off */ }
+function toggleFilmPip() { FILMPIP.on = !FILMPIP.on; try { localStorage.setItem('skycrew-film-pip', FILMPIP.on ? 'on' : 'off'); } catch { /* still works */ } renderChrome(); stage.invalidate(); }
+const FB = { sig: '', list: [], off: [], total: 0, marks: [], scene: '' };
+function filmPlan() { // which shots are playing and when each starts; rebuilt only when the film changes
+  const p = S.project, sh = shot(), list = S.playAll === 'scene' && sh ? sceneShots(p, sh.scene) : p.shots;
+  const sig = S.playAll + '|' + list.map((q) => q.id + ':' + q.scene + ':' + shotDuration(q)).join(',') + '|' + p.scenes.map((q) => q.name).join(',');
+  if (sig === FB.sig) return FB;
+  FB.sig = sig; FB.list = list; FB.off = []; FB.marks = []; FB.scene = '';
+  let at = 0;
+  for (const q of list) { FB.off.push(at); if (!FB.marks.length || FB.marks[FB.marks.length - 1].id !== q.scene) FB.marks.push({ id: q.scene, t: at, d: 0 }); FB.marks[FB.marks.length - 1].d += shotDuration(q); at += shotDuration(q); }
+  FB.total = at;
+  $('#fb-scenes').innerHTML = FB.marks.map((m) => { const i = p.scenes.findIndex((q) => q.id === m.id); return `<span data-scene="${m.id}" style="flex:${Math.max(0.001, m.d)} 0 0">${roman(i + 1)} · ${esc(p.scenes[i]?.name ?? '')}</span>`; }).join('');
+  return FB;
+}
+const filmNow = () => { const F = filmPlan(), i = F.list.indexOf(shot()); return i < 0 ? 0 : F.off[i] + S.t; };
+function filmTick() { // called only when the time has changed
+  const F = filmPlan(), T = filmNow(), sh = shot();
+  $('#fb-fill').style.width = (F.total ? clamp(T / F.total, 0, 1) * 100 : 0) + '%';
+  $('#fb-time').textContent = `${fmtClock(Math.floor(T))} / ${fmtClock(F.total)}`;
+  if (sh && sh.scene !== F.scene) { F.scene = sh.scene; for (const el of $('#fb-scenes').children) el.classList.toggle('now', el.dataset.scene === sh.scene); }
+}
+function renderFilmBar() { filmPlan(); FB.scene = ''; filmTick(); $('#filmbar [data-fb=play]').textContent = S.playing ? '⏸' : '▶'; }
+function filmSeek(T) { // go to a moment of the film; playing or paused stays as it was
+  const F = filmPlan(); if (!F.list.length) return;
+  T = clamp(T, 0, Math.max(0, F.total - 0.05));
+  let i = F.list.length - 1; while (i > 0 && F.off[i] > T) i--;
+  const sh = F.list[i], t = clamp(T - F.off[i], 0, shotDuration(sh));
+  if (sh.id !== S.shotId) { S.shotId = sh.id; S.selKey = null; S.t = t; fixSelection(); clearGhost(); full(); } else { S.t = t; renderChrome(); }
+}
+function filmScene(step) { // -1: the start of this scene, or of the one before if we are already there; +1: the next scene
+  const F = filmPlan(), T = filmNow(), k = F.marks.reduce((a, m, i) => (m.t <= T + 0.01 ? i : a), 0);
+  if (step > 0) { if (k + 1 < F.marks.length) filmSeek(F.marks[k + 1].t); } else filmSeek(F.marks[T - F.marks[k].t > 2 || k === 0 ? k : k - 1].t);
+}
+function leaveFilm() { S.playAll = false; S.playing = false; if (document.fullscreenElement) document.exitFullscreen(); full(); }
+async function toggleFull() {
+  const el = $('#stage');
+  if (document.fullscreenElement) return document.exitFullscreen();
+  if (!el.requestFullscreen) return toast('This browser cannot go full screen from here. Press F11 instead.');
+  try { await el.requestFullscreen(); } catch { toast('The browser would not go full screen. Press F11 instead.'); }
+}
+$('#filmbar').onclick = (e) => {
+  const b = e.target.closest('[data-fb]'); if (!b) return;
+  const k = b.dataset.fb; b.blur();
+  if (k === 'play') togglePlay(); else if (k === 'prev') filmScene(-1); else if (k === 'next') filmScene(1); else if (k === 'full') toggleFull(); else if (k === 'pip') toggleFilmPip(); else leaveFilm();
 };
-document.addEventListener('fullscreenchange', () => {
-  if (document.fullscreenElement || viewBefore === null) return;
-  S.playAll = false; S.playing = false; setView(viewBefore); viewBefore = null; full();
-});
+{
+  const track = $('#fb-track'), at = (e) => { const b = track.getBoundingClientRect(); return clamp((e.clientX - b.left) / Math.max(1, b.width), 0, 1) * filmPlan().total; };
+  let down = false;
+  track.addEventListener('pointerdown', (e) => { down = true; track.setPointerCapture(e.pointerId); filmSeek(at(e)); });
+  track.addEventListener('pointermove', (e) => { if (down) filmSeek(at(e)); });
+  track.addEventListener('pointerup', () => { down = false; }); track.addEventListener('pointercancel', () => { down = false; });
+  let nap = 0; // the bar shows while the mouse moves over the picture and hides again when it rests
+  $('#stage').addEventListener('pointermove', () => { if (!S.playAll) return; $('#stage').classList.add('awake'); clearTimeout(nap); nap = setTimeout(() => $('#stage').classList.remove('awake'), 2500); });
+}
+const nextInPlay = (sh) => { const n = S.project.shots[S.project.shots.indexOf(sh) + 1]; return n && (S.playAll !== 'scene' || n.scene === sh.scene) ? n : null; };
+// ▶ Film starts where you are: the shot you have open, at the moment the playhead is on. At the very end it starts over.
+function playFilmHere() {
+  const p = S.project, sh = shot(), first = p.shots.find((q) => q.keys.length > 1);
+  if (!first) return toast('Make a shot first: there is nothing to play yet.');
+  if (S.playAll === 'film') return togglePlay();
+  const last = p.shots[p.shots.length - 1], ended = sh === last && S.t >= shotDuration(last) - 0.05;
+  if (!sh || ended || S.board) playFrom(first, 'film'); else playFrom(sh, 'film', S.t);
+}
+$('#play-all').onclick = playFilmHere;
+$('#play-scene').onclick = () => playFrom(sceneShots(S.project, S.sceneId).find((q) => q.keys.length > 1), 'scene');
+$('#fullscreen').onclick = async () => { // full screen only changes the size of the picture: the film keeps its place, going in and coming out
+  if (!S.project.shots.some((q) => q.keys.length > 1)) return toast('Make a shot first: there is nothing to play yet.');
+  if (S.mode === 'fly') setMode('plan');
+  await toggleFull();
+  if (!S.playAll) playFilmHere(); else if (!S.playing) togglePlay();
+};
+document.addEventListener('fullscreenchange', () => { stage.invalidate(); renderChrome(); });
 $('#scene').addEventListener('input', (e) => {
   if (e.target.id !== 'tod') return;
   scene().time = Number(e.target.value);
@@ -1130,7 +1191,7 @@ $('#board').onclick = (e) => {
 $('#board-toggle').onclick = () => { BOARD.on = !BOARD.on; try { localStorage.setItem('skycrew-board', BOARD.on ? 'on' : 'off'); } catch { /* still works */ } renderBoard(); renderChrome(); drawSpeed(); };
 $('#video').onclick = videoDialog;
 $('#video-cancel').onclick = () => stopVideo(true);
-$('#rewind').onclick = () => seek(0);
+$('#rewind').onclick = () => (S.playAll ? filmSeek(0) : seek(0));
 $('#add-key').onclick = addKey;
 $('#record').onclick = toggleRecord;
 $('#pad-layout').innerHTML = Object.entries(LAYOUTS).map(([id, L]) => `<option value="${id}">${L.name}</option>`).join('');
@@ -1140,7 +1201,7 @@ $('#pad-overlay').onclick = () => { PAD.overlay = !PAD.overlay; savePad(); };
 function togglePlay() {
   const sh = shot();
   if (!sh || sh.keys.length < 2 || S.mode === 'fly') return;
-  if (S.playAll && !S.playing && S.t >= shotDuration(sh) - 0.01 && !nextInPlay(sh)) S.playAll = false; // the film had finished
+  if (S.playAll && !S.playing && S.t >= shotDuration(sh) - 0.06 && !nextInPlay(sh)) return playFrom(filmPlan().list.find((q) => q.keys.length > 1), S.playAll); // the film had finished: play it again
   if (!S.playing && S.t >= shotDuration(sh) - 0.01) S.t = 0;
   S.playing = !S.playing; renderChrome();
 }
@@ -1241,7 +1302,13 @@ tl.addEventListener('pointercancel', endDrag);
 window.addEventListener('keydown', (e) => {
   if (S.video) { if (e.code === 'Escape') stopVideo(true); e.preventDefault(); return; }
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || dlg.open) return;
-  if (e.code === 'Escape' && S.playAll) { S.playAll = false; S.playing = false; return full(); }
+  if (e.code === 'Escape' && S.playAll) return leaveFilm();
+  if (S.playAll && !e.ctrlKey && !e.metaKey && !e.altKey) { // a film is on: the keys move through the film, not the shot
+    const k = e.code;
+    if (k === 'Space') togglePlay(); else if (k === 'ArrowLeft') filmSeek(filmNow() - (e.shiftKey ? 1 : 5)); else if (k === 'ArrowRight') filmSeek(filmNow() + (e.shiftKey ? 1 : 5));
+    else if (k === 'PageUp') filmScene(-1); else if (k === 'PageDown') filmScene(1); else if (k === 'Home') filmSeek(0); else if (k === 'KeyF') toggleFull(); else if (k === 'KeyD') toggleFilmPip(); else return;
+    return e.preventDefault();
+  }
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.code === 'KeyZ') { e.preventDefault(); return travel(e.shiftKey ? 1 : -1); }
   if (ctrl && e.code === 'KeyY') { e.preventDefault(); return travel(1); }

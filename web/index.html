@@ -62,6 +62,16 @@
     <div id="view-label"></div>
     <div id="fly-help"></div>
     <div id="toast"></div>
+    <div id="filmbar">
+      <button data-fb="prev" title="Back to the start of this scene, or the scene before (Page Up)">⏮</button>
+      <button data-fb="play" class="big" title="Play / pause (Space)">▶</button>
+      <button data-fb="next" title="The next scene (Page Down)">⏭</button>
+      <span id="fb-time">0:00 / 0:00</span>
+      <div id="fb-track" title="Click or drag to move through the film"><div id="fb-scenes"></div><i id="fb-fill"></i></div>
+      <button data-fb="pip" title="Show or hide the small Director's view while the film plays (D)">◰</button>
+      <button data-fb="full" title="Full screen on and off (the film keeps its place)">⛶</button>
+      <button data-fb="close" title="Back to planning (Esc)">✕</button>
+    </div>
   </section>
 
   <aside id="right"></aside>
@@ -73,8 +83,8 @@
     <button id="play" class="icon big" title="Play / pause (Space)">▶</button>
     <span id="clock">0:00.0</span>
     <button id="play-scene" title="Play the shots of this scene, with their transitions">▶ Scene</button>
-    <button id="play-all" title="Play every scene, one after another, through the drone camera (Esc stops)">▶ Film</button>
-    <button id="fullscreen" title="Play the whole film filling the screen (Esc leaves)">⛶ Full screen</button>
+    <button id="play-all" title="Play the film from where you are, through the drone camera. Controls appear over the picture; Esc goes back to planning.">▶ Film</button>
+    <button id="fullscreen" title="Play the film filling the screen, from where you are. Leaving full screen keeps your place.">⛶ Full screen</button>
     <button id="add-key" title="Add a keyframe at this moment (K)">＋ Keyframe</button>
     <button id="board-toggle" title="Show or hide the storyboard: a picture of every shot">▦ Storyboard</button>
     <button id="video" title="Save the film preview as a video file">🎞 Video</button>
