@@ -20,6 +20,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
 const fmtT = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const STORE = 'skycrew-project';
+const SEEN = 'skycrew-seen', SEEN_NOW = '0.4-story', EARLIER = STORE + '-before-0.4'; // see the start-up code at the bottom
 const IDLE = { x: 0, y: 3, z: 14, yaw: 0, pitch: -5, focal: 24, speed: 0 };
 
 const S = { project: null, sceneId: null, board: false, shotId: null, t: 0, selKey: null, selThing: null, selWalk: null, playAll: false, mode: 'plan', view: 'director', playing: false, rec: null, flyPose: null, poseDirty: true };
@@ -898,6 +899,7 @@ dlg.addEventListener('click', (e) => {
   if (k) { setTransition(dlg.dataset.tr, { kind: k.dataset.trkind }); transitionDialog(dlg.dataset.tr); }
   if (nw) {
     dlg.close();
+    if (nw.dataset.new === 'earlier') { let old = null; try { old = JSON.parse(localStorage.getItem(EARLIER)); } catch { /* not readable */ } return validProject(old) ? loadProject(old, 'Your earlier film is open.') : toast('That film could not be read.'); }
     if (nw.dataset.new === 'demo') return loadProject(demoFilm(), 'The example film is open. Press ▶ Film at the bottom to watch it.');
     const p = emptyProject(); p.things.push({ ...newThing('person', 0, 0, 1), name: 'Hero' }); loadProject(p, 'New film started. Undo brings the old one back.');
   }
@@ -1065,9 +1067,10 @@ $('#proj-name').onchange = (e) => { S.project.name = e.target.value.trim() || 'U
 $('#mode').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); };
 $('#undo').onclick = () => travel(-1);
 $('#redo').onclick = () => travel(1);
+const earlierRow = () => { let old = null; try { old = JSON.parse(localStorage.getItem(EARLIER)); } catch { /* none */ } return validProject(old) ? `<div class="adapter"><div><b>Your earlier film: “${esc(old.name || 'Untitled')}”</b><p>The film that was open in this browser before the example film replaced it. ${(old.shots || []).length} shots.</p></div><button data-new="earlier">Open it</button></div>` : ''; };
 $('#new').onclick = () => openDialog(`<h1>New film</h1><p class="sub">Your current film is replaced. Save it first if you want to keep it; Undo also brings it back.</p>
   <div class="adapters"><div class="adapter"><div><b>An empty film</b><p>One scene, one person on the set, no shots.</p></div><button class="primary" data-new="empty">Start empty</button></div>
-  <div class="adapter"><div><b>The example film: “Home before dark”</b><p>Four scenes and twelve shots that tell a small story, with people, a bird and a bumblebee on planned routes. Good for taking apart.</p></div><button data-new="demo">Open the example</button></div></div>`);
+  <div class="adapter"><div><b>The example film: “Home before dark”</b><p>Four scenes and twelve shots that tell a small story, with people, a bird and a bumblebee on planned routes. Good for taking apart.</p></div><button data-new="demo">Open the example</button></div>${earlierRow()}</div>`);
 $('#save').onclick = saveFilm;
 $('#open').onclick = () => $('#file').click();
 $('#file').onchange = async (e) => {
@@ -1263,9 +1266,16 @@ window.addEventListener('resize', () => { drawSpeed(); stage.invalidate(); });
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem(STORE)); } catch { /* nothing saved, or not readable */ }
 let welcome = '';
-if (validProject(saved) && looksLikeOldDemo(saved)) { // the untouched starter film of an older Skycrew makes way for the new one; a copy is kept
-  try { localStorage.setItem(STORE + '-before-0.4', JSON.stringify(saved)); } catch { /* no room for the copy */ }
-  saved = null; welcome = 'New in 0.4: the example film is now a short story. Press ▶ Film at the bottom.';
+// Lola asked for the story film to be what opens. The first time this version runs in a browser it opens the
+// example film, whatever was saved; a film of the user's own is kept as a copy and offered under New.
+if (localStorage.getItem(SEEN) !== SEEN_NOW) {
+  if (validProject(saved)) {
+    const own = !looksLikeOldDemo(saved) && saved.name !== demoFilm().name;
+    if (own || !localStorage.getItem(EARLIER)) { try { localStorage.setItem(EARLIER, JSON.stringify(saved)); } catch { /* no room for the copy */ } }
+    welcome = own ? `The example film is open. Your film “${saved.name || 'Untitled'}” is kept: press New to get it back.` : 'The example film is now a short story. Press ▶ Film at the bottom.';
+  }
+  saved = null;
+  try { localStorage.setItem(SEEN, SEEN_NOW); } catch { /* private window: it will simply open the example again */ }
 }
 S.project = tidyFilm(validProject(saved) ? upgrade(saved) : demoFilm());
 fixSelection();

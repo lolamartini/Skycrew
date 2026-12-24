@@ -51,7 +51,7 @@ video, cabin, people and hair work; Lola then asked for main to be merged in. Th
   `overlayAt` gives the black/white/ghost/title levels for a moment of playback. The light is per scene
   (`scene.time`); `settings.time` is only the default for old films.
 - `demo.js` (pure): `demoFilm()` builds "Home before dark" (4 scenes, 12 shots; Mira, Sam, a bumblebee, a bird).
-  A test checks every shot passes the flight check; rerun it after touching routes or the cabin. An untouched 0.3
+  A test checks every shot passes the flight check; rerun it after touching routes or the cabin. Lola asked for it to be the default: the first time this version runs in a browser (localStorage `skycrew-seen` is not `SEEN_NOW` in `app.js`) it opens, whatever was saved; a film of the user's own is copied to `skycrew-project-before-0.4` and offered under New as "Your earlier film". Storage is per port, so a server on another port shows another saved film. An untouched 0.3
   starter film found in storage is replaced by it, with a copy kept in localStorage `skycrew-project-before-0.4`.
 - Motion (`path.js`): `thing.walk` points may have `y` (height above ground), `wait`, `pace`; the thing may have
   `y`, `delay`, `smooth`, `repeat` ('once' | 'loop' | 'ping'). `routeOf(th)` gives legs and arrival times and is
