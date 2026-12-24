@@ -16,6 +16,7 @@ import { outlineBuilder, outlineHit, modelHit, outlineFill } from './js/outline.
 import { routeOf } from './js/path.js';
 import { tidyFilm, sceneShots, intoOf, endingOf, overlayAt, moveShot, nudgeShot, moveScene, removeScene, filmDuration, newScene } from './js/film.js';
 import { demoFilm, looksLikeOldDemo } from './js/demo.js';
+import { createTracker, solveClip, placeClip, boxRoute, pictureGap, findCuts } from './js/clip.js';
 
 const lines = []; let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; lines.push(`${cond ? 'ok  ' : 'FAIL'}  ${name}${extra ? '  [' + extra + ']' : ''}`); };
@@ -262,6 +263,75 @@ try {
     ok('saved film: each model file is listed once', modelIds(A).join() === 'm1,m2');
   }
 } catch (e) { failed++; lines.push('FAIL  crashed: ' + (e.stack || e)); }
+
+// ---- camera moves from a movie clip (clip.js). These take a few seconds: the solver really runs.
+try {
+  const D = Math.PI / 180;
+  let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  // following details: a made-up picture that slides by a known amount each frame
+  const w = 320, h = 180, big = (() => { const W = 480, H = 300, a = new Float32Array(W * H); for (let i = 0; i < a.length; i++) a[i] = rnd() * 255; for (let pass = 0; pass < 3; pass++) for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; a[i] = (a[i] * 4 + a[i - 1] + a[i + 1] + a[i - W] + a[i + W]) / 8; } return { a, W, H }; })();
+  const view = (ox, oy) => { const g = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const fx = x + ox, fy = y + oy, x0 = fx | 0, y0 = fy | 0, u = fx - x0, v = fy - y0, i = y0 * big.W + x0; g[y * w + x] = ((big.a[i] * (1 - u) + big.a[i + 1] * u) * (1 - v) + (big.a[i + big.W] * (1 - u) + big.a[i + big.W + 1] * u) * v - 100) * 6 + 128; } return g; };
+  const tk = createTracker(w, h);
+  tk.push(view(60, 50)); tk.addBox('b', { x: 140, y: 60, w: 30, h: 70 });
+  for (let i = 1; i <= 6; i++) tk.push(view(60 + 2.3 * i, 50 - 1.4 * i));
+  const long = tk.tracks.filter((T) => T.f0 === 0 && T.x.length === 7), slip = long.map((T) => Math.hypot(T.x[6] - T.x[0] + 13.8, T.y[6] - T.y[0] - 8.4)).sort((a, b) => a - b);
+  ok('clip: details are followed across frames to a fraction of a pixel', long.length > 80 && slip[Math.floor(slip.length * 0.9)] < 0.25, `${long.length} followed, 90% within ${slip[Math.floor(slip.length * 0.9)].toFixed(2)} px`);
+  const bx = tk.boxes[0].frames;
+  ok('clip: a marked box is followed too, and details inside it are left out', bx.length === 7 && near(bx[6].x, 140 - 13.8, 0.6) && near(bx[6].y, 60 + 8.4, 0.6) && !tk.tracks.some((T) => T.f0 === 0 && T.x[0] > 140 && T.x[0] < 170 && T.y[0] > 60 && T.y[0] < 130 && T.x.length > 1), `${bx[6].x.toFixed(1)}, ${bx[6].y.toFixed(1)}`);
+  const cut = tk.push(view(200, 110).map((v, i) => 255 - v + 40 * Math.sin(i)));
+  ok('clip: a cut to another shot is noticed', cut.cut === true);
+
+  // solving: made-up landscapes filmed by a known camera
+  const camOf = (p) => { const y = p.yaw * D, t = p.pitch * D, fw = [Math.sin(y) * Math.cos(t), Math.sin(t), -Math.cos(y) * Math.cos(t)], rt = [Math.cos(y), 0, Math.sin(y)]; return { R: [...rt, fw[1] * rt[2] - fw[2] * rt[1], fw[2] * rt[0] - fw[0] * rt[2], fw[0] * rt[1] - fw[1] * rt[0], ...fw], C: [p.x, p.y, p.z] }; };
+  const see = (p, X, W, H) => { const c = camOf(p), f = (p.focal * W) / 36, v = [X[0] - p.x, X[1] - p.y, X[2] - p.z], q = [0, 1, 2].map((r) => c.R[r * 3] * v[0] + c.R[r * 3 + 1] * v[1] + c.R[r * 3 + 2] * v[2]); return q[2] > 0.5 ? [(f * q[0]) / q[2] + W / 2, (f * q[1]) / q[2] + H / 2] : null; };
+  const film = (pathFn, n = 60, fps = 12, W = 640, H = 268) => {
+    const pts = Array.from({ length: 700 }, () => [(rnd() - 0.5) * 160, rnd() < 0.35 ? rnd() * 8 : rnd() * 0.3, (rnd() - 0.5) * 160]), poses = Array.from({ length: n }, (_, i) => pathFn(i / (n - 1))), tracks = [];
+    for (const X of pts) { let cur = null; for (let i = 0; i < n; i++) { const m = see(poses[i], X, W, H); if (!m || m[0] < 10 || m[1] < 10 || m[0] > W - 10 || m[1] > H - 10) { cur = null; continue; } if (!cur) { cur = { f0: i, x: [], y: [] }; tracks.push(cur); } cur.x.push(m[0] + gauss() * 0.3); cur.y.push(m[1] + gauss() * 0.3); } }
+    return { clip: { w: W, h: H, fps, frames: n, tracks: tracks.filter((T) => T.x.length >= 3), boxes: [] }, poses };
+  };
+  const worst = (sol, poses, fps) => {
+    let travel = 0; for (let i = 1; i < poses.length; i++) travel += Math.hypot(poses[i].x - poses[i - 1].x, poses[i].y - poses[i - 1].y, poses[i].z - poses[i - 1].z);
+    const pl = placeClip(sol, { travel: travel || undefined, heading: poses[0].yaw, x: poses[0].x, z: poses[0].z }), dy = poses[0].y - pl.samples[0].y, e = { pos: 0, yaw: 0, tilt: 0, travel, pl };
+    for (const q of pl.samples) { const p = poses[Math.min(poses.length - 1, Math.round(q.t * fps))]; e.pos = Math.max(e.pos, Math.hypot(q.x - p.x, q.y + dy - p.y, q.z - p.z)); e.yaw = Math.max(e.yaw, Math.abs(angDiff(q.yaw, p.yaw))); e.tilt = Math.max(e.tilt, Math.abs(q.pitch - p.pitch)); }
+    return e;
+  };
+  const orbitPath = (s) => { const a = (-40 + 80 * s) * D, x = 40 * Math.sin(a), z = 40 * Math.cos(a); return { x, y: 15, z, yaw: (Math.atan2(-x, z) / D + 360) % 360, pitch: -20, focal: 24 }; };
+  const A = film(orbitPath), solA = await solveClip(A.clip), eA = worst(solA, A.poses, 12);
+  ok('clip: an orbit is recovered: path within 2% of its length, aim within a degree', solA.ok && solA.mode === 'path' && solA.report.solved === 60 && eA.pos < 0.02 * eA.travel && eA.yaw < 1 && eA.tilt < 1, `${eA.pos.toFixed(2)} m of ${eA.travel.toFixed(0)} m, ${eA.yaw.toFixed(2)}°, ${eA.tilt.toFixed(2)}°`);
+  ok('clip: the lens is measured when the camera turns as it travels', solA.report.lensSure && Math.abs(solA.report.lens35 / 24 - 1) < 0.04, `${solA.report.lens35} mm`);
+  ok('clip: a sound solve agrees with itself when it is solved again from other details', solA.report.steady != null && solA.report.steady < 5 && !solA.report.weak, `${solA.report.steady}% apart`);
+  { // a small film of three shots, the middle one dark: twelve pictures each, drifting a little as a moving camera does
+    const pic = (shot, k) => Float32Array.from({ length: 576 }, (_, i) => { const x = (i % 32) + k * 0.4, y = Math.floor(i / 32); return shot === 1 ? 6 + 5 * Math.sin(x * 0.9 + y) : shot === 0 ? 120 + 60 * Math.sin(x * 0.5) * Math.cos(y * 0.4) : 90 + 70 * Math.cos(x * 0.3 + y * 0.7); });
+    const pics = Array.from({ length: 36 }, (_, i) => pic(Math.floor(i / 12), i % 12)), gaps = pics.map((p, i) => (i ? pictureGap(pics[i - 1], p) : 0));
+    ok('clip: the cuts in a longer film are found, into and out of a dark shot too, and movement is not mistaken for one', String(findCuts(gaps)) === '12,24', `cuts at ${findCuts(gaps)}`);
+  }
+  const first = placeClip(solA, {});
+  ok('clip: "up" and the ground are found without being told', Math.abs(first.info.tilt + 20) < 1.5 && first.info.groundSeen && first.info.tiltHow === 'turn', `tilt ${first.info.tilt}`);
+  const byH = placeClip(solA, { by: 'height', height: 15 }), far = placeClip(solA, { travel: 100, heading: 90 });
+  ok('clip: sizing by start height gives the true distance; sizing by distance gives that distance', Math.abs(byH.info.travel / eA.travel - 1) < 0.08 && near(far.info.travel, 100, 0.5), `${byH.info.travel} m (true ${eA.travel.toFixed(1)})`);
+  ok('clip: the result is ten samples a second, like a flight log, facing the way asked', near(far.samples[1].t, 0.1) && near(far.samples[far.samples.length - 1].t, 4.9, 0.11) && Math.abs(angDiff(far.samples[0].yaw, 90)) < 0.01);
+  const B = film((s) => ({ x: 0, y: 3, z: 50, yaw: -20 + 40 * s, pitch: -5, focal: 35 })), solB = await solveClip(B.clip), eB = worst(solB, B.poses, 12);
+  ok('clip: a camera that only turns comes in as a turn in place, lens and all', solB.ok && solB.mode === 'turn' && eB.yaw < 1.5 && eB.tilt < 1 && Math.abs(solB.report.lens35 / 35 - 1) < 0.06 && eB.pl.info.turn, `${eB.yaw.toFixed(2)}°, ${solB.report.lens35} mm`);
+  const C = film((s) => ({ x: -25 + 50 * s, y: 10, z: 50, yaw: 0, pitch: -10, focal: 35 })), solC = await solveClip(C.clip), eC = worst(solC, C.poses, 12);
+  ok('clip: a slide with no turn still gives the path, and admits the lens is a guess', solC.ok && eC.pos < 0.02 * eC.travel && !solC.report.lensSure && solC.report.notes.some((t) => /lens/.test(t)), `${eC.pos.toFixed(2)} m, lens ${solC.report.lens35}`);
+  const Z = film((s) => ({ ...orbitPath(s), focal: 24 + 24 * s })), solZ = await solveClip(Z.clip, { zoom: true }), eZ = worst(solZ, Z.poses, 12), zs = eZ.pl.samples;
+  ok('clip: a zoom during the move is recovered when asked for', solZ.ok && eZ.pos < 0.06 * eZ.travel && Math.abs(zs[0].focal - 24) < 2 && Math.abs(zs[zs.length - 1].focal - 48) < 4, `${zs[0].focal} → ${zs[zs.length - 1].focal} mm, ${eZ.pos.toFixed(2)} m`);
+  ok('clip: too little to go on is refused in plain words', (await solveClip({ w: 640, h: 268, fps: 12, frames: 30, tracks: A.clip.tracks.slice(0, 12), boxes: [] })).ok === false);
+
+  // a marked person: a ruler for the camera's height, and a walk on the set
+  const cam = { x: 0, y: 6, z: 20, yaw: 0, pitch: -18, focal: 24 }, c0 = camOf(cam), fpx = (24 * 640) / 36, walker = (t) => [-6 + 1.5 * t, 0, 2 - 0.4 * t];
+  const sol = { ok: true, mode: 'turn', w: 640, h: 268, fps: 12, points: [], cams: Array.from({ length: 61 }, () => ({ R: c0.R, t: [0, 1, 2].map((r) => -(c0.R[r * 3] * cam.x + c0.R[r * 3 + 1] * cam.y + c0.R[r * 3 + 2] * cam.z)), f: fpx })), report: {} };
+  const box = { id: 0, kind: 'person', f0: 0, frames: Array.from({ length: 61 }, (_, i) => { const g = walker(i / 12), foot = see(cam, g, 640, 268), head = see(cam, [g[0], 1.7, g[2]], 640, 268), hh = foot[1] - head[1]; return { x: foot[0] - hh * 0.2, y: head[1], w: hh * 0.4, h: hh }; }) };
+  const pl = placeClip(sol, { tilt: -18, person: { box, tall: 1.7 }, x: cam.x, z: cam.z }), route = boxRoute({ fps: 12 }, pl, box, 4), th = { x: route.x, z: route.z, walk: route.walk, pace: route.pace, delay: route.delay };
+  let off = 0; for (let i = 0; i <= 60; i += 3) { const at = thingAt(th, 4 + i / 12), g = walker(i / 12); off = Math.max(off, Math.hypot(at.x - g[0], at.z - g[2])); }
+  ok('clip: a marked person gives the camera\'s height above the ground', pl.info.heightBy === 'person' && near(pl.info.height, 6, 0.15), `${pl.info.height} m`);
+  ok('clip: and comes in as a planned walk, in the right place at the right pace', route.walk.length >= 3 && off < 0.35 && near(route.pace, 1.55, 0.12) && near(route.delay, 4, 0.01), `${off.toFixed(2)} m off, ${route.pace} m/s`);
+  { // half the details follow one camera move and half another: no single move is right, and the second opinion must say so
+    const climb = film((s) => { const p = orbitPath(s), q = orbitPath(0); return { ...p, x: q.x, z: q.z, y: 15 + 25 * s }; }), n = Math.min(A.clip.tracks.length, climb.clip.tracks.length);
+    const mixed = await solveClip({ ...A.clip, tracks: Array.from({ length: n }, (_, i) => (i % 2 ? climb : A).clip.tracks[i]) });
+    ok('clip: a solve that does not hold up when repeated is called a rough sketch, not passed off as sound', !mixed.ok || mixed.mode !== 'path' || (mixed.report.weak && (mixed.report.steady == null || mixed.report.steady > 12)), mixed.ok ? `${mixed.mode}, ${mixed.report.steady}% apart` : 'refused');
+  }
+} catch (e) { failed++; lines.push('FAIL  clip tests crashed: ' + (e.stack || e)); }
 
 lines.push('', failed ? `${failed} FAILED` : `ALL ${lines.length} PASSED`);
 document.getElementById('out').textContent = lines.join('\n');

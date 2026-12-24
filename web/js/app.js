@@ -13,6 +13,7 @@ import { ADAPTERS, canRun } from './exporters.js';
 import { createStage } from './stage.js';
 import { createFly, LAYOUTS } from './fly.js';
 import { parseFlightLog, splitAt, smoothTolerance } from './flightlog.js';
+import { createClipImport } from './clipui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,6 +50,7 @@ function padOverlay() {
 const shot = () => S.project.shots.find((s) => s.id === S.shotId) || null;
 const thing = (id) => S.project.things.find((t) => t.id === id) || null;
 const scene = () => S.project.scenes.find((s) => s.id === S.sceneId) || S.project.scenes[0];
+const SOURCE_WORD = { log: 'real flight', clip: 'clip', sim: 'recording' }; // where a shot's original came from
 const clockOf = (sh) => (sh && sh.clock) || 0; // how far into everyone's planned movement a shot starts
 
 // ---------------------------------------------------------------- project
@@ -271,9 +273,9 @@ function renderInspector() {
       <button data-act="split" title="Move the playhead to the moment first">✂ Cut into two shots here</button>
       ${sh.source ? `<h2 class="sub2">Shape the flight</h2>
         ${slider('shot.smooth', 'Smoothness', sh.smooth ?? 2.5, 0, 10, 0.5, outText['shot.smooth'](sh.smooth ?? 2.5))}
-        <p class="hint">${sh.keys.length} knots. Slide right for a smoother, simpler path, left to follow the ${sh.source.kind === 'log' ? 'real flight' : 'recording'} more closely. The faint white line is the flight as it was flown. Sliding redraws the path from it, so do this before moving knots by hand.</p>
+        <p class="hint">${sh.keys.length} knots. Slide right for a smoother, simpler path, left to follow the ${SOURCE_WORD[sh.source.kind] || 'recording'} more closely. The faint white line is ${sh.source.kind === 'clip' ? 'the camera move as it was worked out from the clip' : 'the flight as it was flown'}. Sliding redraws the path from it, so do this before moving knots by hand.</p>
         <p class="hint">Then shape it: <b>＋ Keyframe</b> adds a knot at the playhead, drag knots in the 3D view, and each knot has a <b>Bend</b>. Duplicate the shot (⧉) to keep a variation.</p>
-        <button data-act="reset-source">Back to the original ${sh.source.kind === 'log' ? 'flight' : 'recording'}</button>` : ''}</section>`;
+        <button data-act="reset-source">Back to the original ${SOURCE_WORD[sh.source.kind] === 'real flight' ? 'flight' : SOURCE_WORD[sh.source.kind] || 'recording'}</button>` : ''}</section>`;
     if (k) {
       const fixed = d.focalMin === d.focalMax;
       h += `<section><h2><span class="dia"></span> Keyframe ${S.selKey + 1} of ${sh.keys.length}</h2>
@@ -491,6 +493,26 @@ async function importLog(file) {
   } catch (err) { toast(err.message || "Skycrew couldn't read that flight log."); }
 }
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
+// A camera move worked out from a movie clip (clip.js, clipui.js) becomes a shot the same way, with the solved
+// move kept as its original. People who were followed in the clip arrive with their walks.
+function addClipShot(c) {
+  const p = S.project, clock = clockOf(shot()), lift = groundAt(c.samples[0].x, c.samples[0].z); // the clip's ground is the set's ground where the shot starts
+  const samples = c.samples.map((q) => ({ ...q, y: r2(q.y + lift) }));
+  const source = { kind: 'clip', name: c.file, rate: 10, samples: samples.map((q) => [q.t, q.x, q.y, q.z, q.yaw, q.pitch, q.focal]) };
+  const sh = { id: uid(), scene: S.sceneId, name: c.name, lookAt: null, keys: simplify(samples, smoothTolerance(3), 60), smooth: 3, source }; // a solved move is steadier than a GPS log, so it starts closer to faithful
+  if (clock) sh.clock = clock;
+  for (const who of c.people) {
+    const th = newThing(who.kind, who.route.x, who.route.z, p.things.filter((t) => t.kind === who.kind).length + 1);
+    if (who.name) th.name = who.name.slice(0, 40);
+    if (who.route.walk.length) { th.walk = who.route.walk; th.pace = who.route.pace; }
+    if (clock + who.route.delay > 0.05) th.delay = r2(clock + who.route.delay);
+    p.things.push(th);
+  }
+  p.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.selThing = null; S.t = 0; S.board = false; S.playAll = false; commit();
+  const dur = samples[samples.length - 1].t, who = c.people.length ? `, with ${c.people.map((q) => q.name).join(' and ')}` : '';
+  toast(`Brought in ${f1(dur)}s of camera ${c.turn ? 'turn' : 'move'} as ${sh.keys.length} knots${who}. The faint line is the move as it was in the clip.`);
+}
+const clipImport = createClipImport({ dlg: $('#dlg'), openDialog: (html) => openDialog(html), toast: (m) => toast(m), esc, add: addClipShot });
 
 // Imported 3D models are big, so the files are kept in this browser's own storage (IndexedDB), not inside the film.
 const modelStore = (mode, fn) => new Promise((res, rej) => {
@@ -598,7 +620,7 @@ function presetDialog(pid = 'orbit', P = null) {
       ${preset.params.map((p) => row(p.label, `<input type="range" data-p="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}"><output>${p.compass ? compassName(vals[p.key]) : vals[p.key] + ' ' + p.unit}</output>`)).join('')}
     </div>
     ${noZoom ? '<p class="warn">Your drone has a fixed lens, so this move will not zoom. Pick a zoom drone in the Drone panel first.</p>' : ''}
-    <div class="buttons"><button data-blank>Start from scratch instead</button><button data-log title="A CSV flight log from a real drone">Import a flight log…</button><span class="grow"></span><button class="primary" data-create="${pid}">Create shot</button></div>`);
+    <div class="buttons"><button data-blank>Start from scratch instead</button><button data-log title="A CSV flight log from a real drone">Import a flight log…</button><button data-clip-file title="Work out how the camera moved in a video, and bring that move in as a shot">Import a movie clip…</button><span class="grow"></span><button class="primary" data-create="${pid}">Create shot</button></div>`);
 }
 dlg.addEventListener('input', (e) => {
   const key = e.target.dataset.p;
@@ -620,6 +642,7 @@ dlg.addEventListener('click', (e) => {
   if (e.target.closest('[data-copy]')) { const box = $('#speed-line'); box.select(); (navigator.clipboard ? navigator.clipboard.writeText(box.value) : Promise.reject()).then(() => toast('Copied.'), () => toast('Select the line and press Ctrl+C.')); return; }
   if (e.target.closest('[data-video]')) { const a = [$('#v-scope').value, Number($('#v-size').value), $('#v-type').value]; dlg.close(); startVideo(...a); return; }
   if (e.target.closest('[data-log]')) { dlg.close(); $('#logfile').click(); return; }
+  if (e.target.closest('[data-clip-file]')) { $('#clipfile').click(); return; }
   if (e.target.closest('[data-blank]')) {
     const sh = { id: uid(), scene: S.sceneId, name: `Shot ${S.project.shots.length + 1}`, lookAt: null, keys: [] };
     S.project.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.t = 0; S.board = false;
@@ -1082,6 +1105,7 @@ $('#file').onchange = async (e) => {
   if (f) openFilm(f);
 };
 $('#logfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importLog(f); };
+$('#clipfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) clipImport.open(f); };
 $('#modelfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importModel(f); };
 $('#export').onclick = exportDialog;
 $('#add-shot').onclick = () => presetDialog();
@@ -1349,5 +1373,5 @@ fixSelection();
 commit();
 if (welcome) toast(welcome);
 stage.setWind(WIND.on);
-window.skycrew = { S, stage, derived, fly, PAD, importLog, importModel, saveFilm, openFilm, startVideo, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
+window.skycrew = { S, stage, derived, fly, PAD, importLog, clipImport, addClipShot, importModel, saveFilm, openFilm, startVideo, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
 requestAnimationFrame(frame);

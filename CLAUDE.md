@@ -10,11 +10,12 @@ plainly what you couldn't test. Lola uses she/her.
 
 - `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
-- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `outline.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `outline.js`, `clip.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
 - `stage.js` does all the drawing; `trees.js` and `hair.js` make shapes for it and are the only other files that use three.js. For `stage.js`: Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
   Lola asked for the engine to be fast: don't add per-frame work or allocations.
+- `clipui.js` is the three screens of "Import a movie clip" (DOM only; the first has playback and the segment picker); `app.js` hands it the dialog and gets a finished move back in `addClipShot`.
 - `app.js` is the interface. `light()` is the cheap update used while dragging; `commit()` records undo, saves to
   localStorage (`skycrew-project`) and redraws everything.
 - `serve.ps1` is a static server on localhost (default port 8780, tries the next nine if busy).
@@ -36,7 +37,67 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-24, version 0.4)
+## Status (2026-12-24, later: the first real clip, and a picker for the part to import)
+
+Lola sent a real clip (a 48 s phone-filmed street montage, 1080p H.264, sixteen short shots) and asked for it to
+be tested, and for playback and an easy way to choose which segment to import.
+
+- Picker (`clipui.js`, first screen): Play/Pause under the picture, a strip of small pictures (`#clip-time`,
+  `job.strip`) with the chosen part framed in orange (drag the ends), a white line for the playhead (`job.now`),
+  "Start here" / "End here" / "This whole shot", double-click a shot, keys Space, I, O, ←/→ (Shift 1 s). `scan()`
+  plays the clip at 8× in a hidden second `<video>` (`requestVideoFrameCallback`; seeks if that is missing), finds
+  the cuts (`pictureGap`, `findCuts` in `clip.js`, pure and tested) and settles each to the frame by bisection.
+  Until `job.touched`, the first whole shot is chosen. The Start/End sliders are gone; `clipImport.choose(t0, t1)`
+  sets the part from tests or the console. Boxes are drawn only on the first frame of the chosen part.
+- Second opinion (`solveClip` wraps `solveWhole`): the details are split in two, each half solved with the lens
+  found, the paths compared: `report.steady` (percent; `null` if a half shows no travel). Over 12% adds a note and
+  sets `report.weak`. `opts.check: false` skips it. It adds roughly half again to the solve time.
+- The real clip, through the real screens: all 17 cuts found; all 16 shots solve (13 paths, 2 turns on the spot,
+  1 rough guess); halves agree within 7% on 12 of 13 paths; the tiled-wall shot (15.6 to 18.1 s) is the one that
+  solved wrongly without a warning before the second opinion existed. No shot showed its lens or tilt (short slow
+  moves), so all are "30 mm assumed, tilt guessed". Details and wording are in DESIGN.md ("One real clip").
+- 116 lines on `tests.html` pass (about 28 s now). The earlier known-answer clips give the same errors as before.
+- **Not tested:** accuracy on real footage (no true path exists for the clip), Lola's computer and browser, the
+  picker with a real mouse or a touch screen, a clip of several minutes (the strip gets crowded; no zoom), clips
+  from a phone as .mov / HEVC, playback while the tab is hidden, the Stop button mid-solve.
+- The clip itself is not in the repository (it is someone's video).
+
+## Earlier the same day (2026-12-24, after 0.4: camera moves from a movie clip)
+
+Lola asked to import a movie clip and turn it into camera motion, and people's motion if possible, and left the
+method open (from scratch, a trained network, or existing open-source tools). Built from scratch, inside the app:
+no install, no download, nothing uploaded. The reasons and the method are in DESIGN.md ("Camera moves from a movie
+clip"); read that before touching `clip.js`. The earlier Python/COLMAP helper design was dropped (it needed Python,
+packages and ffmpeg on Lola's PC); learned solvers need an NVIDIA card and have non-commercial model licences.
+
+- `clip.js` (pure): `createTracker(w, h)` (`push(gray)` per frame, `addBox`, `result(fps)`), `solveClip(clip, { focal35, zoom }, tick)`
+  → `{ ok, mode: 'path' | 'turn', cams, points, report }`, `placeClip(sol, { travel | height | scale, by, tilt, heading, x, z, person })`
+  → `{ samples, info, groundUnder }` (samples are flight-log shaped, y is height above the ground at the start),
+  `boxRoute(clip, placed, box, clock)` → a thing's `{ x, z, walk, pace, delay }`. Camera convention inside the file:
+  x right, y down, z forward. `report.lensSure` says whether the lens was measured or assumed (30 mm).
+- `clipui.js`: New shot → "Import a movie clip…" (`#clipfile`). Reads frames by seeking a `<video>` at 12 a second
+  (fewer over 40 s), 640 px on the long side. `window.skycrew.clipImport.job` is the import in progress.
+- `app.js` `addClipShot`: the shot gets `source.kind = 'clip'` (the inspector's words come from `SOURCE_WORD`),
+  starts at Smoothness 3, and followed people become things with `walk` routes (not `smooth`, to keep their timing).
+- Fixed in passing: `stage.js` `vp` used the window's height while a video was being recorded, so a recording
+  made in a window taller or shorter than the video was shifted up or down. It now uses the video's height.
+- `tools/clip-truth.mjs` (developers only; Node and Playwright): films a known shot in Skycrew, solves it and
+  prints the error against the true path. Rerun it after touching `clip.js`; the table in DESIGN.md came from it and
+  from the same clips sent through the real screens as MP4 and WebM files (made with ffmpeg in the cloud session).
+- Tested in headless Chromium (software rendering): 113 lines on `tests.html` pass (the clip lines take about 8 s);
+  the import through the real file picker with a mouse-dragged box, at 1280 and 800 px wide, MP4 and WebM; a clip
+  with a cut; a blurred, noisy, over-compressed copy; a turn on the spot; a blank clip (refused in plain words).
+- **Not tested: any real film or drone footage** (only clips filmed inside Skycrew, which are kinder: no motion
+  blur, rolling shutter, lens distortion or changing grain), Lola's computer and browser, clips from a phone
+  (.mov / HEVC may not play in her browser), the Stop button mid-solve, a zoom through the screens (only in
+  `tests.html`), cars and cats as followed things, more than one followed person, clips longer than 24 s.
+- Known limits, also in DESIGN.md: a zoom must be ticked by hand; a camera that never turns cannot show its lens
+  or its tilt (the screen says when these are guesses); people are followed from the start frame only and stand on
+  flat ground; the clip is not shown beside the recreated shot.
+- Ideas not built: show the clip next to the drone view to compare; follow people without a box (needs a detector
+  model: a download, so ask Lola first); notice a zoom automatically; a "move the whole shot" tool for placing it.
+
+## Earlier the same day (2026-12-24, version 0.4)
 
 Lola asked for a cinematic default film that tells a story, scene tabs, and a film dashboard with scene bundles
 and transitions; then, mid-task, for props, a motion editor ("even a bumblebee could have planned motion") and a

@@ -48,14 +48,17 @@ web/
   js/stage.js       3D drawing with three.js: landscape, sky and light, the set, drone, path, both views
   js/flightlog.js   reading a real drone's flight log (CSV), cutting a shot in two, smoothness settings
   js/outline.js     the shape of an imported 3D model as the flight check sees it
+  js/clip.js        the camera solver: follows details through a movie clip and works out how the camera moved
+  js/clipui.js      the screens for importing a movie clip (play and choose a part, watch it work, size and place)
   js/fly.js         flight simulator input: controller and keyboard
   js/app.js         the interface and the glue: lists, inspector, timeline, dialogs, undo, saving
-  tests.html        checks for model, path, terrain, presets and exporters
+  tests.html        checks for model, path, terrain, presets, exporters and the clip solver
   vendor/           three.js (MIT)
 serve.ps1           tiny local web server for Windows (localhost only)
+tools/              for developers only: films a known shot in Skycrew and checks the clip solver against it (needs Node and Playwright)
 ```
 
-`model`, `path`, `terrain`, `presets`, `film`, `demo`, `exporters`, `flightlog` and `outline` are pure: no screen, no three.js. That is deliberate. They are the part a
+`model`, `path`, `terrain`, `presets`, `film`, `demo`, `exporters`, `flightlog`, `outline` and `clip` are pure: no screen, no three.js. That is deliberate. They are the part a
 drone, a command-line tool or a different interface could reuse, and the part that must be right, so they are the
 part with tests.
 
@@ -144,62 +147,124 @@ the plan and the roofline, and the space under an arch or a canopy stays open. I
 gap between them is solid from the lower floor to the upper roof; cells are a twentieth of the model's longer
 side, so a 400 m backdrop has 20 m cells.
 
-## Camera moves from a movie clip (design, not built)
+## Camera moves from a movie clip
 
-The aim: load a clip, get back the camera's path, aim and zoom, and bring them in as a shot `source`, the same way
-a flight log comes in. The existing tools then apply: Smoothness, knots, Bend, cutting, the faint original line.
+Built after 0.4. Load a clip, get back the camera's path, aim and lens, and bring them in as a shot `source`, the
+same way a flight log comes in. The existing tools then apply: Smoothness, knots, Bend, cutting, the faint
+original line.
 
-**What comes out is a flight log.** The solver writes Skycrew's own spreadsheet columns (`time_s, east_m,
-north_m, up_m, heading_deg, gimbal_pitch_deg, focal35_mm`) and Skycrew imports it with the reader it already has.
-That keeps the heavy part outside the app and lets anyone swap the solver.
+**It runs inside Skycrew, and it is written from scratch.** The first design was a separate Python helper built
+on COLMAP. That would have meant installing Python, three packages and ffmpeg before importing a single clip,
+which is a wall for the people Skycrew is for. Learned solvers (ViPE, MegaSaM, VGGT) are stronger on hard footage,
+but need an NVIDIA graphics card and download models whose licences forbid commercial use. So the solver is plain
+JavaScript in `web/js/clip.js` (pure, no dependencies, about 800 lines), the browser's own video player reads the
+frames, and nothing is installed, downloaded or uploaded. Training a network of our own was not seriously on the
+table: the geometry of a moving camera is exact mathematics, and there is nothing a small home-trained network
+would add to it. The door stays open for a stronger outside solver: anything that writes Skycrew's flight-log
+columns (`time_s, east_m, north_m, up_m, heading_deg, gimbal_pitch_deg, focal35_mm`) already imports.
 
-**Why a helper program and not the browser.** Solving a camera needs feature matching and a large least-squares
-fit ("bundle adjustment"). Nothing that runs in a web page today does this well; a page can track points and guess
-depth, which is enough for a rough preview but not for a path worth flying. So the solve is a small separate
-program, `skycrew-track`, written in Python and run on the user's computer:
+**How it works** (`clip.js`):
 
-1. **Cuts.** Split the clip at every cut (PySceneDetect, BSD). Each piece is solved alone and becomes one shot.
-2. **Frames.** Take 3 to 5 pictures a second (ffmpeg, called as a separate program). More adds time, not accuracy.
-3. **Mask what moves.** People and vehicles confuse the solve, so their pixels are left out. First version: the
-   user draws a box round the subject on one frame in Skycrew and the helper follows it; later a segmenter.
-4. **Solve.** COLMAP (through `pycolmap`, BSD, installs on Windows with pip, runs without a graphics card) finds
-   points that stay put in the world and the camera that explains how they slide across the frame.
-5. **Zoom, separately.** No tool checked in December 2026 solves a zoom during the shot reliably; solvers assume
-   one lens per clip. So the helper solves the clip in short windows, each with its own lens, takes a lens guess for
-   a few single frames from a learned model (MoGe-2, MIT), and fits one smooth zoom curve through both. The curve
-   comes into Skycrew as the `focal35_mm` column, where it can be redrawn by hand. When the background barely
-   shifts, a zoom and a move toward the subject cannot be told apart; the helper says so and asks which it was.
-6. **Scale and level.** A clip has no metres in it and no "up". In Skycrew the user answers two questions on a
-   frame: "this is the ground" (three points, or the horizon) and "this is 1.7 m" (a person) or "the move covers
-   30 m". The path is turned and stretched to match before it becomes a shot.
-7. **An honest report.** How many frames were solved, how far the points miss by, and a plain warning when the
-   result is weak: a camera that only turns on a tripod has no path to recover (it comes in as a turn in place); a
-   crowd or water filling the frame leaves nothing still to follow.
+1. **Follow details.** Each frame is shrunk to 640 pixels and made grey. `createTracker` finds about 500 corners
+   spread over the picture and follows each to the next frame (Lucas-Kanade on four sizes of the picture, with a
+   there-and-back check that throws out anything that does not return to where it started). New corners replace
+   lost ones. If nearly all are lost at once, the film has cut, and reading stops there.
+2. **Key frames.** Frames that differ enough from the last one (the details have shifted about 3% of the width).
+3. **Did the camera travel?** For pairs of key frames it finds the pure turn that best explains the shift. What
+   is left over is parallax: the sign of travel. If there is never any, the camera only turned, and the result is
+   a turn in place (a wide enough turn shows the lens too).
+4. **Two views.** From the pair with the most parallax it finds the turn and the direction of travel together,
+   starting from three guesses (all turn, no turn, roll only), because sliding sideways looks like panning. Flat
+   ground can be explained by two different moves equally well; a third frame chooses.
+5. **Grow.** Details get a place in space where two sight lines meet; each further key frame is placed from the
+   details already known; and after each one, every camera and every detail are polished together (bundle
+   adjustment: Levenberg-Marquardt with the details folded out, Huber weights so stray details count for little).
+   If a key frame is too big a step, a frame halfway is solved first.
+6. **The lens.** It is one more unknown in the polish. The solve is run from three lens guesses, three times
+   apart. If two arrive at the same lens, it was measured. If not, the clip cannot tell (a camera that never
+   turns, or flat ground filling the frame), a 30 mm lens is assumed, and the result says so. A zoom during the
+   shot is solved only when asked for: one lens per key frame, held to a smooth curve.
+7. **Every frame**, then a last polish with about a hundred frames in it.
+8. **Into the set** (`placeClip`). "Up" is the direction none of the cameras' sideways axes lean into, since
+   film cameras are held level. If the camera never turns, the flattest spread of details below it is taken as
+   the ground; failing that the tilt is a guess and the screen says so. The size comes from the user: how far the
+   camera travelled, or how high it started when the ground is in view.
+9. **A second opinion.** A solve can fit its details closely and still be wrong: a flat wall filling the frame
+   can be explained by two different moves. So the details are dealt into two piles that share nothing, each pile
+   is solved on its own with the lens already found, and the two camera paths are compared (`report.steady`, the
+   widest gap as a percentage of the path). Over 12%, or if a pile shows no travel at all, the result is marked
+   as a rough sketch. This came from the first real clip, where one shot solved to under a pixel and was wrong.
+10. **People** (`boxRoute`). A box the user drags round someone is followed by the middle motion of a grid of
+   points inside it. Their head and feet give the camera's height above the ground in metres, whatever the size
+   of the solve; their feet on that ground, frame by frame, give a walk with a pace for each stretch.
 
-**What it would need installed.** Python 3.10 or newer, `pip install pycolmap scenedetect opencv-python`, and
-ffmpeg. That route is all BSD, MIT or Apache licensed and works on a laptop without a graphics card, at minutes
-per shot. The lens guess adds PyTorch and a model download of a few hundred megabytes and is slow without a
-graphics card, so it is optional and used on a handful of frames.
+**Choosing the part** (`clipui.js`). The first screen plays the clip, and under it is a strip of small pictures
+of the whole clip with the chosen part framed in orange. Drag on the strip to look through the clip, drag the
+orange ends to trim, or use "Start here" and "End here" (I and O). While the screen is open a second, hidden player
+runs through the clip at eight times speed, comparing 32 × 18 pixel pictures (`pictureGap`); a jump that stands
+clear of the movement around it is a cut (`findCuts`), and each cut is then settled to the frame by looking
+halfway again and again. The cuts are white marks on the strip, a double-click chooses a whole shot, and until a
+part is chosen by hand the first whole shot is offered. Where the browser cannot report each picture it shows, the
+clip is stepped through instead, which is slower.
 
-**A better solve for those with an NVIDIA graphics card** (or a rented one): NVIDIA's ViPE is the strongest
-packaged tool found. It handles moving people itself and installs with pip, on Linux. It is a second, optional
-backend writing the same columns. Caution: its own code is Apache-2.0, but some models it downloads are for
-non-commercial use only, so Skycrew must not bundle it and must tell the user which licences apply. The same
-goes for most learned alternatives (MegaSaM, VGGT, MASt3R, CoTracker): good research tools with weights that
-restrict commercial use.
+**How well it works.** Measured only on footage filmed inside Skycrew, where the true camera is known, drawn by a
+software renderer at 640 pixels wide (December 2026):
 
-**In Skycrew itself:** "Import a movie clip…" beside "Import a flight log…" explains the helper and takes its
-output file; a new alignment step (ground, scale) shows a frame of the clip; and the drone-camera view can show
-the clip's frames beside the preview so the recreated shot can be compared with the original. Films are only
-linked, never copied into the project, and the user is reminded that the clip itself may be someone's copyright
-while a camera move is not.
+| Clip | Path, worst error | Aim | Lens |
+|---|---|---|---|
+| Orbit of the cabin, 54 m, 10 s | 1.3% of the distance | within 2° | 24.4 mm (true 24) |
+| Same clip, blurred, noisy and squeezed to 240 KB | 1.6% | within 2° | 24 mm |
+| Flight over the meadow with a turn, 105 m | 0.7% | within 0.4° | 23.8 mm (true 24) |
+| Following a runner at eye level, 22 m | 2.1% | within 1.1° | not measurable (no turn) |
+| Pull-back at dusk, 87 m, no turn | 9% with the tilt guessed, 1.3% with it given | heading within 0.4°; tilt 5° off until given | 24.4 mm (true 24) |
+| Turn on the spot, 55° | no path, as it should be | within 0.5° | 35 mm (true 35) |
 
-**Order of building:** (1) the helper with cuts, frames and a one-lens COLMAP solve, checked against a clip
-filmed in Skycrew itself (export a preview video of a known shot, solve it, compare with the shot it came from:
-the video export makes this test possible); (2) alignment in the app; (3) masking; (4) zoom; (5) the ViPE backend.
+The runner was placed within 1.6 m of where she really was over seven seconds, from a box dragged with the mouse.
+A ten-second clip takes about twenty seconds to import in a headless browser.
 
-Not verified: every licence above was read from the projects' own pages in December 2026 and should be read again
-before anything is bundled; speeds are estimates; none of this has been run.
+**One real clip** (December 2026): a 48-second street montage filmed on a phone, 1920 × 840, H.264, sixteen shots
+of two to four seconds, mostly slow pushes forward with a turn of a few degrees. There is no true path to compare
+against, so these are sanity checks, not accuracy:
+
+- All seventeen cuts were found, each within about a frame of where ffmpeg puts it. Looking through the clip took
+  about 20 seconds in a headless browser.
+- All sixteen shots went through without an error, in 7 to 25 seconds each. Thirteen came out as a travelling
+  camera, two as a turn on the spot (a parked truck against a blank wall, and a look up at a tower), one as a
+  rough guess (a dark stairwell with 95 details).
+- The details miss by 0.4 to 1.3 pixels. Solved again from two separate halves of the details, twelve of the
+  thirteen paths agree to within 0.3% to 7% of their length. The thirteenth, a tiled wall filling the frame, gave
+  two quite different paths and is now marked as a rough sketch (it was not before; see step 9).
+- Three shots were compared with the eye, frame against frame: forward down the alley and leftwards past the
+  stairs match plainly; up and back under the theatre sign is consistent with the picture. The rest were not
+  compared this way.
+- No shot showed its lens or its tilt: the moves are short and the camera hardly turns. So every one came in with
+  a 30 mm lens assumed and the tilt guessed as level, including shots that plainly look upwards. The screen says so.
+- Eight shots carry the warning that the background barely shifts. Slow b-roll moves only a few centimetres.
+- A woman walking down steps towards the camera was followed through all 34 frames from a dragged box. The box
+  stayed on her but ended too small (113 pixels against about 155), and steps are not the flat ground the walk
+  assumes, so her route is roughly placed at best.
+
+**Honest limits.**
+- **Accuracy on real footage is not known.** One real clip has been through it (above), and nothing broke, but a
+  real clip has no true path to measure against. Rendered pictures are kinder than film: no motion blur, no
+  rolling shutter, no lens distortion, no grain that changes from frame to frame. Expect real clips to do worse
+  than the table, and short slow moves to give a direction and a rough shape rather than a measured path.
+- The camera has to travel past things with detail on them. Sky, water, mist, crowds and heavy blur leave nothing
+  to follow. A dolly zoom is the worst case by design: the zoom is there to cancel the travel.
+- A clip has no metres, no compass and, if the camera never turns, no certain "down". The size and the heading
+  are asked for; the tilt is asked for when it is a guess.
+- The lens is assumed to sit in the middle of the picture with no distortion. A cropped clip or a very wide,
+  bulging lens breaks that. A zoom is not noticed by itself: the box has to be ticked.
+- People are followed from the start frame only, by a simple tracker that loses them behind things. They stand on
+  flat ground at the height the camera started over, so slopes put them off. Their walk is a path and a pace,
+  not their pose.
+- One shot at a time. Clips over 40 seconds are read at fewer frames a second.
+- The clip is not shown beside the recreated shot yet, which would be the natural way to compare them.
+
+**A stronger solve, later.** For hard footage, an optional outside helper could still write the flight-log
+columns: COLMAP through `pycolmap` (BSD) on any laptop, or NVIDIA's ViPE for those with an NVIDIA card (its code
+is Apache-2.0, but some models it downloads are for non-commercial use only, so Skycrew must never bundle it).
+Licences were read from the projects' own pages in December 2026 and should be read again before relying on them.
 
 ## Roadmap
 
@@ -228,9 +293,10 @@ of any drone file; a scene changes the light but not the location or the set.
 - Done since 0.3: a storyboard strip with a picture per shot; the film preview saved as a video. Still to do:
   transitions and title cards in the saved video, a printable shot sheet, draw a path on the ground with the mouse.
 - Scenes in different locations. Wing-beat animation. Music and sound markers on the film board.
-- **Camera moves from a movie clip.** Load a clip, recover the camera's path and zoom from it, and bring it in as a
-  shot source, the same way a flight log comes in, so a famous shot can be recreated and reshaped. The approach is
-  designed in "Camera moves from a movie clip" above; nothing is built.
+- **Camera moves from a movie clip:** built (see "Camera moves from a movie clip" above). Next: real footage with
+  a known camera path (a drone clip with its flight log would do it); choose between the two answers on a flat
+  wall instead of only flagging it; zoom into the strip for long films; show the clip beside the recreated shot; follow people without a box being drawn;
+  notice a zoom without being told.
 
 **0.4 Real places**
 - Import terrain and a satellite picture for a real location.

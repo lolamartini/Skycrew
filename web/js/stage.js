@@ -1028,7 +1028,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   new ResizeObserver(resize).observe(el);
   resize();
 
-  const vp = (r) => { const y = H - r.y - r.h; renderer.setViewport(r.x, y, r.w, r.h); renderer.setScissor(r.x, y, r.w, r.h); };
+  const vp = (r) => { const y = (capture ? capture.h : H) - r.y - r.h; /* a video's canvas has the video's height, not the window's */  renderer.setViewport(r.x, y, r.w, r.h); renderer.setScissor(r.x, y, r.w, r.h); };
   function drawDirector(r) {
     helpers.visible = true; gizmoObj.visible = !!gizmo.object;
     dirCam.aspect = r.w / r.h; dirCam.updateProjectionMatrix();

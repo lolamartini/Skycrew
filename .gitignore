@@ -7,3 +7,5 @@ desktop.ini
 *.skycrew.json
 *.flightplan.json
 *.waypoints
+# pictures written by tools/clip-truth.mjs
+tools/*.jpg

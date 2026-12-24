@@ -55,6 +55,19 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   can duplicate the shot, try variations, and go back to what you really flew.
 - **Import a real flight**: New shot → "Import a flight log" reads a CSV log (latitude, longitude, height, heading)
   and turns the flight into a shot you can edit.
+- **Borrow a camera move from a movie clip**: New shot → "Import a movie clip" opens a video file (MP4 or WebM),
+  watches how the picture shifts, and works out how the camera flew: its path, where it pointed, and the lens.
+  Play the clip in the importer and pick the part you want: Skycrew marks the cuts on a strip of small pictures, so
+  one shot out of a longer film is a double-click, and the orange ends trim it (Space plays, I and O set the start
+  and end). The move comes in as a shot you can reshape like any other. Drag a box round a person in the clip and they come
+  too, walking on your set as they did on screen. You tell Skycrew the size (how far the camera travelled), because
+  a clip has no metres in it. Everything happens on your computer; the clip is not uploaded or copied into the film.
+  It needs a camera that really travels past things with detail on them; see the honest limits in
+  [DESIGN.md](DESIGN.md#camera-moves-from-a-movie-clip). Its accuracy has been measured only on clips filmed inside
+  Skycrew itself, where the true camera path is known. On one real clip (a phone-filmed street montage) every shot
+  went through and the answers held up when solved a second way, but nobody knows the true path of a real clip, so
+  that is a sanity check, not a measurement. Every result is solved twice from different details, and the screen
+  says so when the two disagree.
 - **Shape a flight**: on a flown or imported shot, a Smoothness slider redraws the path through fewer or more knots,
   from faithful to flowing. Add knots, drag them, and set each knot's Bend from "stop and turn" to "wide sweep". The
   flight as it was really flown stays visible as a faint line.
