@@ -48,7 +48,7 @@ export function demoFilm() {
   // Biscuit the cat washes on the porch, comes down to wait for them by the path, then follows them indoors to her cushion by the fire.
   const cat = add('cat', 'Biscuit', -52.48, -12.32, { y: 0.22, pace: 1.1, delay: 99, smooth: true, face: 126, walk: [{ x: -50.9, z: -11.2 }, // clear of the path the two of them take
     { x: -52.3, z: -13.2, y: 0.22, pace: 1.7 }, { x: -54.1, z: -13.1, y: 0.22, pace: 1.7 }, { x: -54.55, z: -14.2, y: 0.22, pace: 1.3 }, { x: -55.15, z: -15.3, y: 0.22, pace: 1.1 }, { x: -56.75, z: -14.75, y: 0.22, pace: 1 }] }); // indoors she goes round them, not between
-  cat.walk[0].wait = r2(HOME + 9.3 - cat.delay - routeOf(cat).arrive[0]);
+  cat.walk[0].wait = r2(HOME + 7.5 - cat.delay - routeOf(cat).arrive[0]); // she sets off at Mira's heels, so the door is still open for her
   add('block', 'Cabin', -56, -14, { turn: 270 }); // its porch and door face east, across the meadow
   add('tree', 'Pine by the cabin', -65, -5, { size: 1.5 }); add('tree', 'Pine behind the cabin', -63, -25, { size: 1.2 });
   add('tree', 'Lone pine', 16, -11, { size: 1.3 }); add('tree', 'Young pine', 6.5, -14.5, { size: 0.9 }); add('tree', 'South pine', -24, 16, { size: 1.1 });

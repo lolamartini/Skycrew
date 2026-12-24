@@ -96,7 +96,7 @@ export function createStage(el, hooks) {
 head: new THREE.SphereGeometry(0.2, 18, 14),
     torso: new THREE.CapsuleGeometry(0.2, 0.3, 4, 14).scale(1, 1, 0.78), leg: new THREE.CapsuleGeometry(0.085, 0.6, 3, 10), arm: new THREE.CapsuleGeometry(0.062, 0.38, 3, 8),
     hand: new THREE.SphereGeometry(0.068, 10, 8), shoe: new THREE.SphereGeometry(0.085, 10, 8).scale(0.95, 0.6, 1.55), blush: new THREE.SphereGeometry(0.036, 8, 6).scale(1, 0.7, 0.4),
-    dress: new THREE.LatheGeometry([[0.0, 0.7], [0.25, 0.7], [0.27, 0.74], [0.2, 0.95], [0.145, 1.12], [0.17, 1.24], [0.165, 1.33], [0.1, 1.4], [0.055, 1.43], [0, 1.43]].map(([r, y]) => new THREE.Vector2(r, y)), 20).scale(1, 1, 0.82),
+    dress: new THREE.LatheGeometry([[0.0, 0.7], [0.29, 0.7], [0.31, 0.74], [0.215, 0.95], [0.145, 1.12], [0.17, 1.24], [0.165, 1.33], [0.1, 1.4], [0.055, 1.43], [0, 1.43]].map(([r, y]) => new THREE.Vector2(r, y)), 20).scale(1, 1, 0.82),
     legSlim: new THREE.CapsuleGeometry(0.066, 0.62, 3, 10), armSlim: new THREE.CapsuleGeometry(0.048, 0.4, 3, 8),
     rim: new THREE.TorusGeometry(0.05, 0.0075, 6, 20), bridge: new THREE.BoxGeometry(0.045, 0.012, 0.012), eye: new THREE.SphereGeometry(0.026, 8, 6),
     walk: new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2),
@@ -718,7 +718,8 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       }
       g.userData.tint = [torso, arms[0].children[0], arms[1].children[0], ...trims];
       let ph = 0; for (const ch of String(th.id)) ph = (ph * 31 + ch.charCodeAt(0)) % 628; // so two people never sway in step
-      g.userData.rig = { fig, top, head, legs, arms, loose, lx: 0, lz: 0, ph: ph / 100, lean: [arms[0].rotation.z, arms[1].rotation.z] };
+      g.userData.rig = { fig, top, head, legs, arms, loose, lx: 0, lz: 0, reach: woman ? 0.52 : 1, // a skirt hides only so long a stride
+        ph: ph / 100, lean: [arms[0].rotation.z, arms[1].rotation.z] };
     }
     g.userData.thingId = th.id; g.userData.kind = th.kind; g.userData.sig = sigOf(th);
     return g;
@@ -799,7 +800,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
         const R = ud.rig, ph = R.ph;
         if (ud.lastT !== t) { ud.lastT = t; moved = true; }
         if (p.moving) { // walking or jogging: the faster, the longer the stride, the more bounce and lean
-          const c = p.dist * 2.6, jog = Math.min(1, Math.max(0, (p.speed - 1.6) / 1.4)), st = Math.sin(c) * (0.5 + 0.3 * jog), arm = st * (0.75 + 0.6 * jog);
+          const c = p.dist * 2.6, jog = Math.min(1, Math.max(0, (p.speed - 1.6) / 1.4)), st = Math.sin(c) * Math.min(R.reach, 0.5 + 0.3 * jog), arm = Math.sin(c) * (0.5 + 0.3 * jog) * (0.75 + 0.6 * jog);
           R.legs[0].rotation.x = st; R.legs[1].rotation.x = -st; R.arms[0].rotation.x = -arm + 0.3 * jog; R.arms[1].rotation.x = arm + 0.3 * jog;
           R.arms[0].rotation.z = R.lean[0]; R.arms[1].rotation.z = R.lean[1];
           R.fig.position.y = Math.abs(Math.sin(c)) * (0.022 + 0.045 * jog); R.fig.rotation.z = Math.cos(c) * 0.018;
@@ -838,24 +839,29 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       if (th.kind !== 'person') continue;
       const g = thingMeshes.get(th.id), R = g && g.userData.rig, me = g && g.userData.at;
       if (!R || !me) continue;
-      let best = null, bd = 1e9, reach = 0;
+      // the nearest person within 10 m and the nearest bee within 5 m; a person wins her attention as they come close
+      let best = null, bd = 1e9, bee = null, beeD = 1e9;
       for (const o of lastThings) {
         if (o === th || (o.kind !== 'person' && o.kind !== 'bee')) continue;
         const og = thingMeshes.get(o.id), q = og && og.userData.at;
         if (!q) continue;
-        const r = o.kind === 'bee' ? 5 : 10, d = Math.hypot(q.x - me.x, q.z - me.z) / r;
-        if (d < 1 && d < bd) { bd = d; best = og; reach = r; }
+        const d = Math.hypot(q.x - me.x, q.z - me.z);
+        if (o.kind === 'bee') { if (d < 5 && d < beeD) { beeD = d; bee = og; } } else if (d < 10 && d < bd) { bd = d; best = og; }
       }
-      if (!best) continue;
-      const q = best.userData.at, dx = q.x - me.x, dz = q.z - me.z, d = Math.hypot(dx, dz);
-      let rel = Math.atan2(dx, -dz) / DEG + g.rotation.y / DEG; // how far round from straight ahead, in degrees
-      rel = ((rel + 540) % 360) - 180;
-      const w = ease(Math.min(1, (1 - bd) / 0.3)) * ease(Math.min(1, Math.max(0, (150 - Math.abs(rel)) / 50))); // fades in with nearness; nothing behind her back
-      const turn = Math.max(-70, Math.min(70, rel)) * w, dy = best.position.y + (best.userData.kind === 'bee' ? 0.15 : 1.55) * best.scale.x - (g.position.y + 1.55 * g.scale.x);
-      R.head.rotation.y = R.head.rotation.y * (1 - w) - turn * DEG * 0.8; R.top.rotation.y += -turn * DEG * 0.2 * w;
-      R.head.rotation.x += Math.max(-0.5, Math.min(0.5, Math.atan2(dy, Math.max(0.3, d)))) * w * 0.8;
+      const gaze = (og, far, eye) => { // [how far round to turn (degrees), how far to tip (radians), how strongly]
+        const q = og.userData.at, dx = q.x - me.x, dz = q.z - me.z, d = Math.hypot(dx, dz);
+        const rel = ((Math.atan2(dx, -dz) / DEG + g.rotation.y / DEG + 540) % 360) - 180; // how far round from straight ahead
+        const w = ease(Math.min(1, (1 - d / far) / 0.3)) * ease(Math.min(1, Math.max(0, (150 - Math.abs(rel)) / 50))); // fades in with nearness; nothing behind her back
+        const dy = og.position.y + eye * og.scale.x - (g.position.y + 1.55 * g.scale.x);
+        return [Math.max(-70, Math.min(70, rel)), Math.max(-0.5, Math.min(0.5, Math.atan2(dy, Math.max(0.3, d)))), w, rel, d];
+      };
+      const P = best ? gaze(best, 10, 1.55) : [0, 0, 0, 0, 0], B = bee ? gaze(bee, 5, 0.15) : [0, 0, 0], wb = B[2] * (1 - P[2]), w = Math.min(1, P[2] + wb);
+      if (w <= 0) continue;
+      const turn = P[0] * P[2] + B[0] * wb, rel = P[3], d = P[4], q = best && best.userData.at;
+      R.head.rotation.y = R.head.rotation.y * (1 - w) - turn * DEG * 0.8; R.top.rotation.y += -turn * DEG * 0.2;
+      R.head.rotation.x += (P[1] * P[2] + B[1] * wb) * 0.8;
       // two people who stop face to face within arm's reach take each other's hands
-      if (best.userData.rig && d < 1.3 && !me.moving) {
+      if (best && best.userData.rig && d < 1.3 && !me.moving) {
         // the hands come up over a second or so once both have stopped, and let go just before either sets off again
         const calm = Math.min(1, Math.min(me.still, q.still) / 1.3, Math.min(me.until, q.until) / 0.9);
         const h = ease(Math.min(1, (1.3 - d) / 0.25)) * ease(Math.min(1, Math.max(0, (50 - Math.abs(rel)) / 25))) * ease(Math.max(0, calm));
