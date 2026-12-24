@@ -13,7 +13,7 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import { TransformControls } from '../vendor/TransformControls.js';
 import { Sky } from '../vendor/Sky.js';
 import { KINDS, fovs } from './model.js';
-import { thingAt, aimAt, groundAt } from './path.js';
+import { thingAt, aimAt, groundAt, routeOf } from './path.js';
 import { scenery, fbm, smooth, sunAt } from './terrain.js';
 import { treeGeometry, treeMaterials, rockGeometry, rockMaterial, wind, VARIANTS } from './trees.js';
 
@@ -78,13 +78,34 @@ export function createStage(el, hooks) {
     roof: new THREE.MeshStandardMaterial({ color: 0xa95a4a, roughness: 0.9 }),
     walk: new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, side: THREE.DoubleSide }),
     skin: new Map(),
+    dark: new THREE.MeshStandardMaterial({ color: 0x24222b, roughness: 0.6 }),
+    trousers: new THREE.MeshStandardMaterial({ color: 0x34384c, roughness: 0.85 }),
+    lens: new THREE.MeshStandardMaterial({ color: 0xcfe6ff, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.45, side: THREE.DoubleSide }),
+    fuzz: new THREE.MeshStandardMaterial({ color: 0xf2b21c, roughness: 1 }),
+    pale: new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.9 }),
+    wing: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
+    feather: new THREE.MeshStandardMaterial({ color: 0x4a4650, roughness: 0.9, side: THREE.DoubleSide }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x1c2733, roughness: 0.15, metalness: 0.4 }),
+    wood: new THREE.MeshStandardMaterial({ color: 0x5b3d2e, roughness: 0.9 }),
+    window: new THREE.MeshStandardMaterial({ color: 0xffe2b0, roughness: 0.4, emissive: 0xffa94d, emissiveIntensity: 0.3 }), // lit from inside; glows as the day ends (see setTime)
   };
   const geo = {
     key: new THREE.SphereGeometry(0.32, 16, 10),
     body: new THREE.CapsuleGeometry(0.28, 1.0, 4, 12), head: new THREE.SphereGeometry(0.17, 16, 12),
     wall: new THREE.BoxGeometry(8, 4.6, 8), roof: new THREE.ConeGeometry(6.1, 1.6, 4),
     walk: new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2),
+    // people (they face north, -z, until turned)
+    leg: new THREE.CapsuleGeometry(0.085, 0.7, 3, 10), torso: new THREE.CapsuleGeometry(0.17, 0.38, 4, 12), arm: new THREE.CapsuleGeometry(0.06, 0.48, 3, 8),
+    face: new THREE.SphereGeometry(0.125, 18, 14), cap: new THREE.SphereGeometry(0.137, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    bun: new THREE.SphereGeometry(0.068, 12, 10), wisp: new THREE.CapsuleGeometry(0.014, 0.1, 2, 6), fall: new THREE.CapsuleGeometry(0.1, 0.26, 3, 10),
+    rim: new THREE.TorusGeometry(0.047, 0.011, 6, 18), lens: new THREE.CircleGeometry(0.045, 16), bridge: new THREE.BoxGeometry(0.03, 0.012, 0.012), temple: new THREE.BoxGeometry(0.01, 0.012, 0.13),
+    // props
+    ball: new THREE.SphereGeometry(1, 16, 12), band: new THREE.TorusGeometry(1, 0.3, 8, 18), disc: new THREE.CircleGeometry(1, 16),
+    wingB: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.16, 0.75, 0.1, 0.02, 0, 0, 0.14, 0, 0, -0.16, 0, 0, 0.14, -0.75, 0.1, 0.02, 0, 0, 0.1, 0.13, 0, 0.42, -0.13, 0, 0.42], 3)),
+    door: new THREE.BoxGeometry(1.05, 2.1, 0.1), pane: new THREE.BoxGeometry(1.25, 1.1, 0.08), sill: new THREE.BoxGeometry(1.5, 0.1, 0.16), chimney: new THREE.BoxGeometry(0.7, 1.7, 0.7),
+    carBody: new THREE.BoxGeometry(1.8, 0.62, 4.2), carTop: new THREE.BoxGeometry(1.6, 0.56, 2.1), wheel: new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14).rotateZ(Math.PI / 2),
   };
+  geo.wingB.computeVertexNormals();
 
   // ---- the landscape: rebuilt only when the location changes
   const world = new THREE.Group();
@@ -162,6 +183,7 @@ export function createStage(el, hooks) {
     mix3(hemi.groundColor, '#2a3048', '#6c6b55', '#7c5a47', day, warm);
     hemi.intensity = 1.5 + 0.5 * day;
     mix3(scene.fog.color, '#2c3a5c', '#b4cde8', '#f1b697', day, warm);
+    mat.window.emissiveIntensity = 0.25 + 2.6 * (1 - smooth(-4, 14, e));
     renderer.toneMappingExposure = 1.05 - 0.27 * day - 0.2 * (1 - warm) * day; // blue hour is exposed up, like a camera would
     renderer.shadowMap.needsUpdate = true;
     if (settled) envDirty = true;
@@ -248,8 +270,8 @@ export function createStage(el, hooks) {
     if (!o) return;
     const g = groundAt(o.position.x, o.position.z);
     if (o.userData.keyIndex != null) { o.position.y = Math.max(g + 0.3, o.position.y); hooks.onKeyMoved(o.userData.keyIndex, o.position); }
-    else if (o.userData.walk) { o.position.y = g + 0.1; hooks.onWalkMoved(o.userData.walk.id, o.userData.walk.i, o.position); }
-    else { o.position.y = g; hooks.onThingMoved(o.userData.thingId, o.position); }
+    else if (o.userData.walk) { o.position.y = o.userData.walk.air ? Math.max(g + 0.1, o.position.y) : g + 0.1; hooks.onWalkMoved(o.userData.walk.id, o.userData.walk.i, o.position, o.position.y - g - 0.1); }
+    else { const air = KINDS[o.userData.kind].air; o.position.y = air ? Math.max(g, o.position.y) : g; hooks.onThingMoved(o.userData.thingId, o.position, o.position.y - g); }
   });
 
   let view = 'director', aspect = 16 / 9, dirty = true, W = 1, H = 1, warmup = 3;
@@ -297,17 +319,52 @@ export function createStage(el, hooks) {
     return { h: Math.round(size.y * 100) / 100, r: Math.round(Math.max(size.x, size.z) * 50) / 100, triangles: Math.round(triangles) };
   }
 
+  const HAIR = { bun: 1, short: 1, long: 1 };
+  const lookOf = (th) => ({ hair: 'short', hairColor: '#3a2a22', skin: '#e2b594', glasses: false, ...(th.look || {}) });
+  const sigOf = (th) => th.kind + '|' + th.color + '|' + (th.kind === 'person' ? JSON.stringify(th.look || 0) : '') + '|' + (th.kind === 'model' ? models.has(th.model) : '');
   function buildThing(th) {
     const g = new THREE.Group();
     const add = (geometry, material, y, ry = 0) => { const m = new THREE.Mesh(geometry, material); m.position.y = y; m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+    const put = (geometry, material, x, y, z, sx = 1, sy = sx, sz = sx) => { const m = add(geometry, material, y); m.position.x = x; m.position.z = z; m.scale.set(sx, sy, sz); return m; };
     if (th.kind === 'tree') add(treeGeometry('pine', '#4a7a50', [...th.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % VARIANTS, true), treeMaterials('pine', true), 0);
     else if (th.kind === 'model') { // an imported file, or a coral outline of its size until the file has loaded
       const m = models.get(th.model), d = th.dims || KINDS.model;
-      g.userData.model = th.model; g.userData.loaded = !!m;
+      g.userData.model = th.model;
       if (m) g.add(m.holder.clone(true)); else add(new THREE.BoxGeometry(d.r * 2, d.h, d.r * 2), outline, d.h / 2).castShadow = false;
-    } else if (th.kind === 'block') { add(geo.wall, mat.wall, 2.3); add(geo.roof, mat.roof, 5.4, Math.PI / 4); }
-    else { g.userData.body = add(geo.body, skin(th.color), 0.78); g.userData.head = add(geo.head, skin(th.color), 1.68); }
-    g.userData.thingId = th.id; g.userData.kind = th.kind;
+    } else if (th.kind === 'block') { // a cabin: the door is on the side it faces, with a lit window on every wall
+      add(geo.wall, mat.wall, 2.3); add(geo.roof, mat.roof, 5.4, Math.PI / 4);
+      put(geo.door, mat.wood, 1.3, 1.05, -4.02); put(geo.chimney, mat.wood, -1.9, 5.5, 1.6);
+      for (const [x, z, turn] of [[-1.4, -4.02, 0], [-1.7, 4.02, 0], [1.7, 4.02, 0], [4.02, 0, 1], [-4.02, 0, 1]]) {
+        put(geo.pane, mat.window, x, 2.35, z).rotation.y = turn * Math.PI / 2; put(geo.sill, mat.wood, x, 1.75, z).rotation.y = turn * Math.PI / 2;
+      }
+    }
+    else if (th.kind === 'car') {
+      const paint = skin(th.color);
+      put(geo.carBody, paint, 0, 0.66, 0); put(geo.carTop, mat.glass, 0, 1.24, 0.25); put(geo.carTop, paint, 0, 1.5, 0.25, 0.98, 0.1, 0.96);
+      for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) put(geo.wheel, mat.dark, x * 0.86, 0.34, z * 1.35);
+    } else if (th.kind === 'bird') {
+      put(geo.ball, mat.feather, 0, 0.12, 0, 0.1, 0.09, 0.3); put(geo.ball, mat.pale, 0, 0.14, -0.3, 0.07);
+      put(geo.wingB, mat.feather, 0, 0.14, 0);
+    } else if (th.kind === 'bee') { // a round, furry bumblebee: dark head, golden thorax, striped tail with a pale tip
+      put(geo.ball, mat.dark, 0, 0.11, -0.15, 0.055); put(geo.ball, mat.fuzz, 0, 0.12, -0.05, 0.085);
+      put(geo.ball, mat.dark, 0, 0.11, 0.045, 0.092, 0.088, 0.07); put(geo.ball, mat.fuzz, 0, 0.11, 0.1, 0.086, 0.082, 0.06); put(geo.ball, mat.pale, 0, 0.105, 0.15, 0.06, 0.058, 0.05);
+      for (const sd of [1, -1]) { const w = put(geo.disc, mat.wing, sd * 0.13, 0.22, -0.02, 0.15, 0.07, 1); w.rotation.set(-1.25, 0, sd * 0.5); w.castShadow = false; }
+    } else { // a person: clothes in their colour, a face, hair, and glasses if they wear them
+      const L = lookOf(th), cloth = skin(th.color), face = skin(L.skin), hair = skin(L.hairColor);
+      for (const sd of [1, -1]) { put(geo.leg, mat.trousers, sd * 0.1, 0.44, 0); put(geo.arm, cloth, sd * 0.25, 1.1, 0).rotation.z = sd * 0.12; }
+      put(geo.torso, cloth, 0, 1.14, 0, 1.08, 1, 0.78); put(geo.face, face, 0, 1.47, 0, 0.42, 0.5, 0.42); // chest, and a neck
+      put(geo.face, face, 0, 1.6, 0, 1, 1.12, 1);
+      if (HAIR[L.hair]) put(geo.cap, hair, 0, 1.615, 0.012).rotation.x = 0.42;
+      if (L.hair === 'bun') { // a messy bun: a knot high on the back of the head with a few strands that got away
+        put(geo.bun, hair, 0, 1.775, 0.085, 1, 0.9, 1); put(geo.bun, hair, 0.035, 1.8, 0.11, 0.5); put(geo.bun, hair, -0.04, 1.765, 0.125, 0.45);
+        for (const [x, y, z, rx, rz] of [[0.03, 1.85, 0.07, 0.5, -0.5], [-0.045, 1.84, 0.1, -0.3, 0.7], [0.07, 1.79, 0.12, 0.9, -1.1], [0.118, 1.58, -0.045, 0.1, 0.12], [-0.12, 1.59, -0.04, 0.15, -0.1]]) put(geo.wisp, hair, x, y, z).rotation.set(rx, 0, rz);
+      } else if (L.hair === 'long') put(geo.fall, hair, 0, 1.44, 0.075, 1, 1, 0.7);
+      if (L.glasses) {
+        for (const sd of [1, -1]) { put(geo.rim, mat.dark, sd * 0.054, 1.62, -0.121); put(geo.lens, mat.lens, sd * 0.054, 1.62, -0.121).castShadow = false; put(geo.temple, mat.dark, sd * 0.106, 1.622, -0.06); }
+        put(geo.bridge, mat.dark, 0, 1.625, -0.123);
+      }
+    }
+    g.userData.thingId = th.id; g.userData.kind = th.kind; g.userData.sig = sigOf(th);
     return g;
   }
   // Stand everything where it is at time t (walkers move), on the ground.
@@ -317,8 +374,9 @@ export function createStage(el, hooks) {
     for (const th of lastThings) {
       const g = thingMeshes.get(th.id);
       if (!g || (dragging && gizmo.object === g)) continue;
-      const p = thingAt(th, t), y = groundAt(p.x, p.z), s = th.size || 1;
-      const ry = th.kind === 'model' ? (-(th.turn || 0) * Math.PI) / 180 : g.rotation.y;
+      const p = thingAt(th, t), y = groundAt(p.x, p.z) + p.y, s = th.size || 1;
+      // movers face the way they are going; a model's own "front" is unknown, so its Turn is added on top
+      const ry = -(th.kind === 'model' ? (p.heading || 0) + (th.turn || 0) : p.heading ?? (th.turn || 0)) * DEG;
       if (g.position.x !== p.x || g.position.z !== p.z || g.position.y !== y || g.scale.x !== s || g.rotation.y !== ry) { g.position.set(p.x, y, p.z); g.scale.setScalar(s); g.rotation.y = ry; moved = true; }
     }
     if (moved) { renderer.shadowMap.needsUpdate = true; dirty = true; }
@@ -333,26 +391,26 @@ export function createStage(el, hooks) {
     for (const th of project.things) {
       seen.add(th.id);
       let g = thingMeshes.get(th.id);
-      if (g && (g.userData.kind !== th.kind || (th.kind === 'model' && g.userData.loaded !== models.has(th.model)))) { thingGroup.remove(g); g = null; }
+      if (g && g.userData.sig !== sigOf(th)) { if (gizmo.object === g) gizmo.detach(); thingGroup.remove(g); g = null; }
       if (!g) { g = buildThing(th); thingMeshes.set(th.id, g); thingGroup.add(g); renderer.shadowMap.needsUpdate = true; }
-      if (g.userData.body && g.userData.body.material !== skin(th.color)) { g.userData.body.material = g.userData.head.material = skin(th.color); }
     }
     for (const [id, g] of thingMeshes) if (!seen.has(id)) { thingGroup.remove(g); thingMeshes.delete(id); renderer.shadowMap.needsUpdate = true; }
     placeThings(t);
 
-    // walk paths: a line from each person's mark through their walk points
+    // routes: a line from each mover's mark through its points (curved if the route is), with a disc on each point
     const wl = [], live = new Set();
     for (const th of project.things) {
-      let a = th;
-      (th.walk || []).forEach((b, i) => {
-        wl.push(a.x, groundAt(a.x, a.z) + 0.1, a.z, b.x, groundAt(b.x, b.z) + 0.1, b.z);
+      const R = routeOf(th), air = !!KINDS[th.kind].air;
+      if (!R) continue;
+      for (const leg of R.legs) wl.push(leg.a.x, groundAt(leg.a.x, leg.a.z) + leg.a.y + 0.1, leg.a.z, leg.b.x, groundAt(leg.b.x, leg.b.z) + leg.b.y + 0.1, leg.b.z);
+      th.walk.forEach((b, i) => {
         const id = th.id + ':' + i;
         live.add(id);
         let m = walkMarks.get(id);
-        if (!m) { m = new THREE.Mesh(geo.walk, mat.walk); m.userData.walk = { id: th.id, i }; walkMarks.set(id, m); walkGroup.add(m); }
-        if (!(dragging && gizmo.object === m)) m.position.set(b.x, groundAt(b.x, b.z) + 0.1, b.z);
-        m.scale.setScalar(sel.thing === th.id && sel.walk === i ? 1.5 : 1);
-        a = b;
+        if (!m) { m = new THREE.Mesh(geo.walk, mat.walk); walkMarks.set(id, m); walkGroup.add(m); }
+        m.userData.walk = { id: th.id, i, air };
+        if (!(dragging && gizmo.object === m)) m.position.set(b.x, groundAt(b.x, b.z) + (b.y || 0) + 0.1, b.z);
+        m.scale.setScalar((sel.thing === th.id && sel.walk === i ? 1.5 : 1) * (th.kind === 'bee' ? 0.4 : 1));
       });
     }
     for (const [id, m] of walkMarks) if (!live.has(id)) { if (gizmo.object === m) gizmo.detach(); walkGroup.remove(m); walkMarks.delete(id); }
@@ -404,7 +462,7 @@ export function createStage(el, hooks) {
       else if (th) want = th;
     }
     if (want !== gizmo.object && !dragging) {
-      if (want) { gizmo.attach(want); gizmo.showY = want.userData.keyIndex != null; } else gizmo.detach();
+      if (want) { gizmo.attach(want); gizmo.showY = want.userData.keyIndex != null || !!(want.userData.walk ? want.userData.walk.air : KINDS[want.userData.kind] && KINDS[want.userData.kind].air); } else gizmo.detach();
     }
     ring.visible = !!th;
     if (th) { ring.position.set(th.position.x, th.position.y + 0.08, th.position.z); ring.scale.setScalar(Math.max(1, (KINDS[th.userData.kind].r * th.scale.x) / 0.8)); }
@@ -462,6 +520,7 @@ export function createStage(el, hooks) {
     const f = { x: Math.round(r.x + (r.w - w) / 2), y: Math.round(r.y + (r.h - h) / 2), w: Math.round(w), h: Math.round(h) };
     helpers.visible = false; gizmoObj.visible = false;
     vp(f); renderer.render(scene, droneCam);
+    lastDrone = f;
     const css = `${f.x},${f.y},${f.w},${f.h}`;
     if (frameEl && css !== lastFrame) {
       lastFrame = css;
@@ -487,9 +546,20 @@ export function createStage(el, hooks) {
     return true;
   }
 
+  // Copy the drone camera's picture, as it is right now, onto a small canvas: for storyboard thumbnails and for
+  // the outgoing picture of a dissolve. It draws one frame to do it, so it is only for moments, never every frame.
+  let lastDrone = null;
+  function snapshot(cv) {
+    dirty = true;
+    if (!render() || !lastDrone) return false;
+    const k = renderer.domElement.width / W, x = cv.getContext('2d');
+    x.drawImage(renderer.domElement, lastDrone.x * k, lastDrone.y * k, lastDrone.w * k, lastDrone.h * k, 0, 0, cv.width, cv.height);
+    return true;
+  }
+
   function focusOn(p) { orbit.target.set(p.x, p.y, p.z); dirty = true; }
 
   let windOn = false;
   const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
-  return { addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  return { addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, snapshot, focusOn, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

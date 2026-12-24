@@ -40,10 +40,10 @@ export const PRESETS = [
     id: 'follow', name: 'Follow', icon: '➜', blurb: 'Chase behind someone as they move. Give the person a walk path first (select them, then "Add walk point").',
     params: [{ key: 'dist', label: 'Distance behind', unit: 'm', min: 3.5, max: 30, step: 0.5, def: 7 },
       { key: 'height', label: 'Height', unit: 'm', min: 1.5, max: 30, step: 0.5, def: 3.5 }, time(14)],
-    build(c, P, drone, target) {
+    build(c, P, drone, target, clock = 0) {
       const n = Math.max(2, Math.round(P.time / 2)), keys = [];
       for (let i = 0; i <= n; i++) {
-        const t = (P.time * i) / n, p = target ? thingAt(target, t) : { x: c.x, z: c.z, heading: 0 };
+        const t = (P.time * i) / n, p = target ? thingAt(target, t + clock) : { x: c.x, z: c.z, heading: 0 };
         keys.push(key(t, at(p, (p.heading ?? 0) + 180, P.dist), P.height, wide(drone)));
       }
       return { lookAt: true, keys };

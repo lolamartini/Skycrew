@@ -14,7 +14,11 @@ export const KINDS = {
   person: { label: 'Person', h: 1.75, r: 0.4, aim: 1.5, icon: '🧍' },
   tree: { label: 'Tree', h: 8, r: 2.2, aim: 4.5, icon: '🌲' },
   block: { label: 'Building', h: 6, r: 4, aim: 3, icon: '🏠' },
-  model: { label: '3D model', h: 3, r: 2, aim: 1.8, icon: '📦' }, // an imported file; its real size is in thing.dims
+  car: { label: 'Car', h: 1.5, r: 2.2, aim: 0.9, icon: '🚗' },
+  // `air`: it can be given a height and fly. `soft`: the flight check leaves it alone.
+  bird: { label: 'Bird', h: 0.3, r: 0.75, aim: 0.1, icon: '🕊️', air: true, soft: true, y: 20 },
+  bee: { label: 'Bumblebee', h: 0.22, r: 0.16, aim: 0.1, icon: '🐝', air: true, soft: true, y: 1.2 }, // drawn about fifteen times life size, so a camera can find it
+  model: { label: '3D model', h: 3, r: 2, aim: 1.8, icon: '📦', air: true }, // an imported file; its real size is in thing.dims
 };
 // Height, half-width and aim height of a thing at size 1. Imported models carry their own measurements.
 export const dimsOf = (th) => (th.kind === 'model' && th.dims ? { ...KINDS.model, h: th.dims.h, r: th.dims.r, aim: th.dims.h * 0.6 } : KINDS[th.kind] || KINDS.person);
@@ -55,7 +59,9 @@ export function fovs(focal, aspect) {
 }
 
 export function newThing(kind, x, z, n) {
-  return { id: uid(), kind, name: `${KINDS[kind].label} ${n}`, x, z, size: 1, color: COLORS[(n - 1) % COLORS.length] };
+  const t = { id: uid(), kind, name: `${KINDS[kind].label} ${n}`, x, z, size: 1, color: COLORS[(n - 1) % COLORS.length] };
+  if (KINDS[kind].y) t.y = KINDS[kind].y;
+  return t;
 }
 
 export function emptyProject() {
@@ -76,6 +82,7 @@ export function upgrade(p) {
   return p;
 }
 // How fast people on the set move, in metres a second.
-export const PACES = [{ v: 0.8, label: 'Stroll' }, { v: 1.4, label: 'Walk' }, { v: 3, label: 'Jog' }, { v: 5.5, label: 'Run' }, { v: 8, label: 'Bike' }, { v: 14, label: 'Car' }];
+export const PACES = [{ v: 0.4, label: 'Drift' }, { v: 0.8, label: 'Stroll' }, { v: 1.4, label: 'Walk' }, { v: 3, label: 'Jog' }, { v: 5.5, label: 'Run' }, { v: 8, label: 'Bike' }, { v: 14, label: 'Car' }];
+export const REPEATS = { once: 'Stops at the end', loop: 'Goes round again', ping: 'Turns back' };
 
 export const shotDuration = (shot) => (shot.keys.length ? shot.keys[shot.keys.length - 1].t : 0);

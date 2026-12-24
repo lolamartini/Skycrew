@@ -53,6 +53,7 @@ tilted and zoomed, ten times a second. A player's job is to follow that path aga
 | `aspect` | Picture width divided by height. |
 | `drone` | The limits the plan was checked against (m/s, degrees per second, mm). |
 | `limits` | The film-maker's own ceiling, minimum height and distance to keep from people, in metres. |
+| `shots[].scene` | The name of the scene the shot belongs to in the film, or `null`. Informational: shots are listed in film order. Transitions between shots are an editing matter and are not in the plan. |
 | `shots[].duration` | Length in seconds. |
 | `shots[].sampleRate` | Samples per second (10). The last sample is always exactly at `duration`. |
 | `shots[].lookAt` | The point the camera is locked onto for the whole shot, or `null`. Already baked into every sample's `heading` and `gimbalPitch`; given so a player can track it live instead. `moving: true` means the subject walks during the shot and this is only where they start, so follow the samples. |

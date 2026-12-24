@@ -6,7 +6,7 @@
 without needing to be technical. Lay out your set, pick a move (orbit, reveal, dolly zoom…), see exactly what
 the drone's camera will see, fly it yourself with a game controller if you like, and export a flight plan a drone can follow.
 
-> **Status: early (version 0.3).** The planner, the camera preview, the flight simulator and the file exports work.
+> **Status: early (version 0.4).** The planner, the camera preview, the flight simulator and the file exports work.
 > Skycrew has **not yet been flown on a real drone**. Treat exported files as something to try in a simulator first.
 
 ## What you can do
@@ -14,13 +14,28 @@ the drone's camera will see, fly it yourself with a game controller if you like,
 - **Choose a location and a light**: an alpine valley with a lake and snowy peaks, a red desert canyon, or an island
   coast, each under a real sky with clouds. Slide the time of day from dawn through golden hour to dusk and the
   sun, shadows and colours follow.
-- **Build your set**: people, trees and buildings you drag around a meadow in the middle of the landscape.
+- **Start from a story**: Skycrew opens with a two-minute example film, "Home before dark": four scenes and twelve
+  shots about getting home before the light goes, told only with the camera. Take it apart to see how it is made.
+  (New → "The example film" brings it back.)
+- **Work in scenes**: a film is a row of scene tabs. Each scene is a bundle of shots with its own name and its own
+  light, so one scene can be golden hour and the next blue hour.
+- **See the whole film**: the Film tab is a board with every scene and a small picture of every shot. Drag shots to
+  reorder them or move them between scenes, reorder scenes, and click the chip between two shots to choose the
+  transition: cut, dissolve, dip to black or dip to white, and how long it takes. A scene can show its name as a
+  title card.
+- **Build your set**: people (choose clothes, hair, skin and glasses), trees, cabins, cars, birds and bumblebees
+  that you drag around a meadow in the middle of the landscape.
 - **Bring your own 3D models**: import a `.glb` file exported from Unreal Engine, Blender or another 3D tool as a
   prop or a whole backdrop. Scale it, turn it, and choose whether the flight check keeps the drone out of it.
 - **Wind**: switch on "Wind in the trees" and the forest sways. It is off to start with, because it makes Skycrew
   redraw all the time.
-- **Make people move**: give anyone a walk path and a pace (stroll, walk, jog, run, bike, car) and they move
-  during every shot, so you can plan around action.
+- **Plan movement**: give a person, car, bird, bumblebee or imported model a route of points. Set the pace, a
+  different speed towards any point, a pause at a point, a delay before setting off, rounded corners, and whether
+  it stops, goes round again or turns back. Things that fly have a height at every point. The editor lists when
+  each point is reached.
+- **Keep a story going across shots**: every shot has a story clock, the moment in everyone's movement at which
+  it starts. Set it by hand or press "Carry on from the shot before", and a run begun in one shot continues in
+  the next.
 - **Pick a camera move**: Orbit, Reveal, Follow, Push in, Crane up, Side slide, Bird's eye, Dolly zoom. Each is a starting
   point you can reshape.
 - **See what the drone sees**: a live drone-camera view with the right field of view for the lens, your frame shape
@@ -37,7 +52,8 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   from faithful to flowing. Add knots, drag them, and set each knot's Bend from "stop and turn" to "wide sweep". The
   flight as it was really flown stays visible as a faint line.
 - **Cut a flight into scenes**: put the playhead on a moment and press "Cut into two shots here".
-- **Watch the film**: Play film runs every shot back to back through the drone camera.
+- **Watch the film**: ▶ Film plays every scene through the drone camera with its transitions and title cards;
+  ▶ Scene plays only the scene you are in. Esc stops.
 - **Flight check**: plain-language warnings when a move is too fast, too high, too low, too close to a person, or
   goes through a tree, a hillside or the forest, with the moment marked in red on the timeline.
 - **Export for a drone**: the open Skycrew flight plan (for your own drone software), a MAVLink waypoint file
@@ -62,6 +78,8 @@ and **Open** to load one.
 | Add a keyframe | `K` | `K`, or **A** on a controller |
 | Swap the two views | `V` | `V` |
 | Switch Plan / Fly | `F` | `F` |
+| Open or close the Film board | `B` | |
+| Stop a playing film | `Esc` | |
 | Step through time | `←` `→` (with `Shift`: 1 second) | |
 | Delete the selected keyframe | `Delete` | |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` | |

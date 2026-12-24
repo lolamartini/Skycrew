@@ -29,10 +29,13 @@
   <input id="modelfile" type="file" accept=".glb,.gltf,model/gltf-binary" hidden>
 </header>
 
+<nav id="tabs" aria-label="Scenes"></nav>
+
 <main>
+  <section id="board" hidden></section>
   <aside id="left">
     <section>
-      <h2>Shots <button id="add-shot" class="mini primary">＋ New shot</button></h2>
+      <h2><span>Shots in <b id="shots-title"></b></span> <button id="add-shot" class="mini primary">＋ New shot</button></h2>
       <div id="shots"></div>
     </section>
     <section>
@@ -43,7 +46,7 @@
       <h2>On set</h2>
       <div id="things"></div>
       <div class="adders">
-        <button data-add="person">＋ Person</button><button data-add="tree">＋ Tree</button><button data-add="block">＋ Building</button><button data-add="model" title="A .glb file from Unreal Engine, Blender or another 3D tool">＋ 3D model</button>
+        <button data-add="person">＋ Person</button><button data-add="tree">＋ Tree</button><button data-add="block">＋ Building</button><button data-add="car">＋ Car</button><button data-add="bird">＋ Bird</button><button data-add="bee">＋ Bumblebee</button><button data-add="model" title="A .glb file from Unreal Engine, Blender or another 3D tool">＋ 3D model</button>
       </div>
     </section>
   </aside>
@@ -51,6 +54,7 @@
   <section id="stage">
     <div id="frame">
       <i class="third v1"></i><i class="third v2"></i><i class="third h1"></i><i class="third h2"></i>
+      <canvas id="ghost"></canvas><div id="fade"></div><div id="title-card"></div>
       <div id="hud-top"><span id="rec">● REC</span><span id="hud-name"></span></div>
       <div id="hud"></div>
     </div>
@@ -68,7 +72,8 @@
     <button id="rewind" class="icon" title="Back to the start">⏮</button>
     <button id="play" class="icon big" title="Play / pause (Space)">▶</button>
     <span id="clock">0:00.0</span>
-    <button id="play-all" title="Play every shot, one after another, through the drone camera">▶ Play film</button>
+    <button id="play-scene" title="Play the shots of this scene, with their transitions">▶ Scene</button>
+    <button id="play-all" title="Play every scene, one after another, through the drone camera (Esc stops)">▶ Film</button>
     <button id="add-key" title="Add a keyframe at this moment (K)">＋ Keyframe</button>
     <button id="record" class="rec" hidden>● Record flight</button>
     <span id="pad-tools" hidden>

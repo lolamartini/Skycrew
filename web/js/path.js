@@ -1,36 +1,83 @@
 // Skycrew flight maths: turning keyframes into a smooth flight, and checking that a drone can fly it.
 // Pure functions, no drawing, so they can be tested on their own (see web/tests.html).
 
-import { dimsOf, shotDuration } from './model.js';
+import { KINDS, dimsOf, shotDuration } from './model.js';
 
 // The landscape the flight happens in. Flat until a location is set (see terrain.js).
 let ground = () => 0, sceneryHit = null;
 export function setWorld(world) { ground = world ? world.ground : () => 0; sceneryHit = world ? world.hit : null; }
 export const groundAt = (x, z) => ground(x, z);
 
-// Where a person or thing is at time t. Things with a walk path move along it at their pace, then stop.
-// `heading` is the compass direction they are moving in (null if they never move).
-export function thingAt(th, t = 0) {
-  const pts = th.walk;
-  if (!pts || !pts.length) return { x: th.x, z: th.z, heading: null };
-  let left = Math.max(0, t) * (th.pace || 1.4), a = { x: th.x, z: th.z }, heading = null;
-  for (const b of pts) {
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
-    if (len > 1e-6) heading = norm360(Math.atan2(b.x - a.x, -(b.z - a.z)) / DEG);
-    if (left <= len && len > 0) return { x: a.x + ((b.x - a.x) * left) / len, z: a.z + ((b.z - a.z) * left) / len, heading };
-    left -= len; a = b;
+export const DEG = Math.PI / 180;
+export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+export const norm360 = (d) => ((d % 360) + 360) % 360;
+
+// ---- planned motion: people, cars, birds and bees move along a route of points
+//
+// A thing's route starts at its mark (x, z, and y = height above the ground for things that fly) and passes
+// through `walk`: points { x, z, y?, wait?, pace? }. `pace` is metres a second (a point's own pace is the speed
+// on the way to that point), `delay` is how long it waits before
+// setting off, `smooth` rounds the corners, and `repeat` says what happens at the end: nothing ('once'),
+// straight back to the start and round again ('loop'), or back the way it came ('ping').
+const hermite = (p0, p1, p2, p3, s) => 0.5 * (2 * p1 + (p2 - p0) * s + (2 * p0 - 5 * p1 + 4 * p2 - p3) * s * s + (3 * p1 - p0 - 3 * p2 + p3) * s * s * s);
+const routes = new WeakMap();
+function signature(th) {
+  let n = th.x * 3 + th.z * 5 + (th.y || 0) * 7 + (th.pace || 1.4) * 11 + (th.smooth ? 13 : 0) + (th.repeat === 'loop' ? 17 : th.repeat === 'ping' ? 19 : 0) + th.walk.length * 23;
+  for (let i = 0; i < th.walk.length; i++) { const p = th.walk[i]; n += (p.x * 29 + p.z * 31 + (p.y || 0) * 37 + (p.wait || 0) * 41 + (p.pace || 0) * 43) * (i + 1.5); }
+  return n;
+}
+// The route as straight legs with the time each one starts, the time the thing arrives at each point, and the
+// time one full pass takes. Worked out once and remembered until the thing changes.
+export function routeOf(th) {
+  if (!th.walk || !th.walk.length) return null;
+  const sig = signature(th), had = routes.get(th);
+  if (had && had.sig === sig) return had;
+  const loop = th.repeat === 'loop', usual = th.pace || 1.4;
+  const P = [{ x: th.x, z: th.z, y: th.y || 0, wait: 0 }, ...th.walk.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, wait: p.wait || 0, pace: p.pace }))];
+  if (loop) P.push({ ...P[0] });
+  const n = P.length, at = (i) => (loop ? P[(((i % (n - 1)) + n - 1) % (n - 1))] : P[clamp(i, 0, n - 1)]);
+  const legs = [], arrive = [];
+  let T = 0, heading = null;
+  for (let i = 0; i < n - 1; i++) {
+    const a = P[i], b = P[i + 1], v = Math.max(0.05, b.pace || usual), cuts = th.smooth && n > 2 ? 8 : 1, p0 = at(i - 1), p3 = at(i + 2);
+    let prev = a;
+    for (let j = 1; j <= cuts; j++) {
+      const s = j / cuts, q = j === cuts ? b : { x: hermite(p0.x, a.x, b.x, p3.x, s), y: Math.max(0, hermite(p0.y, a.y, b.y, p3.y, s)), z: hermite(p0.z, a.z, b.z, p3.z, s) };
+      const len = Math.hypot(q.x - prev.x, q.y - prev.y, q.z - prev.z);
+      if (len > 1e-6) {
+        if (Math.hypot(q.x - prev.x, q.z - prev.z) > 1e-6) heading = norm360(Math.atan2(q.x - prev.x, -(q.z - prev.z)) / DEG);
+        legs.push({ a: prev, b: q, t0: T, dt: len / v, heading });
+        T += len / v;
+      }
+      prev = q;
+    }
+    arrive.push(T);
+    T += b.wait;
   }
-  return { x: a.x, z: a.z, heading };
+  if (loop) arrive.pop();
+  const R = { sig, legs, arrive, total: T };
+  routes.set(th, R);
+  return R;
+}
+// Where a person or thing is at time t: x, z, y (height above the ground) and `heading`, the compass direction
+// it is moving in (null if it never moves).
+export function thingAt(th, t = 0) {
+  const R = routeOf(th);
+  if (!R || !R.legs.length) return { x: th.x, z: th.z, y: th.y || 0, heading: null };
+  let u = Math.max(0, t - (th.delay || 0)), back = false;
+  if (th.repeat === 'loop') u %= R.total;
+  else if (th.repeat === 'ping') { u %= 2 * R.total; if (u > R.total) { u = 2 * R.total - u; back = true; } }
+  let lo = 0, hi = R.legs.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (R.legs[m].t0 <= u) lo = m; else hi = m - 1; }
+  const g = R.legs[lo], f = Math.min(1, (u - g.t0) / g.dt);
+  return { x: g.a.x + (g.b.x - g.a.x) * f, z: g.a.z + (g.b.z - g.a.z) * f, y: g.a.y + (g.b.y - g.a.y) * f, heading: g.heading == null ? null : back ? norm360(g.heading + 180) : g.heading };
 }
 // The point on a thing the camera looks at (chest height on a person), at time t.
 export function aimAt(th, t = 0) {
   const p = thingAt(th, t), k = dimsOf(th);
-  return { x: p.x, y: ground(p.x, p.z) + k.aim * (th.size || 1), z: p.z };
+  return { x: p.x, y: ground(p.x, p.z) + p.y + k.aim * (th.size || 1), z: p.z };
 }
 
-export const DEG = Math.PI / 180;
-export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-export const norm360 = (d) => ((d % 360) + 360) % 360;
 // Smallest signed difference between two headings, in degrees.
 export const angDiff = (a, b) => ((a - b + 540) % 360) - 180;
 
@@ -76,6 +123,7 @@ export function prepare(shot) {
 }
 
 // Where the drone is, where it points and how far it is zoomed at time t.
+// `shot.clock` is how far into everyone's planned motion the shot begins, so a story can carry on across shots.
 export function poseAt(shot, t, things, prep) {
   const p = prep || prepare(shot);
   const pos = { x: curve(p.t, p.x, t, p.bend), y: curve(p.t, p.y, t, p.bend), z: curve(p.t, p.z, t, p.bend) };
@@ -84,7 +132,7 @@ export function poseAt(shot, t, things, prep) {
   let pitch = clamp(curve(p.t, p.pitch, t), -90, 45);
   const target = shot.lookAt && things.find((th) => th.id === shot.lookAt);
   if (target) {
-    const yp = yawPitchTo(pos, aimAt(target, t));
+    const yp = yawPitchTo(pos, aimAt(target, t + (shot.clock || 0)));
     if (yp.yaw !== null) yaw = yp.yaw;
     pitch = yp.pitch;
   }
@@ -100,7 +148,7 @@ export function sampleShot(shot, things, dt = 0.1) {
   const out = [];
   for (let i = 0; i <= n; i++) {
     const t = Math.min(dur, i * dt);
-    out.push({ t, ...poseAt(shot, t, things, prep), hSpeed: 0, vSpeed: 0, speed: 0, yawRate: 0 });
+    out.push({ t, w: t + (shot.clock || 0), ...poseAt(shot, t, things, prep), hSpeed: 0, vSpeed: 0, speed: 0, yawRate: 0 });
   }
   for (let i = 0; i < out.length; i++) {
     const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)];
@@ -138,14 +186,15 @@ export function checkShot(samples, project) {
   ];
   for (const th of things) {
     const k = dimsOf(th), sz = th.size || 1;
-    if (th.solid === false) continue; // a backdrop the drone is meant to fly through or over
+    if (th.solid === false || (KINDS[th.kind] && KINDS[th.kind].soft && th.solid !== true)) continue; // a backdrop, or a bird or bee
+    const when = (s) => (s.w ?? s.t);
     if (th.kind === 'person') {
-      tests.push({ kind: 'close', v: (s) => { const p = thingAt(th, s.t); return -Math.hypot(s.x - p.x, s.z - p.z, Math.max(0, s.y - ground(p.x, p.z) - k.h * sz)); },
+      tests.push({ kind: 'close', v: (s) => { const p = thingAt(th, when(s)); return -Math.hypot(s.x - p.x, s.z - p.z, Math.max(0, s.y - ground(p.x, p.z) - k.h * sz)); },
         bad: (v) => -v < settings.safeDistance,
         msg: (p) => `Too close to ${th.name}: ${f1(-p)} m (keep at least ${settings.safeDistance} m from people).` });
     } else {
-      const r = k.r * sz + 1, top = ground(th.x, th.z) + k.h * sz + 1;
-      tests.push({ kind: 'hit', v: (s) => (Math.abs(s.x - th.x) < r && Math.abs(s.z - th.z) < r && s.y < top ? 1 : 0),
+      const r = k.r * sz + 1;
+      tests.push({ kind: 'hit', v: (s) => { const p = thingAt(th, when(s)), base = ground(p.x, p.z) + p.y; return Math.abs(s.x - p.x) < r && Math.abs(s.z - p.z) < r && s.y < base + k.h * sz + 1 && (p.y < 1 || s.y > base - 1) ? 1 : 0; },
         bad: (v) => v > 0, msg: () => `The path goes through ${th.name}. Move a keyframe around or above it.` });
     }
   }

@@ -10,7 +10,7 @@ plainly what you couldn't test. Lola uses she/her.
 
 - `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
-- `model.js`, `path.js`, `terrain.js`, `presets.js`, `exporters.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
 - `stage.js` is the only file that touches three.js. Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
@@ -36,7 +36,38 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-23, version 0.3, later the same day)
+## Status (2026-12-24, version 0.4)
+
+Lola asked for a cinematic default film that tells a story, scene tabs, and a film dashboard with scene bundles
+and transitions; then, mid-task, for props, a motion editor ("even a bumblebee could have planned motion") and a
+lead character who is a woman with a messy bun and glasses. All built and seen working in a headless browser
+(86 maths checks pass; software rendering, so no speed readings).
+
+- `film.js` (pure): `project.scenes` = `[{ id, name, time, title }]`; every shot has `scene`; `project.shots` is
+  kept in film order by `tidyFilm` (called in `commit` and on load; older films become one scene). `shot.into` =
+  `{ kind: 'dissolve' | 'fade' | 'white', time }` (absent = cut); `settings.ending` is the film's fade out.
+  `overlayAt` gives the black/white/ghost/title levels for a moment of playback. The light is per scene
+  (`scene.time`); `settings.time` is only the default for old films.
+- `demo.js` (pure): `demoFilm()` builds "Home before dark" (4 scenes, 12 shots; Mira, Sam, a bumblebee, a bird).
+  A test checks every shot passes the flight check; rerun it after touching routes or the cabin. An untouched 0.3
+  starter film found in storage is replaced by it, with a copy kept in localStorage `skycrew-project-before-0.4`.
+- Motion (`path.js`): `thing.walk` points may have `y` (height above ground), `wait`, `pace`; the thing may have
+  `y`, `delay`, `smooth`, `repeat` ('once' | 'loop' | 'ping'). `routeOf(th)` gives legs and arrival times and is
+  cached per thing; `thingAt` returns `{ x, z, y, heading }`. `shot.clock` is the story clock: pass
+  `t + shot.clock` wherever a time goes to `thingAt`/`aimAt`/`stage.setPose`/`stage.sync` (samples carry it as `w`).
+- New kinds in `KINDS`: `car`, `bird`, `bee` (`air`: has heights; `soft`: flight check ignores it). People have
+  `look { hair: 'short' | 'bun' | 'long' | 'none', hairColor, skin, glasses }`. Movers face their heading; things
+  face north at `turn` 0. `stage.js` rebuilds a thing's mesh when `sigOf(th)` changes.
+- App: `S.sceneId` is the scene tab, `S.board` the Film board, `S.playAll` is `'film'`, `'scene'` or false.
+  `stage.snapshot(canvas)` copies the drone picture (thumbnails, dissolves); it draws a frame, so never call it
+  every frame. Thumbnails are made one per frame from `thumbQueue` only while the board is open.
+- Not tested: on Lola's computer or any real GPU (speed with the new people and props is unknown), dragging shots
+  with a real mouse (done with the test driver's drag), dragging a flying point's height arrow, wind with the new
+  props, 9:16 frames on the board, a real controller.
+- Known limits, also in DESIGN.md: dissolves melt from a still; people glide (no limb animation); a scene cannot
+  change location; the bee is drawn about fifteen times life size on purpose.
+
+## Earlier status (2026-12-23, version 0.3, later the same day)
 
 Added on Lola's requests, all seen working in the in-app browser (60 maths checks pass):
 - Boulders (`rockGeometry`, `rockMaterial` in `trees.js`): noise plus flat cuts, smooth normals, 3 variants.

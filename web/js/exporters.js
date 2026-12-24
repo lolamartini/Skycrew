@@ -11,9 +11,9 @@ const hasHome = (p) => Number.isFinite(p.settings.home.lat) && Number.isFinite(p
 // One shot in the open Skycrew flight plan form (docs/FLIGHT-PLAN-FORMAT.md).
 export function planShot(project, shot, rate = 10) {
   const target = shot.lookAt && project.things.find((t) => t.id === shot.lookAt);
-  const aim = target ? aimAt(target, 0) : null, moving = !!(target && target.walk && target.walk.length);
+  const aim = target ? aimAt(target, shot.clock || 0) : null, moving = !!(target && target.walk && target.walk.length);
   return {
-    name: shot.name, duration: r(shotDuration(shot)), sampleRate: rate,
+    name: shot.name, scene: (project.scenes || []).find((q) => q.id === shot.scene)?.name ?? null, duration: r(shotDuration(shot)), sampleRate: rate,
     lookAt: aim ? { name: target.name, moving, ...mapENU(aim) } : null,
     keyframes: shot.keys.map((k) => ({ t: k.t, ...mapENU(k), focal35: k.focal })),
     samples: sampleShot(shot, project.things, 1 / rate).map((s) => {

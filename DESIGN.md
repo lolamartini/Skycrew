@@ -15,7 +15,13 @@ Three promises shape every decision:
 
 ## How a film is described
 
-- A **film** (project) has a **set**, a **drone** and a list of **shots**.
+- A **film** (project) has a **set**, a **drone**, a list of **scenes** and a list of **shots**.
+- A **scene** is a bundle of shots with a name and its own light (time of day). Every shot names its scene, and
+  the shots are kept in film order. A shot can carry the **transition** into it (cut, dissolve, dip to black or
+  white), so the first shot of a scene holds the transition between scenes.
+- Anything on the set can have a **route**: points to travel through, with a pace, pauses, a speed per point and,
+  for things that fly, a height. A shot's **story clock** says how far into those routes it starts, which is how
+  movement carries on from one shot to the next.
 - The **set** is made of things: people, trees, buildings. Positions are in metres from the take-off point.
 - A **shot** is a list of **keyframes**. A keyframe says: at this time, the drone is here, facing this way, camera
   tilted this much, zoomed this far. A shot can also **lock the camera** onto one thing on the set.
@@ -34,6 +40,8 @@ web/
   js/path.js        flight maths: curve, sampling, flight check, walking subjects, simplifying a recorded flight
   js/terrain.js     locations: the landscape's shape, its trees and rocks, and a simple sun for time of day
   js/presets.js     ready-made camera moves
+  js/film.js        scenes, the order of shots, transitions and what lies over the picture while a film plays
+  js/demo.js        the example film, "Home before dark"
   js/exporters.js   drone adapters (Skycrew flight plan, MAVLink waypoints, CSV)
   js/trees.js       trees grown from a recipe: bark-covered trunk and branches, foliage made of generated leaf and needle pictures
   js/stage.js       3D drawing with three.js: landscape, sky and light, the set, drone, path, both views
@@ -45,7 +53,7 @@ web/
 serve.ps1           tiny local web server for Windows (localhost only)
 ```
 
-`model`, `path`, `terrain`, `presets`, `exporters` and `flightlog` are pure: no screen, no three.js. That is deliberate. They are the part a
+`model`, `path`, `terrain`, `presets`, `film`, `demo`, `exporters` and `flightlog` are pure: no screen, no three.js. That is deliberate. They are the part a
 drone, a command-line tool or a different interface could reuse, and the part that must be right, so they are the
 part with tests.
 
@@ -63,6 +71,9 @@ Speed is a design goal, not a later optimisation.
 - **Shared shapes and materials.** Ten trees are ten positions, not ten copies of a tree.
 - **Reused buffers.** The path line updates in place and only reallocates when a shot gets longer.
 - **Shadows on demand.** The shadow map is redrawn only when something on the set moves.
+- **Pictures only when asked.** The film board's thumbnails and the outgoing picture of a dissolve are single
+  frames copied from the drone view, one at a time, and kept until the shot changes. Fades and title cards are
+  plain page elements over the picture, touched only while a film plays.
 - **Cheap edits.** While you drag, only the current shot is recomputed and no lists are rebuilt; everything else
   waits until you let go.
 
@@ -107,14 +118,23 @@ exporters, save/open, undo.
 **0.2:** three locations with terrain, forests, water and sky; light by time of day; walking subjects and the
 Follow move; whole-film playback; recorded flights keep their original recording.
 
-**0.3 (now):** trees made of generated leaves, needles and bark; weathered boulders; wind; import of flight logs
+**0.3:** trees made of generated leaves, needles and bark; weathered boulders; wind; import of flight logs
 (CSV); cutting a shot into scenes; shaping a flown path (smoothness refit, a bend per knot); import of 3D models
 (.glb) as props or backdrops.
+
+**0.4 (now):** scenes as tabs, each with its own light; the film board with thumbnails, drag-and-drop order and
+transitions; title cards; planned routes for people, cars, birds, bees and models (pauses, speeds, heights, loops);
+the story clock; people with hair, skin and glasses; a cabin with lit windows; and a story as the example film.
+
+Honest limits of 0.4: a dissolve melts from a still of the outgoing shot rather than playing both shots at once;
+people glide rather than walk (no moving limbs); transitions and title cards are for the preview and are not part
+of any drone file; a scene changes the light but not the location or the set.
 
 **Next: flights as footage**
 - Flight logs in the formats real drones write, beyond plain CSV, starting with whatever the author's Ruko produces.
 - Side-by-side variations of a shot, with the original shown behind them.
-- A storyboard strip with a thumbnail per shot; export a preview video. Draw a path on the ground with the mouse.
+- Export a preview video of the film. Draw a path on the ground with the mouse. Scenes in different locations.
+  Walking and wing-beat animation. Music and sound markers on the film board.
 - **Camera moves from a movie clip.** Load a clip, recover the camera's path and zoom from it, and bring it in as a
   shot source, the same way a flight log comes in, so a famous shot can be recreated and reshaped. This is camera
   tracking ("match-moving"): follow many points across frames and solve for the camera that explains how they
