@@ -181,6 +181,9 @@ try {
     car.repeat = 'once'; car.smooth = true;
     const mid = thingAt(car, 9.5), turn = thingAt(car, 10.2);
     ok('route: rounded corners still pass through every point', near(thingAt(car, routeOf(car).arrive[0]).x, 100, 1e-6) && near(thingAt(car, 999).z, 100) && mid.heading > 85 && turn.heading > 100 && turn.heading < 180, `${mid.heading.toFixed(0)}, ${turn.heading.toFixed(0)}`);
+    const walker = { id: 'w', kind: 'person', name: 'W', x: 0, z: 0, size: 1, pace: 2, smooth: true, walk: [{ x: 20, z: 0, wait: 6 }, { x: 20, z: 20 }] };
+    ok('smooth route: eases away from a stop and into the next one, and still arrives on time', thingAt(walker, 1).x < 1.5 && thingAt(walker, 9).x > 18.5 && near(thingAt(walker, 10).x, 20, 1e-6) && thingAt(walker, 5).moving && !thingAt(walker, 12).moving && near(thingAt(walker, 5).speed, 2), thingAt(walker, 1).x.toFixed(2));
+    ok('smooth route: during a pause it keeps facing the way it arrived, and turns just before leaving', near(thingAt(walker, 12).heading, 90, 0.01) && near(thingAt(walker, 14.9).heading, 90, 0.01) && thingAt(walker, 15.6).heading > 100 && near(thingAt(walker, 16.1).heading, 180, 0.01), thingAt(walker, 15.6).heading.toFixed(0));
     const bee = { id: 'b', kind: 'bee', name: 'Bee', x: 0, z: 0, y: 1, size: 1, pace: 1, walk: [{ x: 0, z: -4, y: 4 }] };
     ok('flying: height changes along the route and the camera aims at it', near(thingAt(bee, 2.5).y, 2.5) && near(aimAt(bee, 5).y, 4 + KINDS.bee.aim) && near(thingAt(bee, 0).y, 1));
     const P = emptyProject(); P.things.push(bee, { id: 'p', kind: 'person', name: 'Walker', x: 0, z: 0, size: 1, pace: 2, walk: [{ x: 40, z: 0 }] });

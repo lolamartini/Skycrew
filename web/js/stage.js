@@ -82,6 +82,7 @@ export function createStage(el, hooks) {
     skin: new Map(),
     blush: new THREE.MeshBasicMaterial({ color: 0xff7d8f, transparent: true, opacity: 0.4 }), rim: new THREE.MeshStandardMaterial({ color: 0xc9838f, roughness: 0.35, metalness: 0.6 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x24222b, roughness: 0.6 }),
+    shine: new THREE.MeshStandardMaterial({ color: 0x241c26, roughness: 0.12 }), glint: new THREE.MeshBasicMaterial({ color: 0xffffff }), lip: new THREE.MeshStandardMaterial({ color: 0xb4505c, roughness: 0.6 }),
     fuzz: new THREE.MeshStandardMaterial({ color: 0xf2b21c, roughness: 1 }),
     pale: new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.9 }),
     wing: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
@@ -98,6 +99,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     rim: new THREE.TorusGeometry(0.05, 0.0075, 6, 20), bridge: new THREE.BoxGeometry(0.045, 0.012, 0.012), eye: new THREE.SphereGeometry(0.026, 8, 6),
     walk: new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2),
     // props
+    smile: new THREE.TorusGeometry(1, 0.22, 5, 12, Math.PI).rotateZ(Math.PI), feeler: new THREE.CapsuleGeometry(0.004, 0.07, 2, 5),
     ball: new THREE.SphereGeometry(1, 16, 12), band: new THREE.TorusGeometry(1, 0.3, 8, 18), disc: new THREE.CircleGeometry(1, 16),
     wingB: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.16, 0.75, 0.1, 0.02, 0, 0, 0.14, 0, 0, -0.16, 0, 0, 0.14, -0.75, 0.1, 0.02, 0, 0, 0.1, 0.13, 0, 0.42, -0.13, 0, 0.42], 3)),
     carBody: new THREE.BoxGeometry(1.8, 0.62, 4.2), carTop: new THREE.BoxGeometry(1.6, 0.56, 2.1), wheel: new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14).rotateZ(Math.PI / 2),
@@ -531,58 +533,138 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) put(geo.wheel, mat.dark, x * 0.86, 0.34, z * 1.35);
     } else if (th.kind === 'bird') {
       put(geo.ball, mat.feather, 0, 0.12, 0, 0.1, 0.09, 0.3); put(geo.ball, mat.pale, 0, 0.14, -0.3, 0.07);
-      put(geo.wingB, mat.feather, 0, 0.14, 0);
-    } else if (th.kind === 'bee') { // a round, furry bumblebee: dark head, golden thorax, striped tail with a pale tip
-      put(geo.ball, mat.dark, 0, 0.11, -0.15, 0.055); put(geo.ball, mat.fuzz, 0, 0.12, -0.05, 0.085);
-      put(geo.ball, mat.dark, 0, 0.11, 0.045, 0.092, 0.088, 0.07); put(geo.ball, mat.fuzz, 0, 0.11, 0.1, 0.086, 0.082, 0.06); put(geo.ball, mat.pale, 0, 0.105, 0.15, 0.06, 0.058, 0.05);
-      for (const sd of [1, -1]) { const w = put(geo.disc, mat.wing, sd * 0.13, 0.22, -0.02, 0.15, 0.07, 1); w.rotation.set(-1.25, 0, sd * 0.5); w.castShadow = false; }
+      g.userData.flap = put(geo.wingB, mat.feather, 0, 0.14, 0);
+    } else if (th.kind === 'bee') { // a round, fuzzy bumblebee with a face: she bobs and her wings beat (see placeThings)
+      const body = new THREE.Group(); g.add(body);
+      const bit = (geometry, material, x, y, z, sx = 1, sy = sx, sz = sx, shadow = true) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = shadow; body.add(m); return m; };
+      bit(geo.ball, mat.fuzz, 0, 0.13, 0.075, 0.108, 0.102, 0.118); // a plump golden body
+      bit(geo.ball, mat.dark, 0, 0.13, 0.05, 0.111, 0.105, 0.03); bit(geo.ball, mat.dark, 0, 0.127, 0.125, 0.094, 0.089, 0.026); // two dark stripes
+      bit(geo.ball, mat.pale, 0, 0.122, 0.178, 0.05, 0.048, 0.04); // a pale tail
+      bit(geo.ball, mat.fuzz, 0, 0.152, -0.065, 0.088); // head
+      for (const sd of [1, -1]) {
+        bit(geo.ball, mat.shine, sd * 0.036, 0.166, -0.138, 0.023, 0.027, 0.018, false); bit(geo.ball, mat.glint, sd * 0.042, 0.176, -0.153, 0.0075, 0.0075, 0.005, false); // big bright eyes
+        bit(geo.blush, mat.blush, sd * 0.062, 0.139, -0.122, 1.1, 1.1, 1.1, false).rotation.y = -sd * 0.55; // rosy cheeks
+        const f = bit(geo.feeler, mat.dark, sd * 0.03, 0.262, -0.092, 1, 1, 1, false); f.rotation.set(-0.45, 0, -sd * 0.3); bit(geo.ball, mat.dark, sd * 0.041, 0.296, -0.109, 0.011, 0.011, 0.011, false); // antennae
+        bit(geo.ball, mat.dark, sd * 0.05, 0.045, 0.02, 0.012, 0.03, 0.012, false); bit(geo.ball, mat.dark, sd * 0.045, 0.05, 0.1, 0.012, 0.028, 0.012, false); // little dangling feet
+      }
+      bit(geo.smile, mat.dark, 0, 0.143, -0.1515, 0.014, 0.012, 0.014, false); // and a smile
+      g.userData.body = body;
+      g.userData.wings = [1, -1].map((sd) => { // each wing hangs from a hinge on her back, so it can beat
+        const hinge = new THREE.Group(), w = new THREE.Mesh(geo.disc, mat.wing);
+        hinge.position.set(sd * 0.035, 0.225, 0.02); w.rotation.set(-Math.PI / 2, 0, sd * 0.35); w.position.set(sd * 0.1, 0, 0.02); w.scale.set(0.115, 0.06, 1);
+        hinge.add(w); body.add(hinge);
+        return hinge;
+      });
     } else { // a small figure: clothes in the chosen colour; build, hair, skin and glasses from the person's look
       const L = lookOf(th), woman = L.figure !== 'man', tone = skin(L.skin), hair = skin(L.hairColor), shirt = skin(th.color), dark = skin(woman ? '#4a3a4e' : '#3b3644');
-      const set = (geometry, material, x, y, z, rx = 0, rz = 0) => { const m = add(geometry, material, y); m.position.x = x; m.position.z = z; m.rotation.x = rx; m.rotation.z = rz; return m; };
-      const limb = (geometry, material, x, y, drop, lean) => {
+      // The figure is jointed so it can move: `fig` bounces, `top` (everything above the hips) leans and twists,
+      // `head` turns and nods, and each arm and leg swings from its own pivot. placeThings does the moving.
+      const fig = new THREE.Group(), top = new THREE.Group(), head = new THREE.Group(), HIP = 0.82, NECK = 1.42;
+      g.add(fig); fig.add(top); top.add(head); top.position.y = HIP; head.position.y = NECK - HIP;
+      const part = (parent, base, geometry, material, x, y, z, shadow = true) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y - base, z); m.castShadow = shadow; m.receiveShadow = shadow; parent.add(m); return m; };
+      const limb = (parent, base, geometry, material, x, y, drop, lean) => {
         const pivot = new THREE.Group(), m = new THREE.Mesh(geometry, material);
-        pivot.position.set(x, y, 0); pivot.rotation.z = lean; m.position.y = -drop; m.castShadow = true; m.receiveShadow = true;
-        pivot.add(m); g.add(pivot);
+        pivot.position.set(x, y - base, 0); pivot.rotation.z = lean; m.position.y = -drop; m.castShadow = true; m.receiveShadow = true;
+        pivot.add(m); parent.add(pivot);
         return pivot;
       };
-      const torso = woman ? add(geo.dress, shirt, 0) : add(geo.torso, shirt, 1.1);
-      add(geo.head, tone, 1.55);
-      for (const ex of [-0.075, 0.075]) set(geo.eye, skin('#2e2630'), ex, 1.56, -0.183).castShadow = false;
-      const legs = [-1, 1].map((sx) => limb(woman ? geo.legSlim : geo.leg, dark, sx * (woman ? 0.085 : 0.105), 0.82, 0.4, 0));
-      const arms = [-1, 1].map((sx) => limb(woman ? geo.armSlim : geo.arm, shirt, sx * (woman ? 0.215 : 0.255), woman ? 1.34 : 1.33, 0.24, sx * (woman ? 0.2 : 0.16)));
+      const torso = woman ? part(top, HIP, geo.dress, shirt, 0, 0, 0) : part(top, HIP, geo.torso, shirt, 0, 1.1, 0);
+      part(head, NECK, geo.head, tone, 0, 1.55, 0);
+      for (const ex of [-0.075, 0.075]) { part(head, NECK, geo.eye, mat.shine, ex, 1.56, -0.183, false); part(head, NECK, geo.ball, mat.glint, ex + 0.009, 1.57, -0.2045, false).scale.set(0.0075, 0.0075, 0.004); }
+      part(head, NECK, geo.smile, mat.lip, 0, 1.487, -0.189, false).scale.set(0.026, 0.02, 0.026); // a small smile
+      const legs = [-1, 1].map((sx) => limb(fig, 0, woman ? geo.legSlim : geo.leg, dark, sx * (woman ? 0.085 : 0.105), HIP, 0.4, 0));
+      const arms = [-1, 1].map((sx) => limb(top, HIP, woman ? geo.armSlim : geo.arm, shirt, sx * (woman ? 0.215 : 0.255), woman ? 1.34 : 1.33, 0.24, sx * (woman ? 0.2 : 0.16)));
       for (const a of arms) { const h = new THREE.Mesh(geo.hand, tone); h.position.y = -0.52; h.scale.setScalar(woman ? 0.85 : 1); a.add(h); }
       for (const l of legs) { const sh = new THREE.Mesh(geo.shoe, skin(woman ? '#8a5a44' : '#2e2a2a')); sh.position.set(0, -0.76, -0.04); sh.castShadow = true; l.add(sh); }
-      if (woman) for (const ex of [-0.115, 0.115]) set(geo.blush, mat.blush, ex, 1.5, -0.152).castShadow = false;
+      if (woman) for (const ex of [-0.115, 0.115]) part(head, NECK, geo.blush, mat.blush, ex, 1.5, -0.152, false);
       // hair: sculpted in hair.js, in the person's hair colour; ribbons and flowers match their clothes
-      const H = hairGeometry(L.hair), trims = H.trim ? [set(H.trim, shirt, 0, 1.55, 0)] : [];
-      set(H.hair, hairMat(L.hairColor), 0, 1.55, 0);
+      const H = hairGeometry(L.hair), trims = H.trim ? [part(head, NECK, H.trim, shirt, 0, 1.55, 0)] : [];
+      part(head, NECK, H.hair, hairMat(L.hairColor), 0, 1.55, 0);
       if (L.glasses) { // round glasses
-        for (const ex of [-0.075, 0.075]) set(geo.rim, mat.rim, ex, 1.56, -0.205).castShadow = false;
-        set(geo.bridge, mat.rim, 0, 1.565, -0.205).castShadow = false;
+        for (const ex of [-0.075, 0.075]) part(head, NECK, geo.rim, mat.rim, ex, 1.56, -0.205, false);
+        part(head, NECK, geo.bridge, mat.rim, 0, 1.565, -0.205, false);
       }
       g.userData.tint = [torso, arms[0].children[0], arms[1].children[0], ...trims];
-      g.userData.swing = [legs[0], arms[1], legs[1], arms[0]];
+      let ph = 0; for (const ch of String(th.id)) ph = (ph * 31 + ch.charCodeAt(0)) % 628; // so two people never sway in step
+      g.userData.rig = { fig, top, head, legs, arms, ph: ph / 100, lean: [arms[0].rotation.z, arms[1].rotation.z] };
     }
     g.userData.thingId = th.id; g.userData.kind = th.kind; g.userData.sig = sigOf(th);
     return g;
   }
   // Stand everything where it is at time t (walkers move), on the ground.
   let lastThings = [], nowT = 0;
+  // Put everything where it is at time t, and give the living things their small movements. All of it is worked
+  // out from t alone (nothing is remembered between frames), so scrubbing backwards looks the same as playing.
+  const ease = (v) => v * v * (3 - 2 * v);
   function placeThings(t, remember = true) {
     if (remember) nowT = t;
     let moved = false;
     for (const th of lastThings) {
       const g = thingMeshes.get(th.id);
-      if (!g || (dragging && gizmo.object === g)) continue;
-      const p = thingAt(th, t), y = groundAt(p.x, p.z) + p.y, s = th.size || 1;
+      if (!g) continue;
+      const ud = g.userData, p = ud.at = thingAt(th, t);
+      if (dragging && gizmo.object === g) continue;
+      const s = th.size || 1;
+      let y = groundAt(p.x, p.z) + p.y;
       // movers face the way they are going; a model's own "front" is unknown, so its Turn is added on top
       const ry = -(th.kind === 'model' ? (p.heading || 0) + (th.turn || 0) : p.heading ?? (th.turn || 0)) * DEG;
-      const sw = g.userData.swing;
-      if (sw) { // people's arms and legs swing while they are on the move, and hang still while they wait
-        const stride = p.moving ? Math.sin(p.dist * 2.6) * 0.6 : 0;
-        if (sw[0].rotation.x !== stride) { sw[0].rotation.x = sw[1].rotation.x = stride; sw[2].rotation.x = sw[3].rotation.x = -stride; moved = true; }
+      if (ud.wings) { // a bumblebee: wings a blur, a lazy bob and roll, nose down when she is going somewhere
+        const beat = Math.sin(t * 61), go = p.moving ? Math.min(1, p.speed / 4) : 0, b = ud.body;
+        ud.wings[0].rotation.z = 0.2 + 0.6 * beat; ud.wings[1].rotation.z = -0.2 - 0.6 * beat;
+        b.position.y = 0.045 * Math.sin(t * 2.3) + 0.018 * Math.sin(t * 5.3); b.rotation.z = 0.14 * Math.sin(t * 1.7); b.rotation.x = -0.28 * go + 0.06 * Math.sin(t * 1.3);
+        b.rotation.y = 0.12 * Math.sin(t * 0.9);
+        if (ud.lastT !== t) { ud.lastT = t; moved = true; }
+      } else if (ud.flap) { // a bird: slow wingbeats, then a glide
+        const k = Math.sin(t * 5.2), up = Math.sin(t * 0.7) > 0.55 ? 0.6 : k * 3.2;
+        if (ud.flap.scale.y !== up) { ud.flap.scale.y = up; moved = true; }
+      } else if (ud.rig) {
+        const R = ud.rig, ph = R.ph;
+        if (ud.lastT !== t) { ud.lastT = t; moved = true; }
+        if (p.moving) { // walking or jogging: the faster, the longer the stride, the more bounce and lean
+          const c = p.dist * 2.6, jog = Math.min(1, Math.max(0, (p.speed - 1.6) / 1.4)), st = Math.sin(c) * (0.5 + 0.3 * jog), arm = st * (0.75 + 0.6 * jog);
+          R.legs[0].rotation.x = st; R.legs[1].rotation.x = -st; R.arms[0].rotation.x = -arm + 0.3 * jog; R.arms[1].rotation.x = arm + 0.3 * jog;
+          R.arms[0].rotation.z = R.lean[0]; R.arms[1].rotation.z = R.lean[1];
+          R.fig.position.y = Math.abs(Math.sin(c)) * (0.022 + 0.045 * jog); R.fig.rotation.z = Math.cos(c) * 0.018;
+          R.top.rotation.set(-(0.035 + 0.15 * jog), Math.sin(c) * (0.07 + 0.06 * jog), 0);
+          R.head.rotation.set(0.02 + 0.1 * jog, 0, 0);
+        } else { // standing: breathing, shifting weight, arms that are never quite still, a look around now and then
+          const br = Math.sin(t * 1.25 + ph);
+          R.legs[0].rotation.x = R.legs[1].rotation.x = 0;
+          R.arms[0].rotation.x = 0.05 * Math.sin(t * 0.8 + ph); R.arms[1].rotation.x = 0.05 * Math.sin(t * 0.7 + ph + 2);
+          R.arms[0].rotation.z = R.lean[0] - 0.03 * br; R.arms[1].rotation.z = R.lean[1] + 0.03 * br;
+          R.fig.position.y = 0; R.fig.rotation.z = 0.022 * Math.sin(t * 0.43 + ph);
+          R.top.rotation.set(0.014 * br, 0.05 * Math.sin(t * 0.31 + ph), 0.012 * Math.sin(t * 0.43 + ph + 1));
+          R.head.rotation.set(0.03 * Math.sin(t * 0.52 + ph), 0.16 * Math.sin(t * 0.37 + ph) * Math.sin(t * 0.11 + ph), 0.035 * Math.sin(t * 0.61 + ph));
+        }
       }
       if (g.position.x !== p.x || g.position.z !== p.z || g.position.y !== y || g.scale.x !== s || g.rotation.y !== ry) { g.position.set(p.x, y, p.z); g.scale.setScalar(s); g.rotation.y = ry; moved = true; }
+    }
+    // People notice who is near: the head turns to the closest person within 10 m, or a bumblebee within 5 m.
+    for (const th of lastThings) {
+      if (th.kind !== 'person') continue;
+      const g = thingMeshes.get(th.id), R = g && g.userData.rig, me = g && g.userData.at;
+      if (!R || !me) continue;
+      let best = null, bd = 1e9, reach = 0;
+      for (const o of lastThings) {
+        if (o === th || (o.kind !== 'person' && o.kind !== 'bee')) continue;
+        const og = thingMeshes.get(o.id), q = og && og.userData.at;
+        if (!q) continue;
+        const r = o.kind === 'bee' ? 5 : 10, d = Math.hypot(q.x - me.x, q.z - me.z) / r;
+        if (d < 1 && d < bd) { bd = d; best = og; reach = r; }
+      }
+      if (!best) continue;
+      const q = best.userData.at, dx = q.x - me.x, dz = q.z - me.z, d = Math.hypot(dx, dz);
+      let rel = Math.atan2(dx, -dz) / DEG + g.rotation.y / DEG; // how far round from straight ahead, in degrees
+      rel = ((rel + 540) % 360) - 180;
+      const w = ease(Math.min(1, (1 - bd) / 0.3)) * ease(Math.min(1, Math.max(0, (150 - Math.abs(rel)) / 50))); // fades in with nearness; nothing behind her back
+      const turn = Math.max(-70, Math.min(70, rel)) * w, dy = best.position.y + (best.userData.kind === 'bee' ? 0.15 : 1.55) * best.scale.x - (g.position.y + 1.55 * g.scale.x);
+      R.head.rotation.y = R.head.rotation.y * (1 - w) - turn * DEG * 0.8; R.top.rotation.y += -turn * DEG * 0.2 * w;
+      R.head.rotation.x += Math.max(-0.5, Math.min(0.5, Math.atan2(dy, Math.max(0.3, d)))) * w * 0.8;
+      // two people who stop face to face within arm's reach take each other's hands
+      if (best.userData.rig && d < 1.3 && !me.moving) {
+        const h = ease(Math.min(1, (1.3 - d) / 0.25)) * ease(Math.min(1, Math.max(0, (50 - Math.abs(rel)) / 25)));
+        R.arms[0].rotation.x += 1.05 * h; R.arms[1].rotation.x += 1.05 * h; R.arms[0].rotation.z -= 0.1 * h; R.arms[1].rotation.z += 0.1 * h; R.top.rotation.x -= 0.05 * h;
+      }
     }
     if (moved) { renderer.shadowMap.needsUpdate = true; dirty = true; }
   }

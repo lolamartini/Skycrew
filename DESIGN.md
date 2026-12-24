@@ -218,7 +218,8 @@ transitions; title cards; planned routes for people, cars, birds, bees and model
 the story clock; people with hair, skin and glasses; a cabin with lit windows; and a story as the example film.
 
 Honest limits of 0.4: a dissolve melts from a still of the outgoing shot rather than playing both shots at once;
-people's arms and legs swing as they walk but nothing else about them moves; transitions and title cards are for the preview and are not part
+people move by simple rules (a walk, a jog, an idle sway, a turn of the head, joined hands), not by animation you
+can edit, and they have no elbows or knees; a door does not open, so people walk through it; transitions and title cards are for the preview and are not part
 of any drone file; a scene changes the light but not the location or the set.
 
 **Next: flights as footage**

@@ -245,7 +245,7 @@ function renderInspector() {
         ${pts.length ? `${row('Pace', paceSelect('thing.pace', th.pace || 1.4))}
           ${num('thing.delay', 'Sets off after', th.delay || 0, 0, 3600, 0.5, 's')}
           ${row('At the end', `<select data-c="thing.repeat">${Object.entries(REPEATS).map(([id, name]) => `<option value="${id}" ${id === (th.repeat || 'once') ? 'selected' : ''}>${name}</option>`).join('')}</select>`)}
-          <label class="onoff"><input type="checkbox" data-c="thing.smooth" ${th.smooth ? 'checked' : ''}> Round the corners</label>
+          <label class="onoff" title="The route becomes one flowing curve. It still passes through every point and arrives at the same times."><input type="checkbox" data-c="thing.smooth" ${th.smooth ? 'checked' : ''}> Smooth: round the corners, ease in and out of stops</label>
           <div class="route">${pts.map((q, i) => `<button class="pt ${i === S.selWalk ? 'on' : ''}" data-pt="${i}"><b>${i + 1}</b><span>${R ? 'arrives ' + fmtT(R.arrive[i] + (th.delay || 0)) : ''}${q.wait ? ` · waits ${f1(q.wait)}s` : ''}${K.air ? ` · ${f1(q.y || 0)} m up` : ''}</span></button>`).join('')}</div>
           ${pt ? `<div class="ptbox">${row('Speed to here', paceSelect('pt.pace', pt.pace || 0, 'The usual pace'))}
             ${num('pt.wait', 'Pause here', pt.wait || 0, 0, 3600, 0.5, 's')}

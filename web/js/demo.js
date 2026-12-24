@@ -21,18 +21,23 @@ export function demoFilm() {
   p.settings.location = 'alpine';
 
   // ---- the set
+  const HOME = 104.5; // the story clock when the two of them turn for the cabin
   const add = (kind, name, x, z, extra = {}) => { const t = { id: uid(), kind, name, x, z, size: 1, color: COLORS[5], ...extra }; p.things.push(t); return t; };
   // Mira waits at the forest edge, walks, breaks into a jog across the meadow, and slows for the last steps.
   const mira = add('person', 'Mira', 64, 22, { color: '#ffc46b', hair: 'bun', hairColor: '#5a3a26', skin: '#e9b996', glasses: true,
-    pace: 3, delay: 24, smooth: true, walk: [{ x: 52, z: 18, pace: 1.4 }, { x: 20, z: 6 }, { x: -12, z: -4 }, { x: -36, z: -10 }, { x: -45.5, z: -7.5, pace: 1.4 }] });
-  // Sam is at the cabin, and steps out when Mira comes into view.
-  const sam = add('person', 'Sam', -50, -7, { color: '#7ad7c4', figure: 'man', hair: 'crop', hairColor: '#2b2024', skin: '#c98f68', glasses: false,
-    pace: 1.4, delay: 66, walk: [{ x: -47.4, z: -7.3 }] });
+    pace: 3, delay: 24, smooth: true, walk: [{ x: 52, z: 18, pace: 1.4 }, { x: 20, z: 6 }, { x: -12, z: -4 }, { x: -36, z: -10 }, { x: -45.5, z: -7.5, pace: 1.4 },
+      { x: -50.6, z: -13.5, pace: 1.3 }, { x: -52.3, z: -13.25, y: 0.22, pace: 1.3 }, { x: -55.2, z: -13.0, y: 0.22, pace: 1.3 }] }); // ...and, at the end, up the porch steps and indoors
+  // Sam is at the cabin, and steps out to meet her when Mira comes into view.
+  const sam = add('person', 'Sam', -50, -7, { color: '#7ad7c4', hair: 'pony', hairColor: '#2b2024', skin: '#c98f68', glasses: false,
+    pace: 1.4, delay: 66, smooth: true, walk: [{ x: -46.45, z: -7.4 },
+      { x: -51.2, z: -12.7, pace: 1.3 }, { x: -52.5, z: -13.05, y: 0.22, pace: 1.3 }, { x: -55.4, z: -13.3, y: 0.22, pace: 1.3 }] });
+  // They stand together until the last shot, then walk home side by side: Sam first through the door, Mira a step behind.
+  sam.walk[0].wait = r2(HOME - sam.delay - routeOf(sam).arrive[0]); mira.walk[4].wait = r2(HOME + 0.7 - mira.delay - routeOf(mira).arrive[4]);
   // The bumblebee potters about near Mira, hangs in the air beside her, then makes for the cabin and, later, the eaves.
   const bee = add('bee', 'Bumblebee', 59.2, 26.4, { y: 0.9, pace: 0.8, smooth: true, walk: [
     { x: 60.6, z: 24.6, y: 1.25 }, { x: 62.1, z: 23.9, y: 0.95 }, { x: 61.9, z: 23.3, y: 1.4 }, { x: 61.4, z: 22.2, y: 1.55, wait: 8 },
     { x: 40, z: 14, y: 3, pace: 5.5 }, { x: -20, z: -4, y: 2.5, pace: 5.5 }, { x: -52.5, z: -5.5, y: 0.9, pace: 5.5, wait: 0 },
-    { x: -53.6, z: -7.8, y: 1.7, pace: 0.8 }, { x: -55.3, z: -9.1, y: 2.5, pace: 0.8, wait: 2.5 }, { x: -55.7, z: -9.6, y: 4.3, pace: 0.8 }] });
+    { x: -54.6, z: -9.3, y: 1.5, pace: 0.8 }, { x: -56.2, z: -9.4, y: 1.9, pace: 0.7, wait: 3 }, { x: -56.9, z: -9.8, y: 4.2, pace: 0.7 }] }); // along the wall to the lit window, then up to the roses on the gable
   bee.walk[6].wait = r2(88 - routeOf(bee).arrive[6]); // it rests by the door until the story clock reads 88 s
   add('bird', 'Bird over the lake', -150, 10, { y: 14, pace: 8, smooth: true, repeat: 'loop', walk: [{ x: -110, z: -30, y: 11 }, { x: -150, z: -75, y: 16 }, { x: -195, z: -30, y: 13 }] });
   add('block', 'Cabin', -56, -14, { turn: 270 }); // its porch and door face east, across the meadow
@@ -66,7 +71,8 @@ export function demoFilm() {
   shot(light, 'How far it is', 16, [K(0, 68.6, 23.6, 2.3, 24, 287, -3), K(5, 69.4, 23.9, 12, 24, 287, -7), K(12, 70.4, 24.2, 34, 24, 287, -12)]);
 
   // II. Run
-  shot(run, 'Setting off', 30, along(mira, 30, 8, 2, (q, d, s) => [q.x, q.z, 16 - 9 * s, 35, 250 + 50 * s, -90]), null, { kind: 'dissolve', time: 1.6 });
+  const pass = thingAt(mira, 35.4); // low in the grass beside her path: she comes towards us, breaks into a run, and is gone
+  shot(run, 'Setting off', 30, [K(0, pass.x + 1.3, pass.z + 4.1, 1.05, 28), K(8, pass.x + 0.3, pass.z + 3.8, 1.3, 28)], mira, { kind: 'dissolve', time: 1.6 });
   shot(run, 'Into the sun', 38, along(mira, 38, 7, 4, (q, d, s) => [q.x - d.x * 6.2, q.z - d.z * 6.2, 1.3 + 0.9 * s, 24]), mira);
   shot(run, 'Between the pines', 45, along(mira, 45, 7, 2, (q, d) => [q.x - d.z * 23, q.z + d.x * 23, 1.7, 70]), mira);
   shot(run, 'Nearly there', 52, along(mira, 52, 7, 4, (q, d, s) => [q.x + d.x * (16 - 9 * s), q.z + d.z * (16 - 9 * s), 1.6 + 1.6 * s, 35 + 15 * s]), mira);
@@ -75,12 +81,12 @@ export function demoFilm() {
   const from = (c, bearing, dist) => [c.x + Math.sin(bearing * DEG) * dist, c.z - Math.cos(bearing * DEG) * dist];
   shot(waiting, 'Sam', 54, [0, 1, 2, 3, 4].map((i) => K(1.5 * i, ...from(sam, 98, 5 + 2.4 * i), 1.75, 24 + 11.5 * i)), sam);
   shot(waiting, 'The last steps', 62, [K(0, -54.2, -4.2, 2.5, 40), K(5, -53.6, -3.8, 2.3, 40), K(10, -52.9, -3.4, 2.1, 42)], mira);
-  const met = thingAt(mira, 74);
-  shot(waiting, 'Home', 74, [0, 1, 2, 3, 4].map((i) => K(3.5 * i, ...from(met, 100 + 22.5 * i, 6.5), 1.8 + 0.15 * i, 50)), mira, { kind: 'dissolve', time: 1.2 });
+  const m1 = thingAt(mira, 74), s1 = thingAt(sam, 74), met = { x: (m1.x + s1.x) / 2, z: (m1.z + s1.z) / 2 }, mid = (k) => { const yp = yawPitchTo(k, { x: met.x, y: ground(met.x, met.z) + 1.25, z: met.z }); k.yaw = r2(yp.yaw); k.pitch = r2(yp.pitch); return k; };
+  shot(waiting, 'Home', 74, [0, 1, 2, 3, 4].map((i) => mid(K(3.5 * i, ...from(met, 222 - 19 * i, 5.6 - 0.25 * i), 1.5 + 0.08 * i, 50))), null, { kind: 'dissolve', time: 1.2 });
 
   // IV. Before dark
-  shot(dark, 'Home, too', 91, along(bee, 91, 11.5, 4, (q, d, s) => [q.x + 0.8, q.z + 3.6, 1.2 + q.y * 0.6, 70]), bee, { kind: 'fade', time: 2 });
-  shot(dark, 'Before dark', 104, [K(0, -41, -6, 1.9, 24, 288, -3), K(8, -29.6, -2.3, 6, 24, 288, -5), K(24, 63.6, 28, 45, 24, 288, -9)], null, { kind: 'dissolve', time: 1.5 });
+  shot(dark, 'Home, too', 91, along(bee, 91, 12, 4, (q, d, s) => [q.x - 1.5 - 0.4 * s, q.z + 3.4, 0.9 + q.y * 0.7, 70]), bee, { kind: 'fade', time: 2 });
+  shot(dark, 'Before dark', 104, [K(0, -41, -6, 1.9, 24, 288, -3), K(9.5, -37.4, -4.8, 2.7, 24, 288, -3.5), K(16, -21, 0.5, 11, 24, 288, -6), K(28, 63.6, 28, 45, 24, 288, -9)], null, { kind: 'dissolve', time: 1.5 });
   p.settings.ending = { kind: 'fade', time: 3 };
   return p;
 }

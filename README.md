@@ -33,9 +33,12 @@ the drone's camera will see, fly it yourself with a game controller if you like,
 - **Wind**: switch on "Wind in the trees" and the forest sways. It is off to start with, because it makes Skycrew
   redraw all the time.
 - **Plan movement**: give a person, car, bird, bumblebee or imported model a route of points. Set the pace, a
-  different speed towards any point, a pause at a point, a delay before setting off, rounded corners, and whether
-  it stops, goes round again or turns back. Things that fly have a height at every point. The editor lists when
-  each point is reached.
+  different speed towards any point, a pause at a point, a delay before setting off, a smooth curve that eases in and
+  out of stops, and whether it stops, goes round again or turns back. Things that fly have a height at every point.
+  The editor lists when each point is reached.
+- **Living things move by themselves**: people bounce and lean as they walk or jog, shift their weight and
+  breathe when they stand, turn their heads to whoever is near, and take each other's hands when they stop face
+  to face. The bumblebee bobs, beats her wings and has a face; the bird flaps and glides.
 - **Keep a story going across shots**: every shot has a story clock, the moment in everyone's movement at which
   it starts. Set it by hand or press "Carry on from the shot before", and a run begun in one shot continues in
   the next.

@@ -38,9 +38,12 @@ export function routeOf(th) {
   if (loop) P.push({ ...P[0] });
   const n = P.length, at = (i) => (loop ? P[(((i % (n - 1)) + n - 1) % (n - 1))] : P[clamp(i, 0, n - 1)]);
   const legs = [], arrive = [];
-  let T = 0, D = 0, heading = null;
+  let T = 0, D = 0, heading = null, run = 0; // `run`: index of the first leg since the last pause
   for (let i = 0; i < n - 1; i++) {
-    const a = P[i], b = P[i + 1], v = Math.max(0.05, b.pace || usual), cuts = th.smooth && n > 2 ? 8 : 1, p0 = at(i - 1), p3 = at(i + 2);
+    const a = P[i], b = P[i + 1], v = Math.max(0.05, b.pace || usual);
+    const cuts = th.smooth && n > 2 ? 24 : 1;
+    // a curve arrives at a pause, and leaves it, in a straight line: nobody swerves towards where they will go next
+    const p0 = a.wait > 0 ? { x: 2 * a.x - b.x, y: 2 * a.y - b.y, z: 2 * a.z - b.z } : at(i - 1), p3 = b.wait > 0 ? { x: 2 * b.x - a.x, y: 2 * b.y - a.y, z: 2 * b.z - a.z } : at(i + 2);
     let prev = a;
     for (let j = 1; j <= cuts; j++) {
       const s = j / cuts, q = j === cuts ? b : { x: hermite(p0.x, a.x, b.x, p3.x, s), y: Math.max(0, hermite(p0.y, a.y, b.y, p3.y, s)), z: hermite(p0.z, a.z, b.z, p3.z, s) };
@@ -53,7 +56,14 @@ export function routeOf(th) {
       prev = q;
     }
     arrive.push(T);
+    if (b.wait > 0 || i === n - 2) { for (let k = run; k < legs.length; k++) { legs[k].r0 = legs[run].t0; legs[k].r1 = T; } run = legs.length; }
     T += b.wait;
+  }
+  // on a smooth route a leg also knows the heading of the leg after it, so turns are gradual
+  // (within one run; after a pause it keeps facing the way it arrived, and turns just before it sets off again)
+  for (let k = 0; k < legs.length; k++) {
+    const g = legs[k], nx = legs[k + 1] || (loop ? legs[0] : null);
+    g.next = nx; g.h1 = nx && nx.heading != null && (nx.r0 === g.r0 || g.r1 === nx.t0) ? nx.heading : g.heading;
   }
   if (loop) arrive.pop();
   const R = { sig, legs, arrive, total: T };
@@ -64,15 +74,32 @@ export function routeOf(th) {
 // it is moving in (null if it never moves).
 export function thingAt(th, t = 0) {
   const R = routeOf(th);
-  if (!R || !R.legs.length) return { x: th.x, z: th.z, y: th.y || 0, heading: null, moving: false, dist: 0 };
+  if (!R || !R.legs.length) return { x: th.x, z: th.z, y: th.y || 0, heading: null, moving: false, dist: 0, speed: 0 };
   let u = Math.max(0, t - (th.delay || 0)), back = false;
   if (th.repeat === 'loop') u %= R.total;
   else if (th.repeat === 'ping') { u %= 2 * R.total; if (u > R.total) { u = 2 * R.total - u; back = true; } }
-  let lo = 0, hi = R.legs.length - 1;
-  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (R.legs[m].t0 <= u) lo = m; else hi = m - 1; }
-  const g = R.legs[lo], f = Math.min(1, (u - g.t0) / g.dt);
-  return { x: g.a.x + (g.b.x - g.a.x) * f, z: g.a.z + (g.b.z - g.a.z) * f, y: g.a.y + (g.b.y - g.a.y) * f, heading: g.heading == null ? null : back ? norm360(g.heading + 180) : g.heading,
-    moving: f < 1 && t > (th.delay || 0), dist: g.d0 + g.len * f }; // `dist`: metres travelled, for the walking stride
+  let g = legAt(R.legs, u);
+  if (th.smooth && u > g.r0 && u < g.r1) { // ease away from a stop and into the next one, instead of jumping to full speed
+    const span = g.r1 - g.r0, a = Math.min(0.45, 1.2 / span), v = 1 / (1 - a), q = (u - g.r0) / span;
+    u = g.r0 + span * (q < a ? (v * q * q) / (2 * a) : q > 1 - a ? 1 - (v * (1 - q) * (1 - q)) / (2 * a) : v * (q - a / 2));
+    g = legAt(R.legs, u);
+  }
+  const f = Math.min(1, (u - g.t0) / g.dt);
+  let heading = g.heading;
+  if (heading != null) {
+    if (th.smooth) {
+      heading = norm360(heading + angDiff(g.h1, heading) * f);
+      if (f >= 1 && g.next && g.next.heading != null && g.next.t0 > u) { const w = Math.min(1, Math.max(0, 1 - (g.next.t0 - u) / 0.9)); heading = norm360(heading + angDiff(g.next.heading, heading) * w * w * (3 - 2 * w)); }
+    }
+    if (back) heading = norm360(heading + 180);
+  }
+  return { x: g.a.x + (g.b.x - g.a.x) * f, z: g.a.z + (g.b.z - g.a.z) * f, y: g.a.y + (g.b.y - g.a.y) * f, heading,
+    moving: f < 1 && t > (th.delay || 0), dist: g.d0 + g.len * f, speed: g.len / g.dt }; // `dist`: metres travelled, for the walking stride
+}
+function legAt(legs, u) {
+  let lo = 0, hi = legs.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (legs[m].t0 <= u) lo = m; else hi = m - 1; }
+  return legs[lo];
 }
 // The point on a thing the camera looks at (chest height on a person), at time t.
 export function aimAt(th, t = 0) {

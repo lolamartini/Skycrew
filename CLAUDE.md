@@ -70,6 +70,21 @@ video, cabin, people and hair work; Lola then asked for main to be merged in. Th
   shows the shots of the current scene, takes no pictures while a film plays or records); `renderFilm` is the Film
   board (`#filmboard`, `body[data-filmboard]`), with thumbnails made one per frame from `thumbQueue` while open.
 - Preview video records the picture only: plain cuts, no transitions or title cards (they are DOM overlays).
+- Later the same day (Lola: a cuter bee with a face and smoother flight, Sam a woman, "she is a lesbian", the two
+  walk into the cabin as the camera pulls out, "watch back the movie", things "feel stiff", wings should flap):
+  - `path.js`: a `smooth` route has 24 cuts a leg, eases in and out of each run between pauses (`r0`/`r1` on legs),
+    arrives at and leaves a pause in a straight line, turns gradually (`h1`), keeps its arrival heading while it
+    waits and turns in the last 0.9 s. `thingAt` also returns `speed`.
+  - `stage.js`: people are jointed (`userData.rig`: `fig`, `top`, `head`, `legs`, `arms`); `placeThings` works out
+    every pose from the time alone: walk and jog (bounce, lean, arm swing), idle (breathing, weight shift), heads
+    turn to the nearest person within 10 m or bee within 5 m, and two people standing face to face within 1.3 m
+    hold hands. People have a smile and eye highlights. The bee has eyes, cheeks, a smile, antennae and feet;
+    `userData.body` bobs and `userData.wings` beat. The bird's wing flaps by `scale.y`. Standing people now make
+    the stage redraw whenever the time changes (playback, scrubbing), never when idle.
+  - Film: Sam is a woman with a ponytail; they meet 0.95 m apart and hold hands; at story clock 104.5 (`HOME`) both
+    walk up the porch and through the (closed) door. "Setting off" is now a low shot she runs past; "Home" is a
+    two-shot from the south; "Home, too" shows the bee against the lit window; "Before dark" holds near, then
+    pulls back (28 s; film 2:07). Watched as stills, five frames a shot; motion itself was not watched at speed.
 - Not tested: on Lola's computer or any real GPU (speed with the new people and props is unknown), dragging shots
   with a real mouse (done with the test driver's drag), dragging a flying point's height arrow, wind with the new
   props, 9:16 frames on the board, a real controller, a whole-film video to the end (one shot was recorded, and a
