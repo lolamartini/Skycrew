@@ -68,6 +68,11 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   went through and the answers held up when solved a second way, but nobody knows the true path of a real clip, so
   that is a sanity check, not a measurement. Every result is solved twice from different details, and the screen
   says so when the two disagree.
+- **Check an imported clip by eye**: on the result screen, "Check it by eye" plays the clip with green dots where
+  Skycrew thinks things are; dots that slide about mean the camera is wrong. After it is added, the clip plays in
+  the corner of the picture in step with the new shot (until you close the page; the clip is not saved in the film).
+- **Near the hero**: the ◎ button (or N) brings the Director's view in close to the person a shot is about and
+  keeps it with them as they move, in planning and while the film plays. Drag and scroll still turn and zoom.
 - **Shape a flight**: on a flown or imported shot, a Smoothness slider redraws the path through fewer or more knots,
   from faithful to flowing. Add knots, drag them, and set each knot's Bend from "stop and turn" to "wide sweep". The
   flight as it was really flown stays visible as a faint line.
@@ -77,8 +82,8 @@ the drone's camera will see, fly it yourself with a game controller if you like,
 - **Storyboard**: a strip of pictures above the timeline, one per shot of the scene you are in. Click a picture to
   open that shot.
 - **Save a preview video**: the Video button plays the film once and records it as an MP4 (or WebM) file to share
-  or drop into an edit. It records as it plays, so a one-minute film takes one minute. The video has plain cuts:
-  transitions and title cards are not recorded yet.
+  or drop into an edit. It records as it plays, so a one-minute film takes one minute. The whole-film video keeps the
+  film's fades, dissolves and title cards; a single shot is the plain picture.
 - **Flight check**: plain-language warnings when a move is too fast, too high, too low, too close to a person, or
   goes through a tree, a hillside or the forest, with the moment marked in red on the timeline.
 - **Export for a drone**: the open Skycrew flight plan (for your own drone software), a MAVLink waypoint file

@@ -1149,8 +1149,17 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   }
 
   function focusOn(p) { orbit.target.set(p.x, p.y, p.z); dirty = true; }
+  // Keeps the director's camera with a moving point: the camera shifts by as much as the point did, so the angle and
+  // the distance chosen with the mouse are kept. With `dist`, it first comes in to that distance (the snap).
+  const nearOff = new THREE.Vector3();
+  function stayNear(x, y, z, dist) {
+    nearOff.copy(dirCam.position).sub(orbit.target);
+    if (dist) { nearOff.setLength(dist); if (nearOff.y < 0.28 * dist) { nearOff.y = 0.28 * dist; nearOff.setLength(dist); } } // not from so low that the ground hides the scene
+    else if (Math.abs(x - orbit.target.x) + Math.abs(y - orbit.target.y) + Math.abs(z - orbit.target.z) < 1e-4) return;
+    orbit.target.set(x, y, z); dirCam.position.set(x + nearOff.x, y + nearOff.y, z + nearOff.z); dirty = true;
+  }
 
   let windOn = false;
   const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
-  return { measure, snapshot, grab, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  return { measure, snapshot, grab, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, stayNear, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

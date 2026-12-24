@@ -259,7 +259,10 @@ against, so these are sanity checks, not accuracy:
   flat ground at the height the camera started over, so slopes put them off. Their walk is a path and a pace,
   not their pose.
 - One shot at a time. Clips over 40 seconds are read at fewer frames a second.
-- The clip is not shown beside the recreated shot yet, which would be the natural way to compare them.
+- The clip plays beside the recreated shot only in the session that imported it: the film does not store the clip.
+  The set is not the clip's location, so the comparison is of the move, not of the picture.
+- "Check it by eye" shows whether the solved camera fits the picture. A wrong move can fit a flat wall too; only
+  the second opinion catches that.
 
 **A stronger solve, later.** For hard footage, an optional outside helper could still write the flight-log
 columns: COLMAP through `pycolmap` (BSD) on any laptop, or NVIDIA's ViPE for those with an NVIDIA card (its code
@@ -291,11 +294,11 @@ of any drone file; a scene changes the light but not the location or the set.
 - Flight logs in the formats real drones write, beyond plain CSV, starting with whatever the author's Ruko produces.
 - Side-by-side variations of a shot, with the original shown behind them.
 - Done since 0.3: a storyboard strip with a picture per shot; the film preview saved as a video. Still to do:
-  transitions and title cards in the saved video, a printable shot sheet, draw a path on the ground with the mouse.
+  a printable shot sheet, draw a path on the ground with the mouse.
 - Scenes in different locations. Wing-beat animation. Music and sound markers on the film board.
 - **Camera moves from a movie clip:** built (see "Camera moves from a movie clip" above). Next: real footage with
   a known camera path (a drone clip with its flight log would do it); choose between the two answers on a flat
-  wall instead of only flagging it; zoom into the strip for long films; show the clip beside the recreated shot; follow people without a box being drawn;
+  wall instead of only flagging it; zoom into the strip for long films; follow people without a box being drawn;
   notice a zoom without being told.
 
 **0.4 Real places**
@@ -340,8 +343,10 @@ scouting; shared projects.
 - Imported 3D models travel inside a film you Save, but not inside the browser's autosave, so "Save" is what moves
   a film between computers. Unreal's own materials and lighting do not carry over exactly. Tested with small
   hand-made models only, not with a real Unreal or Blender export.
-- The preview video is recorded in real time by the browser. It was tested in headless Chromium (MP4, 1280 wide),
-  not yet in the author's browser, and not opened in an editing program.
+- The preview video is recorded in real time by the browser, from a picture composed of the drone's view plus the
+  film's fades, dissolves and title cards. It was tested in headless Chromium (MP4, 1280 wide, looked at as
+  frames), not yet in the author's browser, and not opened in an editing program. The title cards are drawn again
+  for the video, so their type may differ slightly from the screen's.
 - Flight-log import reads CSV tables. It has not been tried on a log from a real drone.
 - Cutting a shot makes the drone ease to a stop at the cut, and walking subjects restart in the second part.
 - Wind moves the trees but not their shadows.

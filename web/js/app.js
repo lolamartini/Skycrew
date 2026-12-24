@@ -510,8 +510,24 @@ function addClipShot(c) {
   }
   p.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.selThing = null; S.t = 0; S.board = false; S.playAll = false; commit();
   const dur = samples[samples.length - 1].t, who = c.people.length ? `, with ${c.people.map((q) => q.name).join(' and ')}` : '';
-  toast(`Brought in ${f1(dur)}s of camera ${c.turn ? 'turn' : 'move'} as ${sh.keys.length} knots${who}. The faint line is the move as it was in the clip.`);
+  keepClip(sh.id, c.clip, c.from, dur);
+  toast(`Brought in ${f1(dur)}s of camera ${c.turn ? 'turn' : 'move'} as ${sh.keys.length} knots${who}. The faint line is the move as it was in the clip${c.clip ? '; the clip itself plays in the corner, in time with the shot' : ''}.`);
 }
+// The clip beside the shot made from it: a small player in the corner of the picture that keeps time with the
+// shot, so the two can be compared by eye. The clip is not stored in the film, so this lasts until the page is closed.
+const CLIPS = new Map(); // shot id → { url, from, len }
+function keepClip(id, file, from, len) { if (file && len > 0) CLIPS.set(id, { url: URL.createObjectURL(file), from, len }); }
+function syncClip() {
+  const box = $('#clipside'), c = S.mode === 'plan' && !S.video && !S.playAll && !S.board ? CLIPS.get(S.shotId) : null, v = box.firstElementChild;
+  if (!c) { if (!box.hidden) { box.hidden = true; v.pause(); } return; }
+  if (box.hidden || box.dataset.url !== c.url) { box.hidden = false; box.dataset.url = c.url; v.src = c.url; }
+  const dur = shotDuration(shot()) || c.len, want = c.from + clamp(S.t / dur, 0, 1) * c.len; // a shot made longer or shorter plays its clip slower or faster
+  if (S.playing) {
+    v.playbackRate = clamp(c.len / dur, 0.1, 8);
+    if (v.paused) { v.currentTime = want; v.play().catch(() => {}); } else if (Math.abs(v.currentTime - want) > 0.3) v.currentTime = want;
+  } else { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - want) > 0.03 && !v.seeking) v.currentTime = want; }
+}
+$('#clipside').onclick = (e) => { if (!e.target.closest('button')) return; const c = CLIPS.get(S.shotId); if (c) { URL.revokeObjectURL(c.url); CLIPS.delete(S.shotId); } syncClip(); };
 const clipImport = createClipImport({ dlg: $('#dlg'), openDialog: (html) => openDialog(html), toast: (m) => toast(m), esc, add: addClipShot });
 
 // Imported 3D models are big, so the files are kept in this browser's own storage (IndexedDB), not inside the film.
@@ -717,7 +733,7 @@ function videoDialog() {
       ${row('Film', `<select id="v-scope"><option value="film">The whole film: ${p.shots.length} shot${p.shots.length > 1 ? 's' : ''}, ${fmtT(total)}</option>${sh && sh.keys.length > 1 ? `<option value="shot">This shot only: ${esc(sh.name)}, ${fmtT(shotDuration(sh))}</option>` : ''}</select>`)}
       ${row('Picture', `<select id="v-size">${size(1280)}${size(1920)}</select>`)}
       ${row('File type', `<select id="v-type">${types.map((t) => `<option value="${t[0]}">${t[2]}</option>`).join('')}</select>`)}</div>
-      <p class="hint">Skycrew plays the film once and records it as it plays, so this takes as long as the film. Keep this window in front until it finishes; recording pauses if you switch away. The video shows the picture only, without the frame lines or numbers${WIND.on ? '' : ', and the trees stand still unless Wind is on'}.</p>
+      <p class="hint">Skycrew plays the film once and records it as it plays, so this takes as long as the film. Keep this window in front until it finishes; recording pauses if you switch away. The video shows the picture without the frame lines or numbers; the whole film keeps its fades, dissolves and title cards${WIND.on ? '' : ', and the trees stand still unless Wind is on'}.</p>
       <div class="buttons"><span class="grow"></span><button class="primary" data-video>● Record the video</button></div>`
     : '<p class="warn">This browser cannot record video. A current Chrome, Edge or Firefox can.</p>'}`);
 }
@@ -727,12 +743,17 @@ function startVideo(scope, long, type) {
   const first = scope === 'film' ? p.shots[0] : shot();
   S.shotId = first.id; S.selKey = null; S.selThing = null; S.selWalk = null; S.t = 0; S.playing = false; S.playAll = scope === 'film' ? 'film' : false; S.board = false; fixSelection();
   const total = scope === 'film' ? filmDuration(p) : shotDuration(first);
-  const v = S.video = { chunks: [], total, done: 0, size, ext: kind[1], cancelled: false, view: S.view };
+  const v = S.video = { chunks: [], total, done: 0, size, ext: kind[1], cancelled: false, view: S.view, film: scope === 'film', ghostFor: null, shown: '' };
+  // The video is recorded from a picture put together here, not straight from the stage: the drone's picture, and
+  // over it what a film shows while it plays (the last shot melting away in a dissolve, dips to black or white, titles).
+  const sheet = () => { const c = document.createElement('canvas'); c.width = size.w; c.height = size.h; return c; };
+  v.out = sheet(); v.base = sheet(); v.ghost = sheet();
+  v.out.getContext('2d').fillRect(0, 0, size.w, size.h);
   setView('drone'); stage.setCapture(size); full();
   document.body.dataset.video = 'on';
   $('#video-bar').hidden = false;
   try {
-    v.rec = new MediaRecorder(stage.canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: long > 1280 ? 16e6 : 9e6 });
+    v.rec = new MediaRecorder(v.out.captureStream(30), { mimeType: type, videoBitsPerSecond: long > 1280 ? 16e6 : 9e6 });
   } catch { endVideo(); return toast('This browser could not start recording that kind of video. Try the other file type.'); }
   v.rec.ondataavailable = (e) => { if (e.data.size) v.chunks.push(e.data); };
   v.rec.onstop = () => {
@@ -743,6 +764,40 @@ function startVideo(scope, long, type) {
   };
   // let the first picture reach the screen before the recorder starts, so the video does not open on black
   requestAnimationFrame(() => requestAnimationFrame(() => { if (S.video !== v) return; v.rec.start(1000); S.playing = true; S.poseDirty = true; }));
+}
+// One picture of the video. `drew` says the stage has just drawn, so its canvas holds a fresh picture to copy.
+function videoFrame(v, drew) {
+  const sh = shot(), { w, h } = v.size, o = v.film && sh ? overlayAt(S.project, sh, S.t, !nextInPlay(sh)) : CLEAR;
+  const ghost = v.ghostFor === (sh && sh.id) ? o.ghost : 0, key = `${o.black.toFixed(3)}|${o.white.toFixed(3)}|${ghost.toFixed(3)}|${o.title.toFixed(3)}`;
+  if (drew) v.base.getContext('2d').drawImage(stage.canvas, 0, 0, w, h);
+  else if (key === v.shown) return;
+  v.shown = key;
+  const x = v.out.getContext('2d');
+  x.globalAlpha = 1; x.drawImage(v.base, 0, 0);
+  if (ghost > 0.002) { x.globalAlpha = ghost; x.drawImage(v.ghost, 0, 0); }
+  const dip = Math.max(o.black, o.white);
+  if (dip > 0.002) { x.globalAlpha = dip; x.fillStyle = o.white > o.black ? '#fff' : '#000'; x.fillRect(0, 0, w, h); }
+  if (o.title > 0.002) videoTitle(x, w, h, o.title, sh);
+  x.globalAlpha = 1;
+}
+// The title card, drawn to match the one on screen (`#title-card` in styles.css): the film's name over its first
+// scene, a quiet chapter line in the corner for the others.
+function videoTitle(x, w, h, level, sh) {
+  const sc = sceneOf(S.project, sh), i = S.project.scenes.indexOf(sc), first = S.project.shots[0].scene === sc.id;
+  const serif = 'Georgia, "Iowan Old Style", "Palatino Linotype", serif', sans = '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
+  const big = (first ? 0.046 : 0.025) * w, small = big * (first ? 0.32 : 0.42), spaced = (em) => { if ('letterSpacing' in x) x.letterSpacing = `${(em * small).toFixed(1)}px`; }, plain = () => { if ('letterSpacing' in x) x.letterSpacing = '0px'; };
+  x.save();
+  x.globalAlpha = level; x.fillStyle = '#fff'; x.textBaseline = 'alphabetic'; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = w * 0.018; x.shadowOffsetY = 2;
+  if (first) {
+    const y = h * 0.89 - small * 0.3; x.textAlign = 'center';
+    x.font = `500 ${small}px ${sans}`; spaced(0.32); x.globalAlpha = level * 0.85; x.fillText(`${roman(i + 1)} · ${sc.name}`, w / 2, y);
+    x.font = `italic 400 ${big}px ${serif}`; plain(); x.globalAlpha = level; x.fillText(S.project.name, w / 2, y - small - big * 0.62);
+  } else {
+    const y = h * 0.94 - big * 0.25, left = w * 0.05; x.textAlign = 'left';
+    x.font = `italic 400 ${big}px ${serif}`; plain(); x.fillText(sc.name, left, y);
+    x.font = `500 ${small}px ${sans}`; spaced(0.5); x.globalAlpha = level * 0.85; x.fillText(roman(i + 1), left, y - big * 1.25);
+  }
+  x.restore(); plain();
 }
 function stopVideo(cancelled) {
   const v = S.video;
@@ -772,7 +827,7 @@ function renderChrome() {
   const fly_ = S.mode === 'fly', a = aspectOf(S.project), pip = $('#pip');
   for (const b of document.querySelectorAll('#mode button')) b.classList.toggle('on', b.dataset.mode === S.mode);
   document.body.dataset.mode = S.mode; document.body.dataset.view = S.view;
-  document.body.dataset.film = S.playAll ? 'on' : 'off'; document.body.dataset.filmboard = S.board ? 'on' : 'off'; document.body.dataset.playing = S.playing ? 'on' : 'off'; document.body.dataset.filmpip = FILMPIP.on ? 'on' : 'off'; document.body.dataset.recording = S.video ? 'on' : 'off';
+  document.body.dataset.film = S.playAll ? 'on' : 'off'; document.body.dataset.filmboard = S.board ? 'on' : 'off'; document.body.dataset.playing = S.playing ? 'on' : 'off'; document.body.dataset.filmpip = FILMPIP.on ? 'on' : 'off'; document.body.dataset.near = NEAR.on ? 'on' : 'off'; document.body.dataset.recording = S.video ? 'on' : 'off';
   if (S.playAll) renderFilmBar();
   $('#filmboard').hidden = !S.board;
   $('#play').textContent = S.playing ? '⏸' : '▶';
@@ -1036,6 +1091,7 @@ function frame(now) {
           stage.setPose(poseAt(sh, dur, S.project.things), S.project, sh, aspectOf(S.project), dur + clockOf(sh));
           stage.grab(gh);
         }
+        if (S.video && S.video.film) { const v = S.video; v.ghost.getContext('2d').drawImage(v.base, 0, 0); v.ghostFor = next.id; } // the same, for a video being recorded
         S.shotId = next.id; S.selKey = null; S.t = 0; fixSelection(); full();
       } else { // a finished film stays on its last picture (or its fade) until you touch something
         S.t = dur; S.playing = false; renderChrome();
@@ -1058,8 +1114,11 @@ function frame(now) {
     const pose = currentPose();
     stage.setPose(pose, S.project, S.mode === 'fly' ? null : shot(), aspectOf(S.project), S.rec ? S.rec.t : S.t + clockOf(shot()));
     updateHud(pose);
+    if (NEAR.on) nearHero(false);
   }
-  stage.render();
+  if (CLIPS.size) syncClip();
+  const drew = stage.render();
+  if (S.video) videoFrame(S.video, drew);
   requestAnimationFrame(frame);
 }
 
@@ -1109,6 +1168,7 @@ $('#clipfile').onchange = (e) => { const f = e.target.files[0]; e.target.value =
 $('#modelfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importModel(f); };
 $('#export').onclick = exportDialog;
 $('#add-shot').onclick = () => presetDialog();
+$('#near').onclick = (e) => { e.currentTarget.blur(); toggleNear(); };
 $('#pip').onclick = () => setView(S.view === 'director' ? 'drone' : 'director');
 $('#play').onclick = () => togglePlay();
 // Play the whole film, or only the scene you are in, through the drone camera with its transitions.
@@ -1123,6 +1183,28 @@ function playFrom(first, scope, t = 0) {
 const clearGhost = () => { const g = $('#ghost'), c = g.getContext && g.getContext('2d'); if (c) c.clearRect(0, 0, g.width, g.height); };
 const FILMPIP = { on: false }; // the small Director's view while a film plays: off unless asked for, remembered on this computer
 try { FILMPIP.on = localStorage.getItem('skycrew-film-pip') === 'on'; } catch { /* stays off */ }
+// "Near the hero": the Director's view comes in close and travels with the person the shot is about, instead of
+// watching the whole valley from far off. Remembered on this computer.
+const NEAR = { on: false, id: null, dist: 13 };
+try { NEAR.on = localStorage.getItem('skycrew-near') === 'on'; } catch { /* stays off */ }
+function heroOf(sh) { // who a shot is about: whoever its camera is kept on, else the first person in the film
+  return (sh && thing(sh.lookAt)) || S.project.things.find((t) => t.kind === 'person') || null;
+}
+function nearHero(snap) {
+  const sh = shot(), h = heroOf(sh);
+  if (!h) return false;
+  const at = thingAt(h, (S.rec ? S.rec.t : S.t) + clockOf(sh)), fresh = snap || NEAR.id !== h.id;
+  NEAR.id = h.id;
+  stage.stayNear(at.x, groundAt(at.x, at.z) + (at.y || 0) + (KINDS[h.kind].air ? 0.2 : 1.2), at.z, fresh ? NEAR.dist : 0);
+  return true;
+}
+function toggleNear() {
+  if (!NEAR.on && !heroOf(shot())) return toast('There is nobody in this film to stay near. Add a person to the set first.');
+  NEAR.on = !NEAR.on; NEAR.id = null;
+  try { localStorage.setItem('skycrew-near', NEAR.on ? 'on' : 'off'); } catch { /* still works */ }
+  if (NEAR.on) { nearHero(true); const h = heroOf(shot()); toast(`The Director's view stays near ${h.name || 'the hero'}. Drag to look round, scroll to come closer.`); }
+  renderChrome(); stage.invalidate();
+}
 function toggleFilmPip() { FILMPIP.on = !FILMPIP.on; try { localStorage.setItem('skycrew-film-pip', FILMPIP.on ? 'on' : 'off'); } catch { /* still works */ } renderChrome(); stage.invalidate(); }
 const FB = { sig: '', list: [], off: [], total: 0, marks: [], scene: '' };
 function filmPlan() { // which shots are playing and when each starts; rebuilt only when the film changes
@@ -1165,7 +1247,7 @@ async function toggleFull() {
 $('#filmbar').onclick = (e) => {
   const b = e.target.closest('[data-fb]'); if (!b) return;
   const k = b.dataset.fb; b.blur();
-  if (k === 'play') togglePlay(); else if (k === 'prev') filmScene(-1); else if (k === 'next') filmScene(1); else if (k === 'full') toggleFull(); else if (k === 'pip') toggleFilmPip(); else leaveFilm();
+  if (k === 'play') togglePlay(); else if (k === 'prev') filmScene(-1); else if (k === 'next') filmScene(1); else if (k === 'full') toggleFull(); else if (k === 'pip') toggleFilmPip(); else if (k === 'near') toggleNear(); else leaveFilm();
 };
 {
   const track = $('#fb-track'), at = (e) => { const b = track.getBoundingClientRect(); return clamp((e.clientX - b.left) / Math.max(1, b.width), 0, 1) * filmPlan().total; };
@@ -1330,7 +1412,7 @@ window.addEventListener('keydown', (e) => {
   if (S.playAll && !e.ctrlKey && !e.metaKey && !e.altKey) { // a film is on: the keys move through the film, not the shot
     const k = e.code;
     if (k === 'Space') togglePlay(); else if (k === 'ArrowLeft') filmSeek(filmNow() - (e.shiftKey ? 1 : 5)); else if (k === 'ArrowRight') filmSeek(filmNow() + (e.shiftKey ? 1 : 5));
-    else if (k === 'PageUp') filmScene(-1); else if (k === 'PageDown') filmScene(1); else if (k === 'Home') filmSeek(0); else if (k === 'KeyF') toggleFull(); else if (k === 'KeyD') toggleFilmPip(); else return;
+    else if (k === 'PageUp') filmScene(-1); else if (k === 'PageDown') filmScene(1); else if (k === 'Home') filmSeek(0); else if (k === 'KeyF') toggleFull(); else if (k === 'KeyD') toggleFilmPip(); else if (k === 'KeyN') toggleNear(); else return;
     return e.preventDefault();
   }
   const ctrl = e.ctrlKey || e.metaKey;
@@ -1342,6 +1424,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') return setMode(S.mode === 'fly' ? 'plan' : 'fly');
   if (e.code === 'KeyV') return setView(S.view === 'director' ? 'drone' : 'director');
   if (e.code === 'KeyK') return addKey();
+  if (e.code === 'KeyN') return toggleNear();
   if (e.code === 'KeyH' && S.mode === 'fly') { PAD.overlay = !PAD.overlay; return savePad(); }
   if (S.mode === 'fly') { if (e.code === 'KeyR') toggleRecord(); return; }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }

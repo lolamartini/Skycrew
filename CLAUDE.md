@@ -37,7 +37,39 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-24, later: the first real clip, and a picker for the part to import)
+## Status (2026-12-24, latest: "Near the hero" for the Director's view)
+
+Lola found the Director's view "very zoomed out" while the film plays and asked for a way to snap near the hero.
+
+- `stage.stayNear(x, y, z, dist)`: moves the orbit target and the director's camera together, so the angle and zoom
+  chosen with the mouse are kept; with `dist` it first comes in to that distance. No allocations.
+- `app.js`: `NEAR` (localStorage `skycrew-near`, off by default), `heroOf(shot)` (the thing the shot's camera is
+  kept on, else the first person), `nearHero(snap)` called from the frame loop only when the pose changed,
+  `toggleNear()`. Button `#near` under the view label, ◎ on the film bar, key N in both.
+- Seen in the headless browser at 1280 px: planning view and the film's small Director's view both come in close
+  and follow. Not tested: 800 px wide, Lola's computer, how it feels in motion (stills only), Fly mode.
+
+Then (Lola: "do the things we can"; the drone waits until after Christmas, so simulations only for now):
+
+- Preview video keeps the film's look: `startVideo` records from a composed 2D canvas (`v.out`), not the stage.
+  `videoFrame(v, drew)` copies the stage picture when it has just drawn (`v.base`), then lays over it the dissolve
+  ghost (`v.ghost`, the outgoing shot's last picture), dips to black or white, and the title card (`videoTitle`,
+  drawn to match `#title-card`). Only the whole film gets these; a single shot is the plain picture. The stage's
+  own `grab` is not used while recording (its sizes assume the window, not the video).
+- Clip import, result screen: "▶ Check it by eye" (`eye()` in `clipui.js`) plays the chosen part at half speed with
+  the solved points drawn through the solved cameras. Dots that slide mean a bad solve; dots that stick mean the
+  camera fits the picture (a wrong move can still fit: that is what the second opinion is for).
+- The clip beside its shot: `CLIPS` (shot id → object URL), `keepClip`, `syncClip` in `app.js`; `#clipside` is a
+  small player at the top right of the picture, in step with `S.t`, shown in Plan mode for a shot imported this
+  session. ✕ takes it away. Nothing is stored: it is gone after a reload.
+- Tested headless: a 24 s three-shot film recorded to MP4 and looked at as frames (fade in, opening title,
+  dissolve, dip to black, chapter line, fade out all present); both clip tools on the real clip at 1280 and 800 px;
+  "Near the hero" at 800 px; 116 lines pass. The headless browser draws about one video frame every three seconds,
+  so the recording there is a slideshow: **smoothness of the recorded video, and whether the title type matches
+  the screen's on Windows fonts, are untested.**
+- Could not do without Lola's computer or drone: the speed measurement, a real flight, a clip with a known path.
+
+## Earlier the same day (2026-12-24: the first real clip, and a picker for the part to import)
 
 Lola sent a real clip (a 48 s phone-filmed street montage, 1080p H.264, sixteen short shots) and asked for it to
 be tested, and for playback and an easy way to choose which segment to import.
@@ -130,7 +162,7 @@ video, cabin, people and hair work; Lola then asked for main to be merged in. Th
   never call it every frame. Two boards in `app.js`: `renderBoard` is the strip (`#board`, `body[data-board]`,
   shows the shots of the current scene, takes no pictures while a film plays or records); `renderFilm` is the Film
   board (`#filmboard`, `body[data-filmboard]`), with thumbnails made one per frame from `thumbQueue` while open.
-- Preview video records the picture only: plain cuts, no transitions or title cards (they are DOM overlays).
+- Preview video: at first the picture only; since later on 2026-12-24 the whole-film video has the transitions and title cards (see the latest status).
 - Later the same day (Lola: a cuter bee with a face and smoother flight, Sam a woman, "she is a lesbian", the two
   walk into the cabin as the camera pulls out, "watch back the movie", things "feel stiff", wings should flap):
   - `path.js`: a `smooth` route has 24 cuts a leg, eases in and out of each run between pauses (`r0`/`r1` on legs),

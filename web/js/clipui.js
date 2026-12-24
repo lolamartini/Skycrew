@@ -31,7 +31,7 @@ export function createClipImport({ dlg, openDialog, toast, esc, add }) {
   }
   function close() {
     if (!job) return;
-    job.stop = true; job.playing = false; job.video.pause();
+    job.stop = true; job.playing = false; job.eye = false; job.video.playbackRate = 1; job.video.pause();
     job.video.removeAttribute('src'); job.video.load();
     URL.revokeObjectURL(job.url);
     job = null;
@@ -305,14 +305,15 @@ export function createClipImport({ dlg, openDialog, toast, esc, add }) {
     const what = btn.dataset.clip;
     if (what === 'go') run();
     else if (what === 'stop') { job.stop = true; btn.disabled = true; }
-    else if (what === 'back') { job.stop = false; setup(); }
+    else if (what === 'back') { eye(false); job.stop = false; setup(); }
+    else if (what === 'eye') eye(!job.eye);
     else if (what === 'add') finish();
     else if (job.stage === 'setup') act(what);
   });
 
   // ---- screen 2: the work
   async function run() {
-    play(false);
+    play(false); job.video.playbackRate = 1;
     const me = job, len = job.t1 - job.t0, fps = Math.min(RATE, MOST / len), n = Math.floor(len * fps) + 1, { w, h } = job;
     job.stage = 'work'; job.stop = false;
     openDialog(`<h1>Working out the camera</h1><p class="sub" id="clip-say">Reading the clip</p>
@@ -374,6 +375,8 @@ export function createClipImport({ dlg, openDialog, toast, esc, add }) {
     openDialog(`<h1>${turn ? 'The camera turns on the spot' : 'Found the camera'}</h1>
       <p class="sub">${rep.solved} of ${rep.frames} frames solved from ${rep.points || 'the'} details${rep.points ? `, which miss by ${f1(rep.rms)} pixel${rep.rms === 1 ? '' : 's'} on average` : ''}. Lens: ${lensLine}.</p>
       <div class="clipview plot"><canvas id="clip-plot" width="1144" height="400"></canvas></div>
+      ${sol.points && sol.points.length ? `<div class="clipview" id="clip-eye" hidden><canvas id="clip-eye-cv" width="${job.w}" height="${job.h}"></canvas></div>
+      <div class="clipplay"><button data-clip="eye" id="clip-eye-btn">▶ Check it by eye</button><span class="hint" id="clip-eye-say"></span></div>` : ''}
       ${notes.length ? `<p class="warn">Worth knowing: ${esc(notes.join('; '))}.</p>` : ''}
       <p class="hint">A clip has no metres in it and no compass, so tell Skycrew what you know. Everything can be reshaped afterwards.</p>
       <div class="form clipform">
@@ -434,9 +437,39 @@ export function createClipImport({ dlg, openDialog, toast, esc, add }) {
     x.fillStyle = 'rgba(255,255,255,.55)'; x.fillText('ground', sx(0), sy(0) + 26); x.fillText(`${f1(maxy)} m`, sx(0), sy(maxy) - 8);
     x.strokeStyle = '#ff8a5c'; x.lineWidth = 4; x.beginPath(); S.forEach((s, i) => { if (i) x.lineTo(sx(s.t), sy(s.y)); else x.moveTo(sx(s.t), sy(s.y)); }); x.stroke();
   }
+  // Plays the clip with the solved points drawn through the solved camera. Dots that stay stuck to the walls and
+  // the ground mean the camera fits the picture; dots that slide or swim mean it does not.
+  function eye(on) {
+    if (!job || !!job.eye === on) return;
+    job.eye = on;
+    const box = $('#clip-eye'), btn = $('#clip-eye-btn'), say = $('#clip-eye-say'), v = job.video;
+    if (box) box.hidden = !on;
+    if (btn) btn.textContent = on ? '❚❚ Stop' : '▶ Check it by eye';
+    if (say) say.textContent = on ? 'The green dots are where Skycrew thinks things are. Stuck to the walls and ground: the camera fits. Sliding about: it does not.' : '';
+    if (!on) return v.pause();
+    const me = job, { sol, clip } = job, first = sol.report.first ?? 0, last = sol.report.last ?? clip.frames - 1, a = job.t0 + first / job.fps, b = job.t0 + last / job.fps;
+    const draw = () => {
+      if (job !== me || !job.eye) return;
+      const cv = $('#clip-eye-cv'); if (!cv) return eye(false);
+      if (v.currentTime >= b || v.currentTime < a - 0.05 || v.ended) v.currentTime = a;
+      const x = cv.getContext('2d'), c = sol.cams[Math.max(first, Math.min(last, Math.round((v.currentTime - job.t0) * job.fps)))];
+      x.drawImage(v, 0, 0, job.w, job.h);
+      if (c) {
+        x.fillStyle = '#5dff9c';
+        for (const X of sol.points) {
+          const R = c.R, z = R[6] * X[0] + R[7] * X[1] + R[8] * X[2] + c.t[2];
+          if (z > 1e-6) x.fillRect((c.f * (R[0] * X[0] + R[1] * X[1] + R[2] * X[2] + c.t[0])) / z + job.w / 2 - 1.5, (c.f * (R[3] * X[0] + R[4] * X[1] + R[5] * X[2] + c.t[1])) / z + job.h / 2 - 1.5, 3, 3);
+        }
+      }
+      requestAnimationFrame(draw);
+    };
+    v.playbackRate = 0.5; v.currentTime = a; // half speed: sliding is easier to see
+    v.play().then(() => requestAnimationFrame(draw), () => eye(false));
+  }
   function finish() {
+    eye(false);
     const { placed, sol, file } = job, people = job.routes.map((r) => ({ kind: r.box.kind, name: job.boxes[r.box.id].name, route: r.route }));
-    const out = { name: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Movie clip', file: file.name, samples: placed.samples, people, report: sol.report, turn: placed.info.turn };
+    const out = { clip: file, from: job.t0 + (sol.report.first ?? 0) / job.fps, name: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Movie clip', file: file.name, samples: placed.samples, people, report: sol.report, turn: placed.info.turn };
     dlg.close();
     add(out);
   }

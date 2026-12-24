@@ -309,3 +309,16 @@ dialog { overflow-y: auto; }
 .clipsel i::after { content: ''; position: absolute; left: 3px; top: 32%; bottom: 32%; width: 3px; border-radius: 2px; background: rgba(27,20,24,.7); }
 .clipsel i[data-h=a] { left: -2px; border-radius: 7px 0 0 7px; } .clipsel i[data-h=b] { right: -2px; border-radius: 0 7px 7px 0; }
 .cliphead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 4px #000; pointer-events: none; }
+/* "Near the hero": the Director's view keeps close to the person the shot is about */
+#near { position: absolute; left: 14px; top: 42px; font-size: 12px; padding: 4px 11px; border-radius: 20px; background: rgba(22,19,26,.72); border: 1px solid rgba(255,255,255,.22); color: var(--text); backdrop-filter: blur(6px); }
+#near:hover { border-color: var(--accent); }
+body[data-near=on] #near { background: var(--accent); border-color: var(--accent); color: #1b1620; }
+body[data-near=on] #filmbar [data-fb=near] { background: rgba(255, 255, 255, .38); }
+body[data-film=on] #near, body[data-video] #near, body[data-filmboard=on] #near { display: none; }
+/* the movie clip beside the shot made from it */
+#clipside { position: absolute; right: 14px; top: 12px; width: clamp(170px, 27%, 380px); border: 2px solid rgba(255,255,255,.75); border-radius: 6px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.55); background: #000; line-height: 0; }
+#clipside[hidden] { display: none; }
+#clipside video { width: 100%; display: block; }
+#clipside span { position: absolute; left: 6px; top: 6px; font-size: 11px; line-height: 1.2; letter-spacing: .6px; text-transform: uppercase; background: rgba(22,19,26,.72); padding: 3px 9px; border-radius: 20px; }
+#clipside button { position: absolute; right: 4px; top: 4px; border: 0; background: rgba(22,19,26,.72); color: #fff; border-radius: 20px; width: 22px; height: 22px; padding: 0; font-size: 11px; line-height: 1; }
+body[data-video] #clipside { display: none; }
