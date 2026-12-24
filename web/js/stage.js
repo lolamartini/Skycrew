@@ -82,7 +82,8 @@ export function createStage(el, hooks) {
     skin: new Map(),
     blush: new THREE.MeshBasicMaterial({ color: 0xff7d8f, transparent: true, opacity: 0.4 }), rim: new THREE.MeshStandardMaterial({ color: 0xc9838f, roughness: 0.35, metalness: 0.6 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x24222b, roughness: 0.6 }),
-    shine: new THREE.MeshStandardMaterial({ color: 0x241c26, roughness: 0.12 }), glint: new THREE.MeshBasicMaterial({ color: 0xffffff }), lip: new THREE.MeshStandardMaterial({ color: 0xb4505c, roughness: 0.6 }),
+    shine: new THREE.MeshStandardMaterial({ color: 0x241c26, roughness: 0.12 }), frame: new THREE.MeshStandardMaterial({ color: 0x17141a, roughness: 0.25, side: THREE.DoubleSide }), lensClear: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
+    cream: new THREE.MeshStandardMaterial({ color: 0xfbf1dc, roughness: 0.8, side: THREE.DoubleSide }), gold: new THREE.MeshStandardMaterial({ color: 0xe8c268, roughness: 0.3, metalness: 0.7 }), pearl: new THREE.MeshStandardMaterial({ color: 0xfff7ee, roughness: 0.2 }), scarf: new THREE.MeshStandardMaterial({ color: 0xc8524a, roughness: 0.95 }), denim: new THREE.MeshStandardMaterial({ color: 0x3d5878, roughness: 0.85 }), glint: new THREE.MeshBasicMaterial({ color: 0xffffff }), lip: new THREE.MeshStandardMaterial({ color: 0xb4505c, roughness: 0.6 }),
     fuzz: new THREE.MeshStandardMaterial({ color: 0xf2b21c, roughness: 1 }),
     pale: new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.9 }),
     wing: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
@@ -99,12 +100,16 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     rim: new THREE.TorusGeometry(0.05, 0.0075, 6, 20), bridge: new THREE.BoxGeometry(0.045, 0.012, 0.012), eye: new THREE.SphereGeometry(0.026, 8, 6),
     walk: new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2),
     // props
-    smile: new THREE.TorusGeometry(1, 0.22, 5, 12, Math.PI).rotateZ(Math.PI), feeler: new THREE.CapsuleGeometry(0.004, 0.07, 2, 5),
+    // A collar that lies on the shoulders of the dress, just outside its surface, open at the front (`gap`, in radians).
+    collar: (gap) => new THREE.LatheGeometry([[0.112, 1.398], [0.136, 1.378], [0.153, 1.353], [0.161, 1.336], [0.158, 1.331], [0.15, 1.345], [0.132, 1.37], [0.11, 1.39]].map(([r, y]) => new THREE.Vector2(r, y)), 28, Math.PI + gap / 2, Math.PI * 2 - gap).scale(1, 1, 0.82),
+    wrap: new THREE.TorusGeometry(0.13, 0.034, 8, 26).rotateX(Math.PI / 2).scale(1, 1, 0.84),
+    smile: new THREE.TorusGeometry(1, 0.22, 5, 12, Math.PI).rotateZ(Math.PI), rimBold: new THREE.TorusGeometry(0.062, 0.0105, 8, 26), box: new THREE.BoxGeometry(1, 1, 1), hoop: new THREE.TorusGeometry(1, 0.06, 6, 28).rotateX(Math.PI / 2), feeler: new THREE.CapsuleGeometry(0.004, 0.07, 2, 5),
     ball: new THREE.SphereGeometry(1, 16, 12), band: new THREE.TorusGeometry(1, 0.3, 8, 18), disc: new THREE.CircleGeometry(1, 16),
     wingB: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.16, 0.75, 0.1, 0.02, 0, 0, 0.14, 0, 0, -0.16, 0, 0, 0.14, -0.75, 0.1, 0.02, 0, 0, 0.1, 0.13, 0, 0.42, -0.13, 0, 0.42], 3)),
     carBody: new THREE.BoxGeometry(1.8, 0.62, 4.2), carTop: new THREE.BoxGeometry(1.6, 0.56, 2.1), wheel: new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14).rotateZ(Math.PI / 2),
   };
   geo.wingB.computeVertexNormals();
+  geo.collarRound = geo.collar(0.5); geo.collarOpen = geo.collar(1.1); delete geo.collar;
 
   // ---- the landscape: rebuilt only when the location changes
   const world = new THREE.Group();
@@ -580,9 +585,41 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       // hair: sculpted in hair.js, in the person's hair colour; ribbons and flowers match their clothes
       const H = hairGeometry(L.hair), trims = H.trim ? [part(head, NECK, H.trim, shirt, 0, 1.55, 0)] : [];
       part(head, NECK, H.hair, hairMat(L.hairColor), 0, 1.55, 0);
-      if (L.glasses) { // round glasses
+      if (L.glasses && L.frames === 'black') { // big round black frames: clear lenses with a glint, and arms that tuck into the hair
+        for (const sd of [-1, 1]) {
+          part(head, NECK, geo.rimBold, mat.frame, sd * 0.08, 1.556, -0.205, false); part(head, NECK, geo.disc, mat.lensClear, sd * 0.08, 1.556, -0.204, false).scale.set(0.06, 0.06, 1);
+          const gl = part(head, NECK, geo.box, mat.glint, sd * 0.08 - 0.022, 1.58, -0.2085, false); gl.scale.set(0.007, 0.03, 0.002); gl.rotation.z = -0.6;
+          const arm = part(head, NECK, geo.box, mat.frame, sd * 0.158, 1.562, -0.12, false); arm.scale.set(0.01, 0.012, 0.19); arm.rotation.y = sd * 0.22;
+        }
+        part(head, NECK, geo.box, mat.frame, 0, 1.57, -0.207, false).scale.set(0.04, 0.012, 0.01);
+      } else if (L.glasses) { // round glasses
         for (const ex of [-0.075, 0.075]) part(head, NECK, geo.rim, mat.rim, ex, 1.56, -0.205, false);
         part(head, NECK, geo.bridge, mat.rim, 0, 1.565, -0.205, false);
+      }
+      if (woman && L.outfit !== 'dress') { // small things worn over the dress
+        const wear = (geometry, material, x, y, z, sx, sy, sz) => { const m = part(top, HIP, geometry, material, x, y, z); m.scale.set(sx, sy, sz); return m; };
+        if (L.outfit === 'collar') { // a round cream collar, three buttons, a belt and a cream hem
+          wear(geo.collarRound, mat.cream, 0, 0, 0, 1, 1, 1);
+          for (const [y, z] of [[1.31, -0.139], [1.25, -0.142], [1.19, -0.134]]) wear(geo.ball, mat.cream, 0, y, z, 0.013, 0.013, 0.008);
+          wear(geo.hoop, mat.frame, 0, 1.12, 0, 0.146, 0.22, 0.12); wear(geo.hoop, mat.cream, 0, 0.722, 0, 0.262, 0.22, 0.215);
+        } else if (L.outfit === 'scarf') { // a chunky scarf wound round the neck, one end hanging down the front
+          wear(geo.wrap, mat.scarf, 0, 1.366, 0, 1, 1, 1).rotation.z = 0.06;
+          const end = wear(geo.ball, mat.scarf, 0.075, 1.285, -0.137, 0.046, 0.085, 0.016); end.rotation.set(-0.1, 0, -0.08); // the loose end lies flat against the dress
+        } else if (L.outfit === 'coat') { // a smart belted coat: dark velvet lapels, two rows of gold buttons, pearls at the neck and ears
+          for (const sd of [-1, 1]) {
+            for (const [y, z] of [[1.235, -0.143], [1.175, -0.134]]) wear(geo.ball, mat.gold, sd * 0.045, y, z, 0.014, 0.014, 0.008);
+            const ear = part(head, NECK, geo.ball, mat.pearl, sd * 0.199, 1.5, -0.02, false); ear.scale.setScalar(0.017);
+          }
+          wear(geo.collarOpen, mat.frame, 0, 0, 0, 1, 1, 1); // a dark velvet collar, open at the throat
+          for (let i = -3; i <= 3; i++) { const a = i * 0.17; wear(geo.ball, mat.pearl, Math.sin(a) * 0.142, 1.352 - Math.cos(a * 2.2) * 0.012, -Math.cos(a) * 0.142 * 0.82 - 0.006, 0.0105, 0.0105, 0.0105); } // a string of pearls in the opening
+          wear(geo.hoop, mat.frame, 0, 1.12, 0, 0.147, 0.34, 0.121); wear(geo.box, mat.gold, 0, 1.12, -0.123, 0.04, 0.034, 0.008); // belt and buckle
+          wear(geo.hoop, mat.frame, 0, 0.722, 0, 0.262, 0.22, 0.215); // a dark hem
+        } else { // a denim pinafore: bib, straps, a pocket and a waistband over the dress
+          wear(geo.box, mat.denim, 0, 1.255, -0.137, 0.17, 0.17, 0.02).rotation.x = -0.06;
+          for (const sd of [-1, 1]) { const st = wear(geo.box, mat.denim, sd * 0.075, 1.375, -0.075, 0.03, 0.02, 0.17); st.rotation.x = 0.75; wear(geo.ball, mat.cream, sd * 0.07, 1.325, -0.146, 0.013, 0.013, 0.008); }
+          wear(geo.box, mat.cream, 0, 1.235, -0.15, 0.075, 0.06, 0.006);
+          wear(geo.hoop, mat.denim, 0, 1.12, 0, 0.15, 0.32, 0.124);
+        }
       }
       g.userData.tint = [torso, arms[0].children[0], arms[1].children[0], ...trims];
       let ph = 0; for (const ch of String(th.id)) ph = (ph * 31 + ch.charCodeAt(0)) % 628; // so two people never sway in step

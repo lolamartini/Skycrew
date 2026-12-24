@@ -81,10 +81,17 @@ video, cabin, people and hair work; Lola then asked for main to be merged in. Th
     hold hands. People have a smile and eye highlights. The bee has eyes, cheeks, a smile, antennae and feet;
     `userData.body` bobs and `userData.wings` beat. The bird's wing flaps by `scale.y`. Standing people now make
     the stage redraw whenever the time changes (playback, scrubbing), never when idle.
-  - Film: Sam is a woman with a ponytail; they meet 0.95 m apart and hold hands; at story clock 104.5 (`HOME`) both
+  - Film: Sam is a woman; they meet 0.95 m apart and hold hands; at story clock 104.5 (`HOME`) both
     walk up the porch and through the (closed) door. "Setting off" is now a low shot she runs past; "Home" is a
     two-shot from the south; "Home, too" shows the bee against the lit window; "Before dark" holds near, then
     pulls back (28 s; film 2:07). Watched as stills, five frames a shot; motion itself was not watched at speed.
+  - Looks (Lola: the hero "a lighter skinned latina", some tan, dark brown fuller hair, cuter glasses with black
+    frames, "really cute", outfits welcome): `lookOf` also gives `frames` ('rose' | 'black') and `outfit` ('dress' |
+    'collar' | 'scarf' | 'pinafore' | 'coat', women only); `GLASSES` and `OUTFITS` in `model.js`; both in the inspector. The
+    extra hair colour and skin tone are appended to their lists, and defaults still pick from the first six hair
+    colours and five skin tones, so existing people keep their looks. The `bun` style is fuller (bigger bun, puffier
+    scalp, a swept fringe) for everyone who wears it. Mira: `#3d261b` hair, `#e3b48c` skin, black frames, collar.
+    Sam: afro curls (Lola asked for them back) and the smart coat with pearls ("classier"). Seen in close-up portraits.
 - Not tested: on Lola's computer or any real GPU (speed with the new people and props is unknown), dragging shots
   with a real mouse (done with the test driver's drag), dragging a flying point's height arrow, wind with the new
   props, 9:16 frames on the board, a real controller, a whole-film video to the end (one shot was recorded, and a

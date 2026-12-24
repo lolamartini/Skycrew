@@ -25,7 +25,8 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   title card.
 - **Build your set**: people, trees, log cabins, cars, birds and bumblebees you drag around a meadow in the middle
   of the landscape. Give each person one of nine hairstyles (messy bun, long waves, plaits, space buns, curls…), a
-  hair colour, skin tone and glasses; they face the way they walk and swing their arms and legs. The cabin has
+  hair colour, skin tone, glasses (rose gold or big black frames) and an outfit (collar and buttons, a scarf, a
+  pinafore, a smart coat with pearls); they face the way they walk and swing their arms and legs. The cabin has
   climbing roses and a porch, and its windows, lantern and fairy lights glow as the light goes.
 - **Bring your own 3D models**: import a `.glb` file exported from Unreal Engine, Blender or another 3D tool as a
   prop or a whole backdrop. Scale it, turn it, and choose whether the flight check keeps the drone out of it. The

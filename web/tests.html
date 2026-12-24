@@ -225,7 +225,7 @@ try {
     setWorld(scenery(film.settings.location));
     const bad = film.shots.map((s) => [s.name, checkShot(sampleShot(s, film.things), film)]).filter((q) => q[1].length);
     ok('example film: 4 scenes, 12 shots, and every shot passes the flight check', film.scenes.length === 4 && film.shots.length === 12 && !bad.length, bad.map((q) => q[0] + ': ' + q[1][0].message).join(' | '));
-    ok('example film: Mira has a messy bun and glasses', lookOf(mira).hair === 'bun' && lookOf(mira).glasses && lookOf(mira).figure === 'woman');
+    ok('example film: Mira has a messy bun and glasses', lookOf(mira).hair === 'bun' && lookOf(mira).glasses && lookOf(mira).frames === 'black' && lookOf(mira).figure === 'woman' && lookOf(film.things[1]).figure === 'woman');
     ok('example film: the story clock never runs backwards within a scene', film.scenes.every((sc) => sceneShots(film, sc.id).every((s, i, a) => !i || s.clock >= a[i - 1].clock)));
     ok('example film: an untouched old starter film is recognised, an edited one is not', !looksLikeOldDemo(film) && looksLikeOldDemo({ name: 'My first film', things: Array(9).fill({}), shots: [{ name: 'Orbit · Hero' }, { name: 'Reveal · Hero' }, { name: 'Follow · Runner' }] }));
     setWorld(null);
@@ -254,6 +254,7 @@ try {
     A.things.push({ ...th, id: 'b' }, { id: 'c', kind: 'model', model: 'm2' }); th.model = 'm1'; A.things[1].model = 'm1';
     const la = lookOf({ id: 'abc123' }), lb = lookOf({ id: 'abc123', hair: 'bun', glasses: true, figure: 'man' });
     ok('people: women by default, always the same for the same person, and choices win', la.figure === 'woman' && la.hair !== 'crop' && !la.glasses && JSON.stringify(la) === JSON.stringify(lookOf({ id: 'abc123' })) && lb.hair === 'bun' && lb.glasses && lb.figure === 'man' && lookOf({ id: 'x', figure: 'man' }).hair === 'crop', JSON.stringify(la));
+    ok('people: glasses frames and outfits are choices too, with plain defaults', la.frames === 'rose' && la.outfit === 'dress' && lookOf({ id: 'q', frames: 'black', outfit: 'scarf' }).frames === 'black' && lookOf({ id: 'q', outfit: 'scarf' }).outfit === 'scarf' && lookOf({ id: 'q', figure: 'man', outfit: 'scarf' }).outfit === 'dress' && lookOf({ id: 'abc123' }).skin === la.skin);
     ok('saved film: each model file is listed once', modelIds(A).join() === 'm1,m2');
   }
 } catch (e) { failed++; lines.push('FAIL  crashed: ' + (e.stack || e)); }

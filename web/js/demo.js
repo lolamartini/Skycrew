@@ -24,11 +24,11 @@ export function demoFilm() {
   const HOME = 104.5; // the story clock when the two of them turn for the cabin
   const add = (kind, name, x, z, extra = {}) => { const t = { id: uid(), kind, name, x, z, size: 1, color: COLORS[5], ...extra }; p.things.push(t); return t; };
   // Mira waits at the forest edge, walks, breaks into a jog across the meadow, and slows for the last steps.
-  const mira = add('person', 'Mira', 64, 22, { color: '#ffc46b', hair: 'bun', hairColor: '#5a3a26', skin: '#e9b996', glasses: true,
+  const mira = add('person', 'Mira', 64, 22, { color: '#ffc46b', hair: 'bun', hairColor: '#3d261b', skin: '#e3b48c', glasses: true, frames: 'black', outfit: 'collar',
     pace: 3, delay: 24, smooth: true, walk: [{ x: 52, z: 18, pace: 1.4 }, { x: 20, z: 6 }, { x: -12, z: -4 }, { x: -36, z: -10 }, { x: -45.5, z: -7.5, pace: 1.4 },
       { x: -50.6, z: -13.5, pace: 1.3 }, { x: -52.3, z: -13.25, y: 0.22, pace: 1.3 }, { x: -55.2, z: -13.0, y: 0.22, pace: 1.3 }] }); // ...and, at the end, up the porch steps and indoors
   // Sam is at the cabin, and steps out to meet her when Mira comes into view.
-  const sam = add('person', 'Sam', -50, -7, { color: '#7ad7c4', hair: 'pony', hairColor: '#2b2024', skin: '#c98f68', glasses: false,
+  const sam = add('person', 'Sam', -50, -7, { color: '#7ad7c4', hair: 'curls', hairColor: '#2b2024', skin: '#c98f68', glasses: false, outfit: 'coat',
     pace: 1.4, delay: 66, smooth: true, walk: [{ x: -46.45, z: -7.4 },
       { x: -51.2, z: -12.7, pace: 1.3 }, { x: -52.5, z: -13.05, y: 0.22, pace: 1.3 }, { x: -55.4, z: -13.3, y: 0.22, pace: 1.3 }] });
   // They stand together until the last shot, then walk home side by side: Sam first through the door, Mira a step behind.

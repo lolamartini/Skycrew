@@ -2,7 +2,7 @@
 // model.js = what a project is · path.js = flight maths · presets.js = ready-made moves
 // stage.js = 3D drawing · fly.js = flying by hand · exporters.js = files for drones · outline.js = model shapes
 
-import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, REPEATS, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration, bytesToBase64, base64ToBytes, modelIds, lookOf, FIGURES, HAIR_STYLES, HAIR_COLORS, SKIN_TONES } from './model.js';
+import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, REPEATS, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration, bytesToBase64, base64ToBytes, modelIds, lookOf, FIGURES, HAIR_STYLES, HAIR_COLORS, SKIN_TONES, GLASSES, OUTFITS } from './model.js';
 import { outlineFill } from './outline.js';
 import { clamp, poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, aimAt, thingAt, routeOf, groundAt, setWorld } from './path.js';
 import { TRANSITIONS, newScene, tidyFilm, sceneShots, sceneOf, sceneDuration, filmDuration, intoOf, endingOf, transitionLabel, overlayAt, moveShot, nudgeShot, moveScene, removeScene, roman } from './film.js';
@@ -237,7 +237,8 @@ function renderInspector() {
         const pick = (field, list, cur) => `<select data-c="thing.${field}">${list.map((o) => `<option value="${o.id}" ${o.id === cur ? 'selected' : ''}>${o.label}</option>`).join('')}</select>`;
         return row('Clothes', sw('color', COLORS, th.color)) + row('Figure', pick('figure', FIGURES, L.figure))
           + row('Hair', pick('hair', L.figure === 'man' ? HAIR_STYLES.slice().reverse() : HAIR_STYLES, L.hair)) + row('Hair colour', sw('hairColor', HAIR_COLORS, L.hairColor))
-          + row('Skin', sw('skin', SKIN_TONES, L.skin)) + row('Glasses', pick('glasses', [{ id: 'no', label: 'None' }, { id: 'yes', label: 'Round glasses' }], L.glasses ? 'yes' : 'no'));
+          + row('Skin', sw('skin', SKIN_TONES, L.skin)) + row('Glasses', pick('glasses', GLASSES, !L.glasses ? 'no' : L.frames === 'black' ? 'black' : 'yes'))
+          + (L.figure === 'woman' ? row('Outfit', pick('outfit', OUTFITS, L.outfit)) : '');
       })() : ''}
       ${th.kind === 'bee' ? '<p class="hint">Drawn about fifteen times life size, so a drone camera can find it.</p>' : ''}
       <p class="hint">Drag the arrows in the 3D view to move it.</p>
@@ -332,7 +333,8 @@ function applyField(f, el) {
     const th = thing(S.selThing);
     if (!th) return;
     if (name === 'figure') delete th.hair; // each figure starts with a hairstyle of its own
-    th[name] = name === 'name' ? v.trim() || KINDS[th.kind].label : name === 'pace' ? Number(v) : name === 'solid' || name === 'glasses' ? v === 'yes' : name === 'size' ? clamp(v || 1, 0.01, 1000)
+    if (name === 'glasses') { if (v === 'black') th.frames = 'black'; else delete th.frames; }
+    th[name] = name === 'name' ? v.trim() || KINDS[th.kind].label : name === 'pace' ? Number(v) : name === 'glasses' ? v !== 'no' : name === 'solid' ? v === 'yes' : name === 'size' ? clamp(v || 1, 0.01, 1000)
       : name === 'smooth' ? el.checked : name === 'delay' ? Math.max(0, v || 0) : v;
   } else if (group === 'pt') {
     const th = thing(S.selThing), q = th && (th.walk || [])[S.selWalk];

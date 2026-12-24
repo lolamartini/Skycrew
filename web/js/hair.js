@@ -142,10 +142,11 @@ function flower(T, c, s) { for (let i = 0; i < 5; i++) T.add(BALL, at(c.clone().
 const STYLES = {
   // Pulled up into a knot that is coming undone: stray ends, loose strands by the face, a scrunchie and a hair stick.
   bun(B, T, R) {
-    scalp(B, { line: hairline(50, 97, 118), grooves: 38, swirl: 0.15, puff: 0.008 });
+    scalp(B, { line: hairline(50, 97, 118), grooves: 38, swirl: 0.15, puff: 0.02 });
     wisps(B, R);
-    const c = P(180, 20, 0.295);
-    bun(B, R, c, 0.095, 8);
+    sweptFringe(B, R, 20, -66, 58, 11); // a full fringe swept to both sides of a parting, down to the brow
+    const c = P(180, 20, 0.305);
+    bun(B, R, c, 0.118, 12);
     scrunchie(T, P(180, 20, 0.228), 0.062);
     const stick = new THREE.CylinderGeometry(0.008, 0.005, 0.36, 6);
     T.add(stick, at(c.clone().add(new V3(0, 0.012, 0)), 1, 0.25, 0, 1.05)); T.add(BALL, at(c.clone().add(new V3(-0.156, 0.102, 0.0)), 0.018));
