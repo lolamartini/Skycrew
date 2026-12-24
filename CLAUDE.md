@@ -90,7 +90,7 @@ video, cabin, people and hair work; Lola then asked for main to be merged in. Th
     'collar' | 'scarf' | 'pinafore' | 'coat', women only); `GLASSES` and `OUTFITS` in `model.js`; both in the inspector. The
     extra hair colour and skin tone are appended to their lists, and defaults still pick from the first six hair
     colours and five skin tones, so existing people keep their looks. The `bun` style is fuller (bigger bun, puffier
-    scalp, a swept fringe) for everyone who wears it. Mira: `#3d261b` hair, `#e3b48c` skin, black frames, collar.
+    scalp, a swept fringe, and corkscrew wisps from `tendril` in `hair.js`: Lola likes "twisty whispys") for everyone who wears it. Mira: `#3d261b` hair, `#e3b48c` skin, black frames, collar.
     Sam: afro curls (Lola asked for them back) and the smart coat with pearls ("classier"). Seen in close-up portraits.
 - Not tested: on Lola's computer or any real GPU (speed with the new people and props is unknown), dragging shots
   with a real mouse (done with the test driver's drag), dragging a flying point's height arrow, wind with the new

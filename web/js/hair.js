@@ -115,6 +115,16 @@ function wisps(B, R, long = true) {
     lock(B, [P(sg * 26, 24, 0.223), P(sg * 46, 56, 0.229), a, new V3(a.x * 1.04, -0.09, a.z * 1.02), new V3(a.x * 1.0, -0.16, a.z * 1.12)], 0.014, { flat: 0.55, root: 0.7 });
   }
 }
+// A loose strand that leaves the head at (turn, down) and hangs `len` metres in a soft corkscrew, staying just
+// clear of the face and neck all the way down.
+function tendril(B, R, turn, down, len, w = 0.011, twist = 1) {
+  const top = P(turn, down, 0.232), u = new V3(top.x, 0, top.z).normalize(), t = new V3(-u.z, 0, u.x), pts = [P(turn * 0.8, Math.max(8, down - 26), 0.224), top], ph = R() * 6.28, N = 9;
+  for (let i = 1; i <= N; i++) {
+    const y = top.y - (len * i) / N, a = ph + i * 1.25 * twist, amp = 0.012 + 0.016 * (i / N), r = Math.max(0.125, Math.sqrt(Math.max(0, 0.04 - y * y))) + 0.028;
+    pts.push(new V3().addScaledVector(u, r + amp * Math.cos(a)).addScaledVector(t, amp * Math.sin(a)).setY(y));
+  }
+  lock(B, pts, w, { flat: 0.55, root: 0.7, segs: 30 });
+}
 // A bun coiled from three locks round a core, with stray ends sticking out of it.
 function bun(B, R, c, size, strays = 7) {
   const up = c.clone().normalize(), e1 = new V3(1, 0, 0).addScaledVector(up, -up.x).normalize(), e2 = new V3().crossVectors(up, e1);
@@ -143,7 +153,10 @@ const STYLES = {
   // Pulled up into a knot that is coming undone: stray ends, loose strands by the face, a scrunchie and a hair stick.
   bun(B, T, R) {
     scalp(B, { line: hairline(50, 97, 118), grooves: 38, swirl: 0.15, puff: 0.02 });
-    wisps(B, R);
+    wisps(B, R, false);
+    // twisty wisps that have escaped the bun: two by each cheek, one behind each ear, a few at the nape
+    for (const sg of [-1, 1]) { tendril(B, R, sg * 50, 60, 0.27, 0.012, sg); tendril(B, R, sg * 66, 66, 0.2, 0.009, -sg); tendril(B, R, sg * 104, 78, 0.17, 0.009, sg); tendril(B, R, sg * 152, 96, 0.13, 0.008, -sg); }
+    tendril(B, R, 180, 100, 0.1, 0.008);
     sweptFringe(B, R, 20, -66, 58, 11); // a full fringe swept to both sides of a parting, down to the brow
     const c = P(180, 20, 0.305);
     bun(B, R, c, 0.118, 12);
