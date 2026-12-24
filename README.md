@@ -23,10 +23,13 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   reorder them or move them between scenes, reorder scenes, and click the chip between two shots to choose the
   transition: cut, dissolve, dip to black or dip to white, and how long it takes. A scene can show its name as a
   title card.
-- **Build your set**: people (choose clothes, hair, skin and glasses), trees, cabins, cars, birds and bumblebees
-  that you drag around a meadow in the middle of the landscape.
+- **Build your set**: people, trees, log cabins, cars, birds and bumblebees you drag around a meadow in the middle
+  of the landscape. Give each person one of nine hairstyles (messy bun, long waves, plaits, space buns, curls…), a
+  hair colour, skin tone and glasses; they face the way they walk and swing their arms and legs. The cabin has
+  climbing roses and a porch, and its windows, lantern and fairy lights glow as the light goes.
 - **Bring your own 3D models**: import a `.glb` file exported from Unreal Engine, Blender or another 3D tool as a
-  prop or a whole backdrop. Scale it, turn it, and choose whether the flight check keeps the drone out of it.
+  prop or a whole backdrop. Scale it, turn it, and choose whether the flight check keeps the drone out of it. The
+  check follows the model's outline, so the drone can pass under an arch. Models are saved inside the film file.
 - **Wind**: switch on "Wind in the trees" and the forest sways. It is off to start with, because it makes Skycrew
   redraw all the time.
 - **Plan movement**: give a person, car, bird, bumblebee or imported model a route of points. Set the pace, a
@@ -54,6 +57,11 @@ the drone's camera will see, fly it yourself with a game controller if you like,
 - **Cut a flight into scenes**: put the playhead on a moment and press "Cut into two shots here".
 - **Watch the film**: ▶ Film plays every scene through the drone camera with its transitions and title cards;
   ▶ Scene plays only the scene you are in. Esc stops.
+- **Storyboard**: a strip of pictures above the timeline, one per shot of the scene you are in. Click a picture to
+  open that shot.
+- **Save a preview video**: the Video button plays the film once and records it as an MP4 (or WebM) file to share
+  or drop into an edit. It records as it plays, so a one-minute film takes one minute. The video has plain cuts:
+  transitions and title cards are not recorded yet.
 - **Flight check**: plain-language warnings when a move is too fast, too high, too low, too close to a person, or
   goes through a tree, a hillside or the forest, with the moment marked in red on the timeline.
 - **Export for a drone**: the open Skycrew flight plan (for your own drone software), a MAVLink waypoint file
@@ -68,7 +76,10 @@ Nothing to install.
 `python -m http.server --directory web 8780`.
 
 Your film is saved in the browser automatically. Use **Save** to keep a `.skycrew.json` file you can back up or share,
-and **Open** to load one.
+and **Open** to load one. A saved file includes any 3D models you imported, so it opens complete on another computer.
+
+If Skycrew feels slow, **Measure drawing speed** in the Scene panel tells you how long your computer takes to draw
+the picture (under 16 ms is smooth).
 
 ## Controls
 

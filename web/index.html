@@ -32,7 +32,7 @@
 <nav id="tabs" aria-label="Scenes"></nav>
 
 <main>
-  <section id="board" hidden></section>
+  <section id="filmboard" hidden></section>
   <aside id="left">
     <section>
       <h2><span>Shots in <b id="shots-title"></b></span> <button id="add-shot" class="mini primary">＋ New shot</button></h2>
@@ -75,6 +75,8 @@
     <button id="play-scene" title="Play the shots of this scene, with their transitions">▶ Scene</button>
     <button id="play-all" title="Play every scene, one after another, through the drone camera (Esc stops)">▶ Film</button>
     <button id="add-key" title="Add a keyframe at this moment (K)">＋ Keyframe</button>
+    <button id="board-toggle" title="Show or hide the storyboard: a picture of every shot">▦ Storyboard</button>
+    <button id="video" title="Save the film preview as a video file">🎞 Video</button>
     <button id="record" class="rec" hidden>● Record flight</button>
     <span id="pad-tools" hidden>
       <label class="padpick">Controller <select id="pad-layout" title="How the sticks work"></select></label>
@@ -83,9 +85,11 @@
     </span>
     <span id="pad-status"></span>
   </div>
+  <div id="board" aria-label="Storyboard"></div>
   <div id="timeline"></div>
 </footer>
 
+<div id="video-bar" hidden><div class="vb"><span class="vdot">●</span><span id="video-text">Recording the video</span><i><b id="video-fill"></b></i><button id="video-cancel" title="Stop and save nothing (Esc)">Cancel</button></div></div>
 <dialog id="dlg"></dialog>
 <script type="module" src="js/app.js"></script>
 </body>

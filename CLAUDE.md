@@ -10,9 +10,9 @@ plainly what you couldn't test. Lola uses she/her.
 
 - `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
-- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `outline.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
-- `stage.js` is the only file that touches three.js. Its speed rules are at the top of the file: draw only when
+- `stage.js` does all the drawing; `trees.js` and `hair.js` make shapes for it and are the only other files that use three.js. For `stage.js`: Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
   Lola asked for the engine to be fast: don't add per-frame work or allocations.
 - `app.js` is the interface. `light()` is the cheap update used while dragging; `commit()` records undo, saves to
@@ -40,8 +40,10 @@ plainly what you couldn't test. Lola uses she/her.
 
 Lola asked for a cinematic default film that tells a story, scene tabs, and a film dashboard with scene bundles
 and transitions; then, mid-task, for props, a motion editor ("even a bumblebee could have planned motion") and a
-lead character who is a woman with a messy bun and glasses. All built and seen working in a headless browser
-(86 maths checks pass; software rendering, so no speed readings).
+lead character who is a woman with a messy bun and glasses. It was built on a branch that lacked main's storyboard,
+video, cabin, people and hair work; Lola then asked for main to be merged in. The merge keeps main's cabin, people
+(`lookOf`) and hair, and both the storyboard strip and the Film board. Seen working together in a headless browser
+(94 maths checks pass; software rendering, so no speed readings).
 
 - `film.js` (pure): `project.scenes` = `[{ id, name, time, title }]`; every shot has `scene`; `project.shots` is
   kept in film order by `tidyFilm` (called in `commit` and on load; older films become one scene). `shot.into` =
@@ -55,19 +57,70 @@ lead character who is a woman with a messy bun and glasses. All built and seen w
   `y`, `delay`, `smooth`, `repeat` ('once' | 'loop' | 'ping'). `routeOf(th)` gives legs and arrival times and is
   cached per thing; `thingAt` returns `{ x, z, y, heading }`. `shot.clock` is the story clock: pass
   `t + shot.clock` wherever a time goes to `thingAt`/`aimAt`/`stage.setPose`/`stage.sync` (samples carry it as `w`).
-- New kinds in `KINDS`: `car`, `bird`, `bee` (`air`: has heights; `soft`: flight check ignores it). People have
-  `look { hair: 'short' | 'bun' | 'long' | 'none', hairColor, skin, glasses }`. Movers face their heading; things
-  face north at `turn` 0. `stage.js` rebuilds a thing's mesh when `sigOf(th)` changes.
+- New kinds in `KINDS`: `car`, `bird`, `bee` (`air`: has heights; `soft`: flight check ignores it). People use
+  main's `lookOf(thing)` fields (`figure`, `hair`, `hairColor`, `skin`, `glasses`); Mira has `hair: 'bun'` and
+  glasses. Movers face their heading; things face north at `turn` 0, except the cabin, whose porch faces south at
+  `turn` 0 (the example film's cabin has `turn: 270`, porch to the east). `stage.js` rebuilds a thing's mesh when
+  `sigOf(th)` changes. `thingAt` also returns `moving` and `dist`; `placeThings` uses them for the walking stride,
+  so people stand still while they wait. An outline is used by the flight check only for a model that stands still.
 - App: `S.sceneId` is the scene tab, `S.board` the Film board, `S.playAll` is `'film'`, `'scene'` or false.
-  `stage.snapshot(canvas)` copies the drone picture (thumbnails, dissolves); it draws a frame, so never call it
-  every frame. Thumbnails are made one per frame from `thumbQueue` only while the board is open.
+  Two picture-takers in `stage.js`: `snapshot(canvas, pose, aspect, t)` is main's queued one (storyboard strip);
+  `grab(canvas)` copies the drone picture as it is now (Film board thumbnails, dissolves) and draws a frame, so
+  never call it every frame. Two boards in `app.js`: `renderBoard` is the strip (`#board`, `body[data-board]`,
+  shows the shots of the current scene, takes no pictures while a film plays or records); `renderFilm` is the Film
+  board (`#filmboard`, `body[data-filmboard]`), with thumbnails made one per frame from `thumbQueue` while open.
+- Preview video records the picture only: plain cuts, no transitions or title cards (they are DOM overlays).
 - Not tested: on Lola's computer or any real GPU (speed with the new people and props is unknown), dragging shots
   with a real mouse (done with the test driver's drag), dragging a flying point's height arrow, wind with the new
-  props, 9:16 frames on the board, a real controller.
-- Known limits, also in DESIGN.md: dissolves melt from a still; people glide (no limb animation); a scene cannot
-  change location; the bee is drawn about fifteen times life size on purpose.
+  props, 9:16 frames on the board, a real controller, a whole-film video to the end (one shot was recorded, and a
+  film recording was started, crossed a shot change and was cancelled).
+- Known limits, also in DESIGN.md: dissolves melt from a still; a scene cannot change location; the bee is drawn about fifteen times life size on purpose.
 
-## Earlier status (2026-12-23, version 0.3, later the same day)
+## Earlier status (2026-12-23, after 0.3; built in a cloud session, not on Lola's PC)
+
+Tested there in headless Chromium with a software renderer (67 maths checks pass), using the real file pickers and
+real downloads through Playwright. Nothing below has run on Lola's computer yet.
+- Speed test: `stage.measure()` and "Measure drawing speed" in the Scene panel. Times 24 draws with a pixel read-back
+  after each, so it does not depend on animation frames. Reports both views, each alone, and with shadows. The
+  dialog has a line to copy. Lola has not run it yet: **the alpine valley's real number is still unknown**; if it is
+  over 16 ms, the first idea is splitting the instanced forests into sectors so trees behind the camera are skipped.
+- Storyboard: `#board` strip in the dock, `renderBoard` in `app.js`, `stage.snapshot(canvas, pose, aspect, t)`.
+  Pictures are taken mid-shot, one per frame, only when their signature changes. Toggle stored in `skycrew-board`.
+- Preview video: `videoDialog`/`startVideo`/`stopVideo` in `app.js`, `stage.setCapture({w, h})`. Real-time
+  `MediaRecorder`; produced a valid H.264 MP4 here (checked with ffprobe). Pauses when the tab is hidden. Not tested:
+  Lola's browser, WebM, 1920 size, opening the file in an editor.
+- Models in the film: `saveFilm`/`openFilm` write and read `models` (base64) in `.skycrew.json`; autosave and undo
+  never hold model data. Tested: save, open in a fresh profile, reload. Only with a 36-triangle archway.
+- Outline: `outline.js` (`outlineBuilder`, `outlineHit`, `modelHit`, `outlineFill`); `stage.addModel` returns
+  `shape`, stored on the thing; `checkShot` uses it when present, else the old box. A selected model shows the
+  outline as a coral cage. Old films get `shape` filled in when their model loads.
+- Log cabin (Lola: the box house was "lame"; then "cuter and more realistic, atmosphere and aura, feminine, vines
+  with flowers"): `cabin()` in `stage.js` builds one shared cabin inside the same 8 × 8 × 6 m box the flight check
+  uses: weathered logs with a grain texture, river-stone skirt, porch with posts and lantern, rose door with a
+  wreath, cream frames, rose shutters, curtains, flower boxes, climbing roses on every wall (`vine`), lavender bed,
+  fairy lights, mossy shingles, stone chimney. Four meshes. `cabinLight()` (called from `setTime`) raises the glow
+  of windows and lights, a warm tint on the logs, and additive halos and ground light as daylight goes. No real
+  lights were added, to keep the speed rules.
+  A ginger cat sits on the porch (Lola invited Claude to add a flair of its own); it is part of the cabin's shape.
+- People (Lola: "blobs", then "women by default", one with "a messy hair bun with cute glasses"): `lookOf(thing)`
+  in `model.js` (pure, tested) gives figure (woman unless `figure: 'man'`), hair (`long`, `bun`, `pony`, `bob`,
+  `crop`), `hairColor`, `skin`, `glasses`; anything not set is picked from the id. The inspector has all of them.
+  The demo film's Hero has the bun and round glasses; a film already saved in a browser keeps its people, with
+  looks picked from their ids. Walkers face their heading and swing arms and legs (`placeThings`, only when moving).
+  Seen in screenshots at golden hour and dusk; the walk was seen as a still only. 68 maths checks pass.
+- Hair (Lola: the first hair clipped into the head; she wants hair to have more detail than the rest of the
+  figure, "a flair of excess", and a suite of styles): `web/js/hair.js` (uses three.js, like `trees.js`).
+  `hairGeometry(style)` returns `{ hair, trim }`, built once per style and shared. Pieces: `scalp` (a shell always
+  outside the 0.2 m head, ending in a hairline, with grooves and a shine band in vertex greys), `lock` (tapering
+  ridged ribbons along a path), `bun`, `bow`, `flower`, `scrunchie`. Nine styles: `bun`, `long`, `pony`, `bob`,
+  `braids`, `buns`, `curls`, `pixie`, `crop`. Hair colour is the material colour (`hairMat`); `trim` (ribbons,
+  scrunchies, flowers, hair stick) takes the clothes colour. All nine seen from front and back in a line-up, with
+  no hair cutting into a head. Hair does not move when people walk, and the ponytail and plaits are stiff.
+- Movie-clip feature: designed in DESIGN.md ("Camera moves from a movie clip"), not built.
+- Ruko: waiting for Lola to give the exact model.
+- Still only Lola can check: DualSense, wind by eye, a real .glb, a real flight log, speed on her graphics card.
+
+## Earlier status (2026-12-23, version 0.3)
 
 Added on Lola's requests, all seen working in the in-app browser (60 maths checks pass):
 - Boulders (`rockGeometry`, `rockMaterial` in `trees.js`): noise plus flat cuts, smooth normals, 3 variants.

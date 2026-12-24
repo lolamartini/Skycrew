@@ -11,7 +11,8 @@ import { scenery, LOCATIONS, sunAt, timeName } from './js/terrain.js';
 import { PRESETS, defaults } from './js/presets.js';
 import { ADAPTERS, canRun } from './js/exporters.js';
 import { parseFlightLog, splitAt, smoothTolerance } from './js/flightlog.js';
-import { dimsOf, KINDS } from './js/model.js';
+import { dimsOf, KINDS, bytesToBase64, base64ToBytes, modelIds, lookOf } from './js/model.js';
+import { outlineBuilder, outlineHit, modelHit, outlineFill } from './js/outline.js';
 import { routeOf } from './js/path.js';
 import { tidyFilm, sceneShots, intoOf, endingOf, overlayAt, moveShot, nudgeShot, moveScene, removeScene, filmDuration, newScene } from './js/film.js';
 import { demoFilm, looksLikeOldDemo } from './js/demo.js';
@@ -221,10 +222,36 @@ try {
     setWorld(scenery(film.settings.location));
     const bad = film.shots.map((s) => [s.name, checkShot(sampleShot(s, film.things), film)]).filter((q) => q[1].length);
     ok('example film: 4 scenes, 12 shots, and every shot passes the flight check', film.scenes.length === 4 && film.shots.length === 12 && !bad.length, bad.map((q) => q[0] + ': ' + q[1][0].message).join(' | '));
-    ok('example film: Mira has a messy bun and glasses', mira.look.hair === 'bun' && mira.look.glasses === true);
+    ok('example film: Mira has a messy bun and glasses', lookOf(mira).hair === 'bun' && lookOf(mira).glasses && lookOf(mira).figure === 'woman');
     ok('example film: the story clock never runs backwards within a scene', film.scenes.every((sc) => sceneShots(film, sc.id).every((s, i, a) => !i || s.clock >= a[i - 1].clock)));
     ok('example film: an untouched old starter film is recognised, an edited one is not', !looksLikeOldDemo(film) && looksLikeOldDemo({ name: 'My first film', things: Array(9).fill({}), shots: [{ name: 'Orbit · Hero' }, { name: 'Reveal · Hero' }, { name: 'Follow · Runner' }] }));
     setWorld(null);
+  }
+  // model outlines and models inside a saved film
+  {
+    // an archway 10 m wide, 2 m deep, 6 m tall: two pillars 2 m wide and a 1 m thick beam across the top
+    const B = outlineBuilder(10, 2), box = (x0, x1, y0, y1) => {
+      const q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+      for (const z of [-1, 1]) { B.add(q[0][0], q[0][1], z, q[1][0], q[1][1], z, q[2][0], q[2][1], z); B.add(q[0][0], q[0][1], z, q[2][0], q[2][1], z, q[3][0], q[3][1], z); }
+      for (const y of [y0, y1]) { B.add(x0, y, -1, x1, y, -1, x1, y, 1); B.add(x0, y, -1, x1, y, 1, x0, y, 1); }
+    };
+    box(-5, -3, 0, 6); box(3, 5, 0, 6); box(-5, 5, 5, 6);
+    const arch = B.done();
+    ok('outline: an arch is solid in its pillars and beam, open underneath', outlineHit(arch, -4, 2, 0) && outlineHit(arch, 0, 5.5, 0) && !outlineHit(arch, 0, 2, 0) && !outlineHit(arch, 0, 8, 0), `${arch.nx}x${arch.nz}`);
+    ok('outline: the safety margin reaches a metre out, no further', outlineHit(arch, -2.4, 2, 0, 1) && !outlineHit(arch, -1.4, 2, 0, 1) && outlineHit(arch, 0, 4.3, 0, 1) && !outlineHit(arch, 0, 3.5, 0, 1));
+    ok('outline: fills much less than the box around it', outlineFill(arch) < 0.6 && outlineFill(arch) > 0.2, outlineFill(arch).toFixed(2));
+    const th = { id: 'a', kind: 'model', name: 'Arch', x: 20, z: 0, size: 2, turn: 0, dims: { h: 6, r: 5 }, shape: arch, solid: true };
+    ok('outline: follows the model when it is scaled and turned', modelHit(th, 0, 12, 4, 0) && !modelHit(th, 0, 20, 4, 0) && !modelHit({ ...th, turn: 90 }, 0, 12, 4, 0) && modelHit({ ...th, turn: 90 }, 0, 20, 4, -8) && modelHit({ ...th, turn: 90 }, 0, 20, 4, 8));
+    const A = emptyProject(); A.things.push(th);
+    const fly = (y, z0, z1) => checkShot(sampleShot({ lookAt: null, keys: [{ t: 0, x: 20, y, z: z0, yaw: 0, pitch: 0, focal: 24 }, { t: 6, x: 20, y, z: z1, yaw: 0, pitch: 0, focal: 24 }] }, A.things), A).filter((i) => i.kind === 'hit').length;
+    const under = fly(4, 15, -15), beam = fly(11, 15, -15), boxed = (() => { delete th.shape; const n = fly(4, 15, -15); th.shape = arch; return n; })();
+    ok('flight check: the drone may fly through the arch but not into its beam', under === 0 && beam === 1 && boxed === 1, `${under},${beam},${boxed}`);
+    const bytes = new Uint8Array(70000).map((_, i) => (i * 31 + 7) % 256), back = base64ToBytes(bytesToBase64(bytes));
+    ok('saved film: a model file survives the trip into text and back', back.length === bytes.length && back.every((v, i) => v === bytes[i]) && bytesToBase64(new Uint8Array([77, 97, 110])) === 'TWFu');
+    A.things.push({ ...th, id: 'b' }, { id: 'c', kind: 'model', model: 'm2' }); th.model = 'm1'; A.things[1].model = 'm1';
+    const la = lookOf({ id: 'abc123' }), lb = lookOf({ id: 'abc123', hair: 'bun', glasses: true, figure: 'man' });
+    ok('people: women by default, always the same for the same person, and choices win', la.figure === 'woman' && la.hair !== 'crop' && !la.glasses && JSON.stringify(la) === JSON.stringify(lookOf({ id: 'abc123' })) && lb.hair === 'bun' && lb.glasses && lb.figure === 'man' && lookOf({ id: 'x', figure: 'man' }).hair === 'crop', JSON.stringify(la));
+    ok('saved film: each model file is listed once', modelIds(A).join() === 'm1,m2');
   }
 } catch (e) { failed++; lines.push('FAIL  crashed: ' + (e.stack || e)); }
 

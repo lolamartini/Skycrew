@@ -2,6 +2,7 @@
 // Pure functions, no drawing, so they can be tested on their own (see web/tests.html).
 
 import { KINDS, dimsOf, shotDuration } from './model.js';
+import { modelHit } from './outline.js';
 
 // The landscape the flight happens in. Flat until a location is set (see terrain.js).
 let ground = () => 0, sceneryHit = null;
@@ -37,7 +38,7 @@ export function routeOf(th) {
   if (loop) P.push({ ...P[0] });
   const n = P.length, at = (i) => (loop ? P[(((i % (n - 1)) + n - 1) % (n - 1))] : P[clamp(i, 0, n - 1)]);
   const legs = [], arrive = [];
-  let T = 0, heading = null;
+  let T = 0, D = 0, heading = null;
   for (let i = 0; i < n - 1; i++) {
     const a = P[i], b = P[i + 1], v = Math.max(0.05, b.pace || usual), cuts = th.smooth && n > 2 ? 8 : 1, p0 = at(i - 1), p3 = at(i + 2);
     let prev = a;
@@ -46,8 +47,8 @@ export function routeOf(th) {
       const len = Math.hypot(q.x - prev.x, q.y - prev.y, q.z - prev.z);
       if (len > 1e-6) {
         if (Math.hypot(q.x - prev.x, q.z - prev.z) > 1e-6) heading = norm360(Math.atan2(q.x - prev.x, -(q.z - prev.z)) / DEG);
-        legs.push({ a: prev, b: q, t0: T, dt: len / v, heading });
-        T += len / v;
+        legs.push({ a: prev, b: q, t0: T, dt: len / v, heading, d0: D, len });
+        T += len / v; D += len;
       }
       prev = q;
     }
@@ -63,14 +64,15 @@ export function routeOf(th) {
 // it is moving in (null if it never moves).
 export function thingAt(th, t = 0) {
   const R = routeOf(th);
-  if (!R || !R.legs.length) return { x: th.x, z: th.z, y: th.y || 0, heading: null };
+  if (!R || !R.legs.length) return { x: th.x, z: th.z, y: th.y || 0, heading: null, moving: false, dist: 0 };
   let u = Math.max(0, t - (th.delay || 0)), back = false;
   if (th.repeat === 'loop') u %= R.total;
   else if (th.repeat === 'ping') { u %= 2 * R.total; if (u > R.total) { u = 2 * R.total - u; back = true; } }
   let lo = 0, hi = R.legs.length - 1;
   while (lo < hi) { const m = (lo + hi + 1) >> 1; if (R.legs[m].t0 <= u) lo = m; else hi = m - 1; }
   const g = R.legs[lo], f = Math.min(1, (u - g.t0) / g.dt);
-  return { x: g.a.x + (g.b.x - g.a.x) * f, z: g.a.z + (g.b.z - g.a.z) * f, y: g.a.y + (g.b.y - g.a.y) * f, heading: g.heading == null ? null : back ? norm360(g.heading + 180) : g.heading };
+  return { x: g.a.x + (g.b.x - g.a.x) * f, z: g.a.z + (g.b.z - g.a.z) * f, y: g.a.y + (g.b.y - g.a.y) * f, heading: g.heading == null ? null : back ? norm360(g.heading + 180) : g.heading,
+    moving: f < 1 && t > (th.delay || 0), dist: g.d0 + g.len * f }; // `dist`: metres travelled, for the walking stride
 }
 // The point on a thing the camera looks at (chest height on a person), at time t.
 export function aimAt(th, t = 0) {
@@ -194,7 +196,13 @@ export function checkShot(samples, project) {
         msg: (p) => `Too close to ${th.name}: ${f1(-p)} m (keep at least ${settings.safeDistance} m from people).` });
     } else {
       const r = k.r * sz + 1;
-      tests.push({ kind: 'hit', v: (s) => { const p = thingAt(th, when(s)), base = ground(p.x, p.z) + p.y; return Math.abs(s.x - p.x) < r && Math.abs(s.z - p.z) < r && s.y < base + k.h * sz + 1 && (p.y < 1 || s.y > base - 1) ? 1 : 0; },
+      // An imported model with an outline (standing still) is tested against its real shape; everything else is an
+      // upright box that moves with the thing.
+      const base0 = ground(th.x, th.z), reach = Math.hypot(r, r), still = !(th.walk && th.walk.length) && !(th.y > 0);
+      const inside = th.kind === 'model' && th.shape && still
+        ? (s) => Math.abs(s.x - th.x) < reach && Math.abs(s.z - th.z) < reach && modelHit(th, base0, s.x, s.y, s.z, 1)
+        : (s) => { const p = thingAt(th, when(s)), base = ground(p.x, p.z) + p.y; return Math.abs(s.x - p.x) < r && Math.abs(s.z - p.z) < r && s.y < base + k.h * sz + 1 && (p.y < 1 || s.y > base - 1); };
+      tests.push({ kind: 'hit', v: (s) => (inside(s) ? 1 : 0),
         bad: (v) => v > 0, msg: () => `The path goes through ${th.name}. Move a keyframe around or above it.` });
     }
   }

@@ -1,8 +1,9 @@
 // Skycrew app: the screen (lists, inspector, timeline, dialogs) and the glue between the pieces.
 // model.js = what a project is · path.js = flight maths · presets.js = ready-made moves
-// stage.js = 3D drawing · fly.js = flying by hand · exporters.js = files for drones
+// stage.js = 3D drawing · fly.js = flying by hand · exporters.js = files for drones · outline.js = model shapes
 
-import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, REPEATS, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration } from './model.js';
+import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, REPEATS, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration, bytesToBase64, base64ToBytes, modelIds, lookOf, FIGURES, HAIR_STYLES, HAIR_COLORS, SKIN_TONES } from './model.js';
+import { outlineFill } from './outline.js';
 import { clamp, poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, aimAt, thingAt, routeOf, groundAt, setWorld } from './path.js';
 import { TRANSITIONS, newScene, tidyFilm, sceneShots, sceneOf, sceneDuration, filmDuration, intoOf, endingOf, transitionLabel, overlayAt, moveShot, nudgeShot, moveScene, removeScene, roman } from './film.js';
 import { demoFilm, looksLikeOldDemo } from './demo.js';
@@ -30,6 +31,7 @@ try { Object.assign(PAD, JSON.parse(localStorage.getItem('skycrew-pad')) || {});
 if (!LAYOUTS[PAD.layout]) PAD.layout = 'game';
 // Wind is also a per-computer choice: it makes Skycrew redraw continuously, which slower computers may not like.
 const WIND = { on: localStorage.getItem('skycrew-wind') === 'on' }; // off unless switched on
+const BOARD = { on: localStorage.getItem('skycrew-board') !== 'off' }; // the storyboard strip, shown unless hidden
 const savePad = () => { try { localStorage.setItem('skycrew-pad', JSON.stringify(PAD)); } catch { /* not saved, still works */ } renderChrome(); };
 const PAD_ART = `<svg viewBox="0 0 200 120" aria-hidden="true"><path d="M52 22h96c22 0 34 16 40 44 5 24 4 44-10 44-12 0-18-12-28-26H50c-10 14-16 26-28 26-14 0-15-20-10-44 6-28 18-44 40-44z" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.55)" stroke-width="2"/>
   <rect x="36" y="10" width="34" height="9" rx="4" class="hl"/><rect x="130" y="10" width="34" height="9" rx="4" class="hl"/>
@@ -137,7 +139,7 @@ function renderAll() {
   $('#proj-name').value = S.project.name;
   $('#aspect').value = S.project.settings.aspect;
   $('#undo').disabled = hi <= 0; $('#redo').disabled = hi >= history.length - 1;
-  renderTabs(); if (S.board) renderBoard(); renderShots(); renderThings(); renderScene(); renderInspector(); renderChecks(); renderTimeline(); renderChrome();
+  renderTabs(); if (S.board) renderFilm(); renderShots(); renderBoard(); renderThings(); renderScene(); renderInspector(); renderChecks(); renderTimeline(); renderChrome();
 }
 function renderShots() {
   $('#shots-title').textContent = scene().name;
@@ -149,6 +151,38 @@ function renderShots() {
       <span class="dot ${n ? 'bad' : 'ok'}" title="${n ? n + ' thing' + (n > 1 ? 's' : '') + ' to fix' : 'Looks flyable'}"></span>
       <button class="x" data-dup="${s.id}" title="Duplicate">⧉</button><button class="x" data-del="${s.id}" title="Delete shot">✕</button></div>`;
   }).join('') || '<p class="hint">No shots in this scene yet. Press <b>＋ New shot</b> to pick a camera move.</p>';
+}
+// The storyboard: one picture per shot, taken through the drone camera halfway through the shot.
+// A picture is only retaken when something it shows has changed, and the stage takes them one per frame.
+const boardPics = new Map();
+function renderBoard() { 
+  const el = $('#board'), p = S.project, a = aspectOf(p), h = 54, w = Math.round(clamp(h * a, 30, 150));
+  document.body.dataset.board = BOARD.on ? 'on' : 'off';
+  if (!BOARD.on) return;
+  const list = sceneShots(p, scene().id);
+  const world = JSON.stringify([p.things, p.settings.location, scene().time, p.settings.aspect, modelIds(p).map((id) => stage.hasModel(id))]);
+  const live = new Set();
+  for (const sh of p.shots) live.add(sh.id);
+  el.replaceChildren(...list.map((sh, i) => {
+    let pic = boardPics.get(sh.id);
+    if (!pic) { pic = { canvas: document.createElement('canvas'), sig: '' }; boardPics.set(sh.id, pic); }
+    const sig = JSON.stringify([sh.keys, sh.lookAt, sh.clock || 0]) + world;
+    if (sig !== pic.sig && !S.playAll && !S.video) { // never while a film plays or records: a picture costs a draw
+      pic.sig = sig;
+      pic.canvas.width = w * 2; pic.canvas.height = h * 2;
+      pic.canvas.style.width = w + 'px'; pic.canvas.style.height = h + 'px';
+      const t = shotDuration(sh) / 2;
+      if (sh.keys.length) stage.snapshot(pic.canvas, poseAt(sh, t, p.things), a, t + (sh.clock || 0));
+    }
+    const n = (derived.get(sh.id) || { issues: [] }).issues.length, b = document.createElement('button');
+    b.className = 'cell' + (sh.id === S.shotId ? ' on' : ''); b.dataset.shot = sh.id;
+    b.title = `${sh.name}: the drone camera halfway through the shot${n ? `. ${n} thing${n > 1 ? 's' : ''} to fix` : ''}`;
+    b.innerHTML = `<span class="cap"><b>${i + 1}</b><span class="nm">${esc(sh.name)}</span><span class="dot ${n ? 'bad' : 'ok'}"></span></span><em>${f1(shotDuration(sh))}s</em>`;
+    b.prepend(pic.canvas);
+    return b;
+  }));
+  if (!list.length) el.innerHTML = '<p class="hint">No shots in this scene yet. Each shot you make appears here as a picture.</p>';
+  for (const id of boardPics.keys()) if (!live.has(id)) boardPics.delete(id);
 }
 function renderThings() {
   $('#things').innerHTML = S.project.things.map((t) => `<div class="card slim ${t.id === S.selThing ? 'on' : ''}" data-thing="${t.id}">
@@ -162,7 +196,8 @@ function renderScene() {
     ${row('Light in this scene', `<input type="range" id="tod" min="5" max="19.5" step="0.05" value="${sc.time}"><output>${timeName(sc.time)}</output>`)}
     <label class="onoff" title="When the film plays, the scene's name appears over its first shot for a few seconds."><input type="checkbox" id="scene-title" ${sc.title ? 'checked' : ''}> Show its name as a title</label>
     ${row('Location (whole film)', `<select id="loc">${Object.entries(LOCATIONS).map(([id, L]) => `<option value="${id}" ${id === st.location ? 'selected' : ''}>${L.name}</option>`).join('')}</select>`)}
-    <label class="onoff" title="Trees sway. Turn it off if Skycrew feels slow or your laptop gets warm."><input type="checkbox" id="wind" ${WIND.on ? 'checked' : ''}> Wind in the trees</label>`;
+    <label class="onoff" title="Trees sway. Turn it off if Skycrew feels slow or your laptop gets warm."><input type="checkbox" id="wind" ${WIND.on ? 'checked' : ''}> Wind in the trees</label>
+    <button id="speed" class="mini quiet" title="Times how long this computer takes to draw the picture">⏱ Measure drawing speed</button>`;
 }
 
 // ---------------------------------------------------------------- inspector
@@ -182,23 +217,28 @@ function renderInspector() {
   const p = S.project, sh = shot(), d = p.drone, th = thing(S.selThing);
   let h = '';
   if (th) {
-    const K = KINDS[th.kind], pts = th.walk || [], R = routeOf(th), look = { hair: 'short', hairColor: HAIR_COLORS[0], skin: SKINS[1], glasses: false, ...(th.look || {}) };
+    const K = KINDS[th.kind], pts = th.walk || [], R = routeOf(th);
     const canMove = th.kind !== 'tree' && th.kind !== 'block', pt = S.selWalk != null ? pts[S.selWalk] : null;
     const swatches = (attr, list, cur) => `<span class="swatches">${list.map((c) => `<button class="sw ${c === cur ? 'on' : ''}" ${attr}="${c}" style="background:${c}"></button>`).join('')}</span>`;
     h += `<section><h2>${K.icon} ${K.label}</h2>
       ${row('Name', `<input type="text" data-c="thing.name" value="${esc(th.name)}">`)}
       ${th.kind === 'model' ? `${num('thing.size', 'Scale', th.size || 1, 0.01, 1000, 0.1, '×')}
         ${row('Flight check', `<select data-c="thing.solid"><option value="yes" ${th.solid !== false ? 'selected' : ''}>Keep the drone out of it</option><option value="no" ${th.solid === false ? 'selected' : ''}>Ignore it (a backdrop)</option></select>`)}
-        <p class="hint">${f1(dimsOf(th).r * 2 * (th.size || 1))} m across and ${f1(dimsOf(th).h * (th.size || 1))} m tall. The flight check treats it as a box that size.</p>
-        ${stage.hasModel(th.model) ? '' : `<p class="warn">The file for this model (${esc(th.file || 'unknown')}) isn't on this computer, so it shows as a coral outline.</p><button data-act="relink">Choose the file again</button>`}`
+        <p class="hint">${f1(dimsOf(th).r * 2 * (th.size || 1))} m across and ${f1(dimsOf(th).h * (th.size || 1))} m tall. ${th.shape
+          ? `The flight check follows its outline (the coral cage), which fills about ${Math.max(1, Math.round(outlineFill(th.shape) * 100))}% of the box around it, so the drone may pass through gaps and under arches.`
+          : 'The flight check treats it as a box that size. Choose the file again to give it a closer outline.'}</p>
+        ${stage.hasModel(th.model) ? '' : `<p class="warn">The file for this model (${esc(th.file || 'unknown')}) isn't on this computer, so it shows as a coral outline.</p>`}<button data-act="relink">Choose the file again</button>`
     : slider('thing.size', 'Size', th.size || 1, 0.5, 3, 0.1, outText['thing.size'](th.size || 1))}
       ${th.kind !== 'tree' && (!pts.length || th.kind === 'model') ? slider('thing.turn', th.kind === 'model' ? 'Turn' : 'Facing', th.turn || 0, 0, 359, 1, th.kind === 'model' ? outText['thing.turn'](th.turn || 0) : outText['key.yaw'](th.turn || 0)) : ''}
       ${K.air ? slider('thing.y', 'Height', th.y || 0, 0, 60, 0.1, outText['thing.y'](th.y || 0)) : ''}
-      ${th.kind === 'person' || th.kind === 'car' ? row(th.kind === 'car' ? 'Paint' : 'Clothes', swatches('data-color', COLORS, th.color)) : ''}
-      ${th.kind === 'person' ? `${row('Hair', `<select data-c="look.hair">${Object.entries(HAIRS).map(([id, name]) => `<option value="${id}" ${id === look.hair ? 'selected' : ''}>${name}</option>`).join('')}</select>`)}
-        ${look.hair === 'none' ? '' : row('Hair colour', swatches('data-hair', HAIR_COLORS, look.hairColor))}
-        ${row('Skin', swatches('data-skin', SKINS, look.skin))}
-        <label class="onoff"><input type="checkbox" data-c="look.glasses" ${look.glasses ? 'checked' : ''}> Wears glasses</label>` : ''}
+      ${th.kind === 'car' ? row('Paint', `<span class="swatches">${COLORS.map((c) => `<button class="sw ${c === th.color ? 'on' : ''}" data-color="${c}" data-field="color" style="background:${c}"></button>`).join('')}</span>`) : ''}
+      ${th.kind === 'person' ? (() => {
+        const L = lookOf(th), sw = (field, list, cur) => `<span class="swatches">${list.map((c) => `<button class="sw ${c === cur ? 'on' : ''}" data-color="${c}" data-field="${field}" style="background:${c}"></button>`).join('')}</span>`;
+        const pick = (field, list, cur) => `<select data-c="thing.${field}">${list.map((o) => `<option value="${o.id}" ${o.id === cur ? 'selected' : ''}>${o.label}</option>`).join('')}</select>`;
+        return row('Clothes', sw('color', COLORS, th.color)) + row('Figure', pick('figure', FIGURES, L.figure))
+          + row('Hair', pick('hair', L.figure === 'man' ? HAIR_STYLES.slice().reverse() : HAIR_STYLES, L.hair)) + row('Hair colour', sw('hairColor', HAIR_COLORS, L.hairColor))
+          + row('Skin', sw('skin', SKIN_TONES, L.skin)) + row('Glasses', pick('glasses', [{ id: 'no', label: 'None' }, { id: 'yes', label: 'Round glasses' }], L.glasses ? 'yes' : 'no'));
+      })() : ''}
       ${th.kind === 'bee' ? '<p class="hint">Drawn about fifteen times life size, so a drone camera can find it.</p>' : ''}
       <p class="hint">Drag the arrows in the 3D view to move it.</p>
       ${canMove ? `<h2 class="sub2">Movement</h2>
@@ -291,11 +331,9 @@ function applyField(f, el) {
   } else if (group === 'thing') {
     const th = thing(S.selThing);
     if (!th) return;
-    th[name] = name === 'name' ? v.trim() || KINDS[th.kind].label : name === 'pace' ? Number(v) : name === 'solid' ? v === 'yes' : name === 'size' ? clamp(v || 1, 0.01, 1000)
+    if (name === 'figure') delete th.hair; // each figure starts with a hairstyle of its own
+    th[name] = name === 'name' ? v.trim() || KINDS[th.kind].label : name === 'pace' ? Number(v) : name === 'solid' || name === 'glasses' ? v === 'yes' : name === 'size' ? clamp(v || 1, 0.01, 1000)
       : name === 'smooth' ? el.checked : name === 'delay' ? Math.max(0, v || 0) : v;
-  } else if (group === 'look') {
-    const th = thing(S.selThing);
-    if (th) th.look = { ...(th.look || {}), [name]: name === 'glasses' ? el.checked : v };
   } else if (group === 'pt') {
     const th = thing(S.selThing), q = th && (th.walk || [])[S.selWalk];
     if (!q) return;
@@ -458,13 +496,18 @@ const modelStore = (mode, fn) => new Promise((res, rej) => {
   o.onerror = () => rej(o.error);
   o.onsuccess = () => { const tx = o.result.transaction('models', mode), rq = fn(tx.objectStore('models')); tx.oncomplete = () => res(rq.result); tx.onerror = () => rej(tx.error); };
 });
-const asked = new Set();
+const asked = new Set(), loose = new Map(); // `loose`: model files the browser refused to store, kept for this visit only
 // Fetch any models the film uses that aren't on screen yet.
 function ensureModels() {
   for (const th of S.project.things) {
     if (th.kind !== 'model' || asked.has(th.model) || stage.hasModel(th.model)) continue;
     asked.add(th.model);
-    modelStore('readonly', (s) => s.get(th.model)).then((buf) => buf && stage.addModel(th.model, buf)).then((d) => { if (d) full(); }).catch(() => {});
+    const id = th.model;
+    modelStore('readonly', (s) => s.get(id)).then((buf) => buf && stage.addModel(id, buf)).then((d) => {
+      if (!d) return;
+      for (const q of S.project.things) if (q.model === id && !q.shape) q.shape = d.shape; // films from before outlines existed
+      full();
+    }).catch(() => {});
   }
 }
 async function importModel(file) {
@@ -474,11 +517,11 @@ async function importModel(file) {
     const d = await stage.addModel(id, buffer);
     asked.add(id);
     let kept = true;
-    try { await modelStore('readwrite', (s) => s.put(buffer, id)); } catch { kept = false; }
-    if (again) { again.dims = { h: d.h, r: d.r }; again.file = file.name; }
+    try { await modelStore('readwrite', (s) => s.put(buffer, id)); loose.delete(id); } catch { kept = false; loose.set(id, buffer); }
+    if (again) { for (const q of S.project.things) if (q.model === id) { q.dims = { h: d.h, r: d.r }; q.shape = d.shape; q.file = file.name; } }
     else {
       const big = d.r > 25, n = S.project.things.filter((t) => t.kind === 'model').length + 1, a = S.project.things.length * 2.4, far = d.r + 6 + n * 2;
-      const t = { id: uid(), kind: 'model', name: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || `3D model ${n}`, x: big ? 0 : r2(Math.cos(a) * far), z: big ? 0 : r2(Math.sin(a) * far), size: 1, turn: 0, model: id, file: file.name, dims: { h: d.h, r: d.r }, solid: !big };
+      const t = { id: uid(), kind: 'model', name: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || `3D model ${n}`, x: big ? 0 : r2(Math.cos(a) * far), z: big ? 0 : r2(Math.sin(a) * far), size: 1, turn: 0, model: id, file: file.name, dims: { h: d.h, r: d.r }, shape: d.shape, solid: !big };
       S.project.things.push(t); S.selThing = t.id; S.selKey = null;
     }
     S.relink = null; commit();
@@ -486,9 +529,43 @@ async function importModel(file) {
   } catch { S.relink = null; toast("Skycrew couldn't read that model. It needs a .glb file (glTF binary) without Draco or Meshopt compression."); }
 }
 
-function download(name, text) {
+// A saved film carries its 3D models inside it (as text), so it opens complete on another computer.
+async function saveFilm() {
+  const p = S.project, json = JSON.stringify(p, null, 1), parts = [json.slice(0, json.lastIndexOf('}')).trimEnd()], missing = [];
+  let n = 0, bytes = 0;
+  for (const id of modelIds(p)) {
+    const th = p.things.find((t) => t.model === id);
+    let buf = loose.get(id);
+    try { buf = buf || await modelStore('readonly', (s) => s.get(id)); } catch { /* treated as missing */ }
+    if (!buf) { missing.push(th.file || th.name); continue; }
+    parts.push(`${n++ ? ',' : ',\n "models": {'}\n  ${JSON.stringify(id)}: {"file": ${JSON.stringify(th.file || '')}, "data": "`, bytesToBase64(new Uint8Array(buf)), '"}');
+    bytes += buf.byteLength;
+  }
+  parts.push(n ? '\n }\n}' : '\n}');
+  download((p.name.replace(/[^\w\- ]+/g, '').trim() || 'film') + '.skycrew.json', parts);
+  toast(`Saved to your Downloads folder${n ? `, with ${n} 3D model${n > 1 ? 's' : ''} inside (${f1(bytes / 1048576)} MB)` : ''}.${missing.length ? ` Not included, because the file isn't on this computer: ${missing.join(', ')}.` : ''}`);
+}
+async function openFilm(file) {
+  try {
+    const p = JSON.parse(await file.text()), packed = p.models || {};
+    delete p.models; // the files go to this browser's storage; the film itself stays small
+    if (!validProject(p)) throw new Error('not a Skycrew film');
+    let n = 0, bad = 0;
+    for (const [id, m] of Object.entries(packed)) {
+      try {
+        const buffer = base64ToBytes(m.data).buffer;
+        if (!stage.hasModel(id)) await stage.addModel(id, buffer);
+        asked.add(id); n++;
+        try { await modelStore('readwrite', (s) => s.put(buffer, id)); } catch { loose.set(id, buffer); }
+      } catch { bad++; }
+    }
+    loadProject(p, `Opened ${p.name}${n ? ` with ${n} 3D model${n > 1 ? 's' : ''}` : ''}.${bad ? ` ${bad} model${bad > 1 ? 's' : ''} inside it could not be read.` : ''} Undo brings the old film back.`);
+  } catch { toast("That file isn't a Skycrew film (.skycrew.json)."); }
+}
+
+function download(name, data) { // text, a list of text pieces, or a Blob
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob(Array.isArray(data) ? data : [data], { type: 'application/octet-stream' }));
   a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
@@ -537,6 +614,8 @@ dlg.addEventListener('change', (e) => {
 dlg.addEventListener('click', (e) => {
   const tile = e.target.closest('[data-preset]'), create = e.target.closest('[data-create]'), run = e.target.closest('[data-run]');
   if (tile) return presetDialog(tile.dataset.preset);
+  if (e.target.closest('[data-copy]')) { const box = $('#speed-line'); box.select(); (navigator.clipboard ? navigator.clipboard.writeText(box.value) : Promise.reject()).then(() => toast('Copied.'), () => toast('Select the line and press Ctrl+C.')); return; }
+  if (e.target.closest('[data-video]')) { const a = [$('#v-scope').value, Number($('#v-size').value), $('#v-type').value]; dlg.close(); startVideo(...a); return; }
   if (e.target.closest('[data-log]')) { dlg.close(); $('#logfile').click(); return; }
   if (e.target.closest('[data-blank]')) {
     const sh = { id: uid(), scene: S.sceneId, name: `Shot ${S.project.shots.length + 1}`, lookAt: null, keys: [] };
@@ -573,17 +652,106 @@ function exportDialog() {
     <p class="warn">Skycrew has not been flown on a real drone yet. Try every file in a simulator first, keep the drone in sight, and follow your local flying rules. North in Skycrew is true north on the map.</p>`);
 }
 
+// How fast this computer draws the picture. The stage times real draws, so the answer does not depend on the
+// screen's refresh rate or on whether the window is being throttled.
+function speedDialog() {
+  toast('Measuring…');
+  setTimeout(() => {
+    const m = stage.measure();
+    if (!m) return toast('Nothing to measure yet.');
+    const fine = m.both <= 16, okMove = m.moving <= 16;
+    const line = `Skycrew speed: ${m.location}, ${m.both} ms both views (director ${m.director}, drone ${m.drone}, moving ${m.moving}), ${m.width}×${m.height} px at ×${m.pixelRatio}, ${Math.round(m.triangles / 1000)}k triangles, wind ${WIND.on ? 'on' : 'off'}, ${m.gpu}`;
+    openDialog(`<h1>Drawing speed</h1><p class="sub">${esc(m.location)}, as it is on screen now (${m.width} × ${m.height} pixels).</p>
+      <div class="speed ${fine ? 'good' : 'slow'}"><b>${m.both} ms</b><span>to draw both views once. ${fine ? `Comfortable: under the 16 ms a screen allows at 60 pictures a second.` : `Over the 16 ms a screen allows at 60 pictures a second, so movement will look less smooth (about ${Math.round(1000 / m.both)} pictures a second).`}</span></div>
+      <div class="form">
+        ${row("Director's view alone", `<em class="wide">${m.director} ms</em>`)}
+        ${row('Drone camera alone', `<em class="wide">${m.drone} ms</em>`)}
+        ${row('While things move', `<em class="wide">${m.moving} ms, shadows redrawn too${okMove ? '' : ' (over 16 ms)'}</em>`)}
+        ${row('Scene', `<em class="wide">${Math.round(m.triangles / 1000).toLocaleString()} thousand triangles</em>`)}
+        ${row('Graphics', `<em class="wide">${esc(m.gpu)}</em>`)}
+      </div>
+      <p class="hint">Each number is the middle one of 24 timed draws. A smaller window draws faster. Skycrew only draws when something changes, so this matters while you play, fly or drag.</p>
+      <textarea id="speed-line" readonly rows="3">${esc(line)}</textarea>
+      <div class="buttons"><span class="grow"></span><button data-copy>Copy this line</button><button class="primary" data-close>Done</button></div>`);
+  }, 60);
+}
+
+// ---------------------------------------------------------------- preview video
+// The film is played once through the drone camera while the browser records the picture into a video file.
+// It records in real time, so a one-minute film takes one minute.
+const VIDEO_TYPES = [['video/mp4;codecs=avc1.640028', 'mp4', 'MP4 (plays almost everywhere)'], ['video/mp4', 'mp4', 'MP4 (plays almost everywhere)'], ['video/webm;codecs=vp9', 'webm', 'WebM'], ['video/webm', 'webm', 'WebM']];
+const videoTypes = () => (window.MediaRecorder ? VIDEO_TYPES.filter((v, i, all) => MediaRecorder.isTypeSupported(v[0]) && all.findIndex((q) => q[1] === v[1] && MediaRecorder.isTypeSupported(q[0])) === i) : []);
+const videoSize = (long, a) => { const even = (v) => Math.max(2, Math.round(v / 2) * 2); return a >= 1 ? { w: long, h: even(long / a) } : { w: even(long * a), h: long }; };
+function videoDialog() {
+  const p = S.project, sh = shot(), a = aspectOf(p), types = videoTypes(), total = filmDuration(p);
+  if (!p.shots.some((s) => s.keys.length > 1)) return toast('Make a shot first: there is nothing to film yet.');
+  const size = (long) => { const z = videoSize(long, a); return `<option value="${long}">${z.w} × ${z.h}${long === 1280 ? ' (HD, smaller file)' : ' (Full HD)'}</option>`; };
+  openDialog(`<h1>Save a preview video</h1><p class="sub">The film as the drone camera sees it, as a video file you can share or drop into an edit.</p>
+    ${types.length ? `<div class="form">
+      ${row('Film', `<select id="v-scope"><option value="film">The whole film: ${p.shots.length} shot${p.shots.length > 1 ? 's' : ''}, ${fmtT(total)}</option>${sh && sh.keys.length > 1 ? `<option value="shot">This shot only: ${esc(sh.name)}, ${fmtT(shotDuration(sh))}</option>` : ''}</select>`)}
+      ${row('Picture', `<select id="v-size">${size(1280)}${size(1920)}</select>`)}
+      ${row('File type', `<select id="v-type">${types.map((t) => `<option value="${t[0]}">${t[2]}</option>`).join('')}</select>`)}</div>
+      <p class="hint">Skycrew plays the film once and records it as it plays, so this takes as long as the film. Keep this window in front until it finishes; recording pauses if you switch away. The video shows the picture only, without the frame lines or numbers${WIND.on ? '' : ', and the trees stand still unless Wind is on'}.</p>
+      <div class="buttons"><span class="grow"></span><button class="primary" data-video>● Record the video</button></div>`
+    : '<p class="warn">This browser cannot record video. A current Chrome, Edge or Firefox can.</p>'}`);
+}
+function startVideo(scope, long, type) {
+  const p = S.project, size = videoSize(long, aspectOf(p)), kind = VIDEO_TYPES.find((v) => v[0] === type);
+  if (S.mode === 'fly') setMode('plan');
+  const first = scope === 'film' ? p.shots[0] : shot();
+  S.shotId = first.id; S.selKey = null; S.selThing = null; S.selWalk = null; S.t = 0; S.playing = false; S.playAll = scope === 'film' ? 'film' : false; S.board = false; fixSelection();
+  const total = scope === 'film' ? filmDuration(p) : shotDuration(first);
+  const v = S.video = { chunks: [], total, done: 0, size, ext: kind[1], cancelled: false, view: S.view };
+  setView('drone'); stage.setCapture(size); full();
+  document.body.dataset.video = 'on';
+  $('#video-bar').hidden = false;
+  try {
+    v.rec = new MediaRecorder(stage.canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: long > 1280 ? 16e6 : 9e6 });
+  } catch { endVideo(); return toast('This browser could not start recording that kind of video. Try the other file type.'); }
+  v.rec.ondataavailable = (e) => { if (e.data.size) v.chunks.push(e.data); };
+  v.rec.onstop = () => {
+    const blob = new Blob(v.chunks, { type: type.split(';')[0] }), ok = !v.cancelled && blob.size > 0;
+    endVideo();
+    if (ok) { download(`${p.name.replace(/[^\w\- ]+/g, '').trim() || 'film'}${scope === 'film' ? '' : ' - ' + first.name.replace(/[^\w\- ]+/g, '').trim()}.${v.ext}`, blob); toast(`Video saved to your Downloads folder: ${fmtT(total)}, ${f1(blob.size / 1048576)} MB.`); }
+    else toast(v.cancelled ? 'Recording cancelled. Nothing was saved.' : 'The recording came out empty. Try the other file type.');
+  };
+  // let the first picture reach the screen before the recorder starts, so the video does not open on black
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (S.video !== v) return; v.rec.start(1000); S.playing = true; S.poseDirty = true; }));
+}
+function stopVideo(cancelled) {
+  const v = S.video;
+  if (!v || v.stopping) return;
+  v.stopping = true; v.cancelled = cancelled; S.playing = false; S.playAll = false;
+  if (v.rec.state === 'inactive') return void (cancelled ? (endVideo(), toast('Recording cancelled. Nothing was saved.')) : v.rec.onstop());
+  setTimeout(() => v.rec.stop(), cancelled ? 0 : 350); // hold the last picture for a moment
+}
+function endVideo() {
+  const v = S.video;
+  S.video = null; S.playing = false; S.playAll = false;
+  delete document.body.dataset.video;
+  $('#video-bar').hidden = true;
+  stage.setCapture(null);
+  if (v) setView(v.view);
+  full();
+}
+document.addEventListener('visibilitychange', () => {
+  const v = S.video;
+  if (!v || v.stopping || v.rec.state === 'inactive') return;
+  if (document.hidden) { v.rec.pause(); v.resume = S.playing; S.playing = false; } else { v.rec.resume(); S.playing = v.resume !== false; }
+});
+
 // ---------------------------------------------------------------- chrome (buttons, labels, overlays)
 
 function renderChrome() {
   const fly_ = S.mode === 'fly', a = aspectOf(S.project), pip = $('#pip');
   for (const b of document.querySelectorAll('#mode button')) b.classList.toggle('on', b.dataset.mode === S.mode);
   document.body.dataset.mode = S.mode; document.body.dataset.view = S.view;
-  document.body.dataset.film = S.playAll ? 'on' : 'off'; document.body.dataset.board = S.board ? 'on' : 'off';
-  $('#board').hidden = !S.board;
+  document.body.dataset.film = S.playAll ? 'on' : 'off'; document.body.dataset.filmboard = S.board ? 'on' : 'off';
+  $('#filmboard').hidden = !S.board;
   $('#play').textContent = S.playing ? '⏸' : '▶';
   $('#play').disabled = $('#rewind').disabled = $('#play-all').disabled = $('#play-scene').disabled = fly_;
   $('#record').hidden = !fly_;
+  $('#board-toggle').classList.toggle('on', BOARD.on);
   $('#record').textContent = S.rec ? '■ Stop recording' : '● Record flight';
   $('#record').classList.toggle('live', !!S.rec);
   $('#rec').hidden = !S.rec;
@@ -615,9 +783,6 @@ function currentPose() {
 }
 
 // ---------------------------------------------------------------- people's looks, paces
-const HAIRS = { short: 'Short', bun: 'Messy bun', long: 'Long', none: 'None' };
-const HAIR_COLORS = ['#3a2a22', '#151216', '#7a4a2a', '#c9a15c', '#b5472f', '#d9d6d2'];
-const SKINS = ['#f1cdb4', '#e2b594', '#c58f66', '#9a6642', '#6b4329'];
 const paceSelect = (field, cur, none) => `<select data-c="${field}">${none ? `<option value="0">${none}</option>` : ''}${PACES.map((q) => `<option value="${q.v}" ${q.v === cur ? 'selected' : ''}>${q.label} · ${q.v} m/s</option>`).join('')}${cur && !PACES.some((q) => q.v === cur) ? `<option value="${cur}" selected>${cur} m/s</option>` : ''}</select>`;
 
 // ---------------------------------------------------------------- scene tabs
@@ -654,12 +819,12 @@ const thumbs = new Map(); // shot id -> { key, canvas }: a small picture from th
 let thumbQueue = [], thumbLook = null;
 const THUMB_W = 256;
 function thumbKey(sh, setKey) { return JSON.stringify([sh.keys, sh.lookAt, sh.clock, sceneOf(S.project, sh).time]) + setKey; }
-function renderBoard() {
+function renderFilm() {
   const p = S.project, a = aspectOf(p), setKey = JSON.stringify([p.things, p.settings.location, p.settings.aspect]);
   const th = Math.round(THUMB_W / Math.max(a, 0.8)), end = endingOf(p);
   const chip = (id, tr, where) => `<button class="tr ${tr.kind}" data-tr="${id}" title="Change this transition"><span>${TRANSITIONS[tr.kind].icon}</span>${transitionLabel(tr, where)}</button>`;
   let n = 0;
-  $('#board').innerHTML = `<header class="b-head"><div><h1>${esc(p.name)}</h1><p>${p.scenes.length} scene${p.scenes.length === 1 ? '' : 's'} · ${p.shots.length} shot${p.shots.length === 1 ? '' : 's'} · ${fmtClock(filmDuration(p))} long</p></div>
+  $('#filmboard').innerHTML = `<header class="b-head"><div><h1>${esc(p.name)}</h1><p>${p.scenes.length} scene${p.scenes.length === 1 ? '' : 's'} · ${p.shots.length} shot${p.shots.length === 1 ? '' : 's'} · ${fmtClock(filmDuration(p))} long</p></div>
       <span class="grow"></span><button class="primary" data-b="play-film">▶ Play film</button><button data-b="add-scene">＋ Scene</button></header>
     <div class="strip" title="The whole film to scale. Click a block to open that shot.">${p.shots.map((sh) => `<button style="flex:${Math.max(0.5, shotDuration(sh))};--c:${sceneColor(p.scenes.indexOf(sceneOf(p, sh)))}" data-goto="${sh.id}" title="${esc(sh.name)} · ${f1(shotDuration(sh))}s"></button>`).join('') || '<i>No shots yet</i>'}</div>
     ${p.scenes.map((sc, i) => {
@@ -685,7 +850,7 @@ function renderBoard() {
     <p class="hint b-foot">Drag shots to reorder them or to move them into another scene. The chips between shots are the transitions: click one to change it. The first chip in a scene is how the film gets into that scene.</p>`;
   thumbQueue = [];
   for (const sh of p.shots) {
-    const key = thumbKey(sh, setKey), had = thumbs.get(sh.id), cv = $(`#board canvas[data-thumb="${sh.id}"]`);
+    const key = thumbKey(sh, setKey), had = thumbs.get(sh.id), cv = $(`#filmboard canvas[data-thumb="${sh.id}"]`);
     if (had && had.key === key) cv.getContext('2d').drawImage(had.canvas, 0, 0, cv.width, cv.height);
     else { if (had) { const x = cv.getContext('2d'); x.globalAlpha = 0.45; x.drawImage(had.canvas, 0, 0, cv.width, cv.height); } thumbQueue.push({ id: sh.id, key }); }
   }
@@ -693,14 +858,14 @@ function renderBoard() {
 }
 // Draws one waiting thumbnail: points the drone camera at a moment of the shot, takes its picture, puts things back.
 function makeThumb() {
-  const job = thumbQueue.shift(), p = S.project, sh = p.shots.find((q) => q.id === job.id), cv = $(`#board canvas[data-thumb="${job.id}"]`);
+  const job = thumbQueue.shift(), p = S.project, sh = p.shots.find((q) => q.id === job.id), cv = $(`#filmboard canvas[data-thumb="${job.id}"]`);
   if (sh && cv && sh.keys.length) {
     const t = shotDuration(sh) * 0.45, time = sceneOf(p, sh).time;
     if (thumbLook !== time) { thumbLook = time; stage.setTime(time, false); }
     stage.setPose(poseAt(sh, t, p.things), p, null, aspectOf(p), t + clockOf(sh));
     const keep = document.createElement('canvas');
     keep.width = cv.width; keep.height = cv.height;
-    if (stage.snapshot(keep)) { thumbs.set(job.id, { key: job.key, canvas: keep }); const x = cv.getContext('2d'); x.globalAlpha = 1; x.drawImage(keep, 0, 0); }
+    if (stage.grab(keep)) { thumbs.set(job.id, { key: job.key, canvas: keep }); const x = cv.getContext('2d'); x.globalAlpha = 1; x.drawImage(keep, 0, 0); }
   }
   if (!thumbQueue.length) { thumbLook = null; lastLook = ''; syncStage(); } // put the stage back on the scene you were in
 }
@@ -738,7 +903,7 @@ dlg.addEventListener('click', (e) => {
 dlg.addEventListener('input', (e) => { if (e.target.dataset.trtime != null) e.target.nextElementSibling.textContent = `${f1(Number(e.target.value))} s`; });
 dlg.addEventListener('change', (e) => { if (e.target.dataset.trtime != null) setTransition(dlg.dataset.tr, { time: Number(e.target.value) }); });
 
-const board = $('#board');
+const board = $('#filmboard');
 board.addEventListener('click', (e) => {
   const p = S.project, b = e.target.closest('[data-b]'), tr = e.target.closest('[data-tr]'), nudge = e.target.closest('[data-nudge]'), card = e.target.closest('[data-bshot]'), go = e.target.closest('[data-goto]');
   const sc = e.target.closest('[data-scene]'), sid = sc && sc.dataset.scene;
@@ -792,7 +957,7 @@ board.addEventListener('drop', (e) => {
   dragShot = null; clearDrop();
   if (!d) return;
   e.preventDefault();
-  if (moveShot(S.project, id, d.scene, d.before)) commit(); else renderBoard();
+  if (moveShot(S.project, id, d.scene, d.before)) commit(); else renderFilm();
 });
 board.addEventListener('dragend', () => { dragShot = null; clearDrop(); for (const el of board.querySelectorAll('.dragging')) el.classList.remove('dragging'); });
 
@@ -831,24 +996,29 @@ function frame(now) {
     S.t += real;
     if (S.t >= dur) {
       const next = S.playAll && nextInPlay(sh);
+      if (S.video) S.video.done += dur;
       if (next) {
-        if (intoOf(S.project, next).kind === 'dissolve') { // keep the last picture of this shot to melt into the next one
+        if (!S.video && intoOf(S.project, next).kind === 'dissolve') { // keep the last picture of this shot to melt into the next one
           const gh = $('#ghost'), b = $('#frame').getBoundingClientRect();
           gh.width = Math.max(2, Math.round(b.width)); gh.height = Math.max(2, Math.round(b.height));
           stage.setPose(poseAt(sh, dur, S.project.things), S.project, sh, aspectOf(S.project), dur + clockOf(sh));
-          stage.snapshot(gh);
+          stage.grab(gh);
         }
         S.shotId = next.id; S.selKey = null; S.t = 0; fixSelection(); full();
-      } else { S.t = dur; S.playing = false; renderChrome(); } // a finished film stays on its last picture (or its fade) until you touch something
+      } else { // a finished film stays on its last picture (or its fade) until you touch something
+        S.t = dur; S.playing = false; renderChrome();
+        if (S.video) { S.video.done -= dur; stopVideo(false); }
+      }
     }
   }
-  if (S.playAll && shot()) showOverlay(overlayAt(S.project, shot(), S.t, !nextInPlay(shot()))); else if (shown !== '') { showOverlay(CLEAR); shown = ''; } // nothing to do unless a film is playing
+  if (S.playAll && !S.video && shot()) showOverlay(overlayAt(S.project, shot(), S.t, !nextInPlay(shot()))); else if (shown !== '') { showOverlay(CLEAR); shown = ''; } // nothing to do unless a film is playing
   if (S.board && thumbQueue.length && !S.playing && S.mode !== 'fly') makeThumb();
   if (S.t !== lastT) {
     lastT = S.t; S.poseDirty = true;
     const ph = $('#playhead');
     if (ph) ph.style.left = (S.t / tlDur()) * 100 + '%';
     if (!S.rec) $('#clock').textContent = fmtT(S.t);
+    if (S.video) { const v = S.video, at = Math.min(v.total, v.done + S.t); $('#video-text').textContent = `Recording the video  ${fmtT(at)} of ${fmtT(v.total)}`; $('#video-fill').style.width = (v.total ? (at / v.total) * 100 : 0) + '%'; }
   }
   if (S.poseDirty) {
     S.poseDirty = false;
@@ -892,14 +1062,12 @@ $('#redo').onclick = () => travel(1);
 $('#new').onclick = () => openDialog(`<h1>New film</h1><p class="sub">Your current film is replaced. Save it first if you want to keep it; Undo also brings it back.</p>
   <div class="adapters"><div class="adapter"><div><b>An empty film</b><p>One scene, one person on the set, no shots.</p></div><button class="primary" data-new="empty">Start empty</button></div>
   <div class="adapter"><div><b>The example film: “Home before dark”</b><p>Four scenes and twelve shots that tell a small story, with people, a bird and a bumblebee on planned routes. Good for taking apart.</p></div><button data-new="demo">Open the example</button></div></div>`);
-$('#save').onclick = () => { download((S.project.name.replace(/[^\w\- ]+/g, '').trim() || 'film') + '.skycrew.json', JSON.stringify(S.project, null, 1)); toast('Saved to your Downloads folder.'); };
+$('#save').onclick = saveFilm;
 $('#open').onclick = () => $('#file').click();
 $('#file').onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
-  if (!f) return;
-  try { const p = JSON.parse(await f.text()); if (!validProject(p)) throw new Error('not a Skycrew film'); loadProject(p, `Opened ${p.name}. Undo brings the old film back.`); }
-  catch { toast("That file isn't a Skycrew film (.skycrew.json)."); }
+  if (f) openFilm(f);
 };
 $('#logfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importLog(f); };
 $('#modelfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importModel(f); };
@@ -931,6 +1099,14 @@ $('#scene').addEventListener('change', (e) => {
   if (e.target.id === 'loc') { S.project.settings.location = e.target.value; if (S.project.scenes.length === 1) scene().time = LOCATIONS[e.target.value].time; } // each place has a light that suits it
   commit();
 });
+$('#scene').addEventListener('click', (e) => { if (e.target.id === 'speed') speedDialog(); });
+$('#board').onclick = (e) => {
+  const cell = e.target.closest('[data-shot]');
+  if (cell && cell.dataset.shot !== S.shotId) { S.shotId = cell.dataset.shot; S.selKey = null; S.t = 0; S.playing = false; full(); }
+};
+$('#board-toggle').onclick = () => { BOARD.on = !BOARD.on; try { localStorage.setItem('skycrew-board', BOARD.on ? 'on' : 'off'); } catch { /* still works */ } renderBoard(); renderChrome(); drawSpeed(); };
+$('#video').onclick = videoDialog;
+$('#video-cancel').onclick = () => stopVideo(true);
 $('#rewind').onclick = () => seek(0);
 $('#add-key').onclick = addKey;
 $('#record').onclick = toggleRecord;
@@ -970,7 +1146,6 @@ document.querySelector('.adders').onclick = (e) => {
   if (kind === 'model') { S.relink = null; $('#modelfile').click(); return; }
   const n = S.project.things.filter((t) => t.kind === kind).length + 1, a = S.project.things.length * 2.4;
   const t = newThing(kind, r2(Math.cos(a) * (4 + n * 2)), r2(Math.sin(a) * (4 + n * 2)), n);
-  if (kind === 'person') t.look = { hair: ['short', 'bun', 'long'][n % 3], hairColor: HAIR_COLORS[n % HAIR_COLORS.length], skin: SKINS[n % SKINS.length], glasses: false };
   S.project.things.push(t); S.selThing = t.id; S.selKey = null; commit();
   toast(`${t.name} added. Drag the arrows to place it.`);
 };
@@ -991,9 +1166,7 @@ right.addEventListener('change', (e) => {
 });
 right.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]'), color = e.target.closest('[data-color]'), issue = e.target.closest('[data-seek]'), pt = e.target.closest('[data-pt]');
-  const hair = e.target.closest('[data-hair]'), tone = e.target.closest('[data-skin]');
   if (pt) { S.selWalk = S.selWalk === Number(pt.dataset.pt) ? null : Number(pt.dataset.pt); S.selKey = null; renderInspector(); light(); }
-  if (hair || tone) { const th = thing(S.selThing); th.look = { ...(th.look || {}), ...(hair ? { hairColor: hair.dataset.hair } : { skin: tone.dataset.skin }) }; commit(); }
   if (act && act.dataset.act === 'carry-on') {
     const sh = shot(), before = S.project.shots[S.project.shots.indexOf(sh) - 1];
     sh.clock = r2(clockOf(before) + shotDuration(before)); if (sh.lookAt && thing(sh.lookAt)) bake(sh, thing(sh.lookAt)); commit();
@@ -1011,7 +1184,7 @@ right.addEventListener('click', (e) => {
     sh.keys = simplify(sourceSamples(sh)); delete sh.smooth;
     sh.lookAt = null; S.selKey = null; S.t = 0; commit(); toast('Back to the flight as it was recorded.');
   }
-  if (color) { thing(S.selThing).color = color.dataset.color; commit(); }
+  if (color) { thing(S.selThing)[color.dataset.field || 'color'] = color.dataset.color; commit(); }
   if (issue) seek(Number(issue.dataset.seek));
 });
 right.addEventListener('toggle', (e) => { if (e.target.id === 'drone-box') S.droneOpen = e.target.open; }, true);
@@ -1043,8 +1216,9 @@ tl.addEventListener('pointerup', endDrag);
 tl.addEventListener('pointercancel', endDrag);
 
 window.addEventListener('keydown', (e) => {
+  if (S.video) { if (e.code === 'Escape') stopVideo(true); e.preventDefault(); return; }
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || dlg.open) return;
-  if (e.code === 'Escape' && S.playAll) { S.playAll = false; S.playing = false; return renderChrome(); }
+  if (e.code === 'Escape' && S.playAll) { S.playAll = false; S.playing = false; return full(); }
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.code === 'KeyZ') { e.preventDefault(); return travel(e.shiftKey ? 1 : -1); }
   if (ctrl && e.code === 'KeyY') { e.preventDefault(); return travel(1); }
@@ -1078,5 +1252,5 @@ fixSelection();
 commit();
 if (welcome) toast(welcome);
 stage.setWind(WIND.on);
-window.skycrew = { S, stage, derived, fly, PAD, importLog, importModel, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
+window.skycrew = { S, stage, derived, fly, PAD, importLog, importModel, saveFilm, openFilm, startVideo, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
 requestAnimationFrame(frame);

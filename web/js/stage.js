@@ -7,14 +7,18 @@
 //  - Shapes and materials are made once and shared; moving things only changes positions.
 //  - Shadows are redrawn only when the set or the sun moves, and only nearby trees cast them.
 //  - The landscape is rebuilt only when the location changes; the sky reflection only when the time settles.
+//  - Storyboard pictures are taken one per frame, and only for shots that changed.
 
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { TransformControls } from '../vendor/TransformControls.js';
 import { Sky } from '../vendor/Sky.js';
-import { KINDS, fovs } from './model.js';
+import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
+import { KINDS, fovs, lookOf } from './model.js';
 import { thingAt, aimAt, groundAt, routeOf } from './path.js';
 import { scenery, fbm, smooth, sunAt } from './terrain.js';
+import { outlineBuilder } from './outline.js';
+import { hairGeometry } from './hair.js';
 import { treeGeometry, treeMaterials, rockGeometry, rockMaterial, wind, VARIANTS } from './trees.js';
 
 const DEG = Math.PI / 180;
@@ -23,7 +27,7 @@ const SIZE = 3400, SEG = 300; // the landscape: 3.4 km across
 
 export function createStage(el, hooks) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); // sharp on fine screens, but never more than twice the work
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -74,35 +78,28 @@ export function createStage(el, hooks) {
     rotor: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }),
     key: new THREE.MeshBasicMaterial({ color: AMBER, toneMapped: false }),
     keySel: new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
-    wall: new THREE.MeshStandardMaterial({ color: 0xe9dccb, roughness: 0.9 }),
-    roof: new THREE.MeshStandardMaterial({ color: 0xa95a4a, roughness: 0.9 }),
     walk: new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, side: THREE.DoubleSide }),
     skin: new Map(),
+    blush: new THREE.MeshBasicMaterial({ color: 0xff7d8f, transparent: true, opacity: 0.4 }), rim: new THREE.MeshStandardMaterial({ color: 0xc9838f, roughness: 0.35, metalness: 0.6 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x24222b, roughness: 0.6 }),
-    trousers: new THREE.MeshStandardMaterial({ color: 0x34384c, roughness: 0.85 }),
-    lens: new THREE.MeshStandardMaterial({ color: 0xcfe6ff, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.45, side: THREE.DoubleSide }),
     fuzz: new THREE.MeshStandardMaterial({ color: 0xf2b21c, roughness: 1 }),
     pale: new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.9 }),
     wing: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
     feather: new THREE.MeshStandardMaterial({ color: 0x4a4650, roughness: 0.9, side: THREE.DoubleSide }),
     glass: new THREE.MeshStandardMaterial({ color: 0x1c2733, roughness: 0.15, metalness: 0.4 }),
-    wood: new THREE.MeshStandardMaterial({ color: 0x5b3d2e, roughness: 0.9 }),
-    window: new THREE.MeshStandardMaterial({ color: 0xffe2b0, roughness: 0.4, emissive: 0xffa94d, emissiveIntensity: 0.3 }), // lit from inside; glows as the day ends (see setTime)
   };
   const geo = {
     key: new THREE.SphereGeometry(0.32, 16, 10),
-    body: new THREE.CapsuleGeometry(0.28, 1.0, 4, 12), head: new THREE.SphereGeometry(0.17, 16, 12),
-    wall: new THREE.BoxGeometry(8, 4.6, 8), roof: new THREE.ConeGeometry(6.1, 1.6, 4),
+head: new THREE.SphereGeometry(0.2, 18, 14),
+    torso: new THREE.CapsuleGeometry(0.2, 0.3, 4, 14).scale(1, 1, 0.78), leg: new THREE.CapsuleGeometry(0.085, 0.6, 3, 10), arm: new THREE.CapsuleGeometry(0.062, 0.38, 3, 8),
+    hand: new THREE.SphereGeometry(0.068, 10, 8), shoe: new THREE.SphereGeometry(0.085, 10, 8).scale(0.95, 0.6, 1.55), blush: new THREE.SphereGeometry(0.036, 8, 6).scale(1, 0.7, 0.4),
+    dress: new THREE.LatheGeometry([[0.0, 0.7], [0.25, 0.7], [0.27, 0.74], [0.2, 0.95], [0.145, 1.12], [0.17, 1.24], [0.165, 1.33], [0.1, 1.4], [0.055, 1.43], [0, 1.43]].map(([r, y]) => new THREE.Vector2(r, y)), 20).scale(1, 1, 0.82),
+    legSlim: new THREE.CapsuleGeometry(0.066, 0.62, 3, 10), armSlim: new THREE.CapsuleGeometry(0.048, 0.4, 3, 8),
+    rim: new THREE.TorusGeometry(0.05, 0.0075, 6, 20), bridge: new THREE.BoxGeometry(0.045, 0.012, 0.012), eye: new THREE.SphereGeometry(0.026, 8, 6),
     walk: new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2),
-    // people (they face north, -z, until turned)
-    leg: new THREE.CapsuleGeometry(0.085, 0.7, 3, 10), torso: new THREE.CapsuleGeometry(0.17, 0.38, 4, 12), arm: new THREE.CapsuleGeometry(0.06, 0.48, 3, 8),
-    face: new THREE.SphereGeometry(0.125, 18, 14), cap: new THREE.SphereGeometry(0.137, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    bun: new THREE.SphereGeometry(0.068, 12, 10), wisp: new THREE.CapsuleGeometry(0.014, 0.1, 2, 6), fall: new THREE.CapsuleGeometry(0.1, 0.26, 3, 10),
-    rim: new THREE.TorusGeometry(0.047, 0.011, 6, 18), lens: new THREE.CircleGeometry(0.045, 16), bridge: new THREE.BoxGeometry(0.03, 0.012, 0.012), temple: new THREE.BoxGeometry(0.01, 0.012, 0.13),
     // props
     ball: new THREE.SphereGeometry(1, 16, 12), band: new THREE.TorusGeometry(1, 0.3, 8, 18), disc: new THREE.CircleGeometry(1, 16),
     wingB: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.16, 0.75, 0.1, 0.02, 0, 0, 0.14, 0, 0, -0.16, 0, 0, 0.14, -0.75, 0.1, 0.02, 0, 0, 0.1, 0.13, 0, 0.42, -0.13, 0, 0.42], 3)),
-    door: new THREE.BoxGeometry(1.05, 2.1, 0.1), pane: new THREE.BoxGeometry(1.25, 1.1, 0.08), sill: new THREE.BoxGeometry(1.5, 0.1, 0.16), chimney: new THREE.BoxGeometry(0.7, 1.7, 0.7),
     carBody: new THREE.BoxGeometry(1.8, 0.62, 4.2), carTop: new THREE.BoxGeometry(1.6, 0.56, 2.1), wheel: new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14).rotateZ(Math.PI / 2),
   };
   geo.wingB.computeVertexNormals();
@@ -183,7 +180,7 @@ export function createStage(el, hooks) {
     mix3(hemi.groundColor, '#2a3048', '#6c6b55', '#7c5a47', day, warm);
     hemi.intensity = 1.5 + 0.5 * day;
     mix3(scene.fog.color, '#2c3a5c', '#b4cde8', '#f1b697', day, warm);
-    mat.window.emissiveIntensity = 0.25 + 2.6 * (1 - smooth(-4, 14, e));
+    night = 1 - day; cabinLight(); // windows, lantern and fairy lights come up as the daylight goes
     renderer.toneMappingExposure = 1.05 - 0.27 * day - 0.2 * (1 - warm) * day; // blue hour is exposed up, like a camera would
     renderer.shadowMap.needsUpdate = true;
     if (settled) envDirty = true;
@@ -233,6 +230,8 @@ export function createStage(el, hooks) {
   const walkLines = line(lm(0xffffff, 0.75), true);
   const ghost = line(lm(0xffffff, 0.45)); // the original recording behind an edited flight
   let ghostOf = null;
+  const cage = line(lm(ACCENT, 0.5), true); // the flight check's outline of the selected 3D model
+  let cageOf = null;
   let cap = 0, pathPos, pathCol, groundPos;
   const keyGroup = new THREE.Group(), walkGroup = new THREE.Group();
   helpers.add(keyGroup, walkGroup);
@@ -250,6 +249,8 @@ export function createStage(el, hooks) {
   dirCam.position.set(34, 9, 44); // low enough that the opening view takes in the mountains and sky
   const droneCam = new THREE.PerspectiveCamera(40, 1, 0.3, 6000);
   droneCam.rotation.order = 'YXZ';
+  const snapCam = new THREE.PerspectiveCamera(40, 1, 0.3, 6000); // takes the storyboard pictures
+  snapCam.rotation.order = 'YXZ';
   const orbit = new OrbitControls(dirCam, renderer.domElement);
   orbit.target.set(0, 1.5, 0);
   orbit.enableDamping = true; orbit.dampingFactor = 0.12;
@@ -275,6 +276,7 @@ export function createStage(el, hooks) {
   });
 
   let view = 'director', aspect = 16 / 9, dirty = true, W = 1, H = 1, warmup = 3;
+  let capture = null; // the size of the video being recorded, if one is
   let sel = { key: null, thing: null, walk: null }, pipEl = null, frameEl = null, lastFrame = '';
 
   // ---- picking: a click (not a drag) on a keyframe dot, a walk point or a thing selects it
@@ -297,6 +299,11 @@ export function createStage(el, hooks) {
     hooks.onPick(o.userData.keyIndex != null ? { key: o.userData.keyIndex } : o.userData.walk ? { thing: o.userData.walk.id, walk: o.userData.walk.i } : { thing: o.userData.thingId });
   });
 
+  function hairMat(color) { // hair shapes carry their own light and dark; the colour comes from here
+    const key = 'hair' + color;
+    if (!mat.skin.has(key)) mat.skin.set(key, new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: 0.5, side: THREE.DoubleSide }));
+    return mat.skin.get(key);
+  }
   function skin(color) {
     if (!mat.skin.has(color)) mat.skin.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
     return mat.skin.get(color);
@@ -312,16 +319,202 @@ export function createStage(el, hooks) {
     root.position.set(root.position.x - mid.x, root.position.y - box.min.y, root.position.z - mid.z); // stand it on the ground, centred
     let triangles = 0;
     root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    // The flight check's outline: every triangle, as it stands on the set, dropped into a grid seen from above.
+    root.updateWorldMatrix(true, true);
+    const ob = outlineBuilder(size.x, size.z), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    root.traverse((o) => {
+      if (!o.isMesh || !o.geometry.attributes.position) return;
+      const pos = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : pos.count;
+      for (let i = 0; i + 2 < n; i += 3) {
+        a.fromBufferAttribute(pos, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld);
+        b.fromBufferAttribute(pos, ix ? ix.getX(i + 1) : i + 1).applyMatrix4(o.matrixWorld);
+        c.fromBufferAttribute(pos, ix ? ix.getX(i + 2) : i + 2).applyMatrix4(o.matrixWorld);
+        ob.add(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      }
+    });
     const holder = new THREE.Group(); holder.add(root);
     models.set(id, { holder });
     for (const [tid, g] of thingMeshes) if (g.userData.model === id) { if (gizmo.object === g) gizmo.detach(); thingGroup.remove(g); thingMeshes.delete(tid); } // rebuilt on the next sync
     dirty = true;
-    return { h: Math.round(size.y * 100) / 100, r: Math.round(Math.max(size.x, size.z) * 50) / 100, triangles: Math.round(triangles) };
+    return { h: Math.round(size.y * 100) / 100, r: Math.round(Math.max(size.x, size.z) * 50) / 100, triangles: Math.round(triangles), shape: ob.done() };
   }
 
-  const HAIR = { bun: 1, short: 1, long: 1 };
-  const lookOf = (th) => ({ hair: 'short', hairColor: '#3a2a22', skin: '#e2b594', glasses: false, ...(th.look || {}) });
-  const sigOf = (th) => th.kind + '|' + th.color + '|' + (th.kind === 'person' ? JSON.stringify(th.look || 0) : '') + '|' + (th.kind === 'model' ? models.has(th.model) : '');
+  // ---- the building: a log cabin, made once and shared by every building on the set.
+  // Four shapes: everything wooden, stone or growing (coloured corner by corner, with a wood grain), the shingled
+  // roof, everything that glows (windows, lantern, fairy lights), and a pool of warm light on the ground at dusk.
+  let cabinParts = null, night = 0;
+  const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffb45a, emissiveIntensity: 0.8, roughness: 0.4 });
+  const poolMat = new THREE.MeshBasicMaterial({ color: 0xffb060, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const woodMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, emissive: 0x7a3f1c, emissiveIntensity: 0 });
+  const cabinLight = () => { glowMat.emissiveIntensity = 0.8 + 2.2 * night; poolMat.opacity = 0.75 * night; woodMat.emissiveIntensity = 0.22 * night; }; // at dusk the logs catch a little of the window light
+  function cabin() {
+    if (cabinParts) return cabinParts;
+    const parts = [], glow = [], c = new THREE.Color(), X = 3.2, Z = 2.5, R = 0.2, STEP = 0.36, N = 8, TOP = R + (N - 0.5) * STEP + R * 0.6, RISE = 1.9;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    let seed = 5;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = (list) => list[Math.floor(rnd() * list.length)];
+    const shade = (color, by = 0.08) => c.set(color).offsetHSL((rnd() - 0.5) * 0.02, 0, (rnd() - 0.5) * by).getStyle();
+    const paint = (g, color, ends) => {
+      const n = g.attributes.position.count, col = new Float32Array(n * 3), nor = g.attributes.normal;
+      for (let i = 0; i < n; i++) c.set(ends && Math.abs(nor.getY(i)) > 0.9 ? ends : color).toArray(col, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      return g;
+    };
+    const box = (w, h, d, color, x, y, z, list = parts) => list.push(paint(new THREE.BoxGeometry(w, h, d), color).translate(x, y, z));
+    const ball = (r, color, x, y, z, sx = 1, sy = 1, sz = 1, list = parts) => list.push(paint(new THREE.SphereGeometry(r, 7, 5), color).scale(sx, sy, sz).translate(x, y, z));
+    const log = (len, along, x, y, z, r = R, color = '#7d5a3c') => { // a round log with pale cut ends, each a slightly different weathered brown
+      const g = paint(new THREE.CylinderGeometry(r, r, len, 12), shade(color, 0.1), '#d9bb8c');
+      parts.push((along === 'x' ? g.rotateZ(Math.PI / 2) : along === 'z' ? g.rotateX(Math.PI / 2) : g).translate(x, y, z));
+    };
+    for (let i = 0; i < N; i++) { // walls: logs laid in turn, crossing at the corners
+      for (const z of [-Z, Z]) log(X * 2 + 0.9, 'x', 0, R + i * STEP, z);
+      for (const x of [-X, X]) log(Z * 2 + 0.9, 'z', x, R + (i + 0.5) * STEP, 0);
+    }
+    for (let i = 1; i * STEP < RISE - 0.15; i++) for (const x of [-X, X]) log(Z * 2 * (1 - (i * STEP) / RISE) + 0.25, 'z', x, TOP - R * 0.6 + i * STEP, 0); // gables
+    log(X * 2 + 1.5, 'x', 0, TOP + RISE + 0.12, 0, 0.16); // ridge beam
+    // a skirt of river stones round the foot of the walls
+    for (let k = 0; k < 2; k++) for (let u = -1; u <= 1; u += 0.09) {
+      const along = (k ? Z : X) + 0.3, off = (k ? X : Z) + 0.2;
+      for (const sg of [-1, 1]) { const a = u * along + (rnd() - 0.5) * 0.1, b = sg * (off + rnd() * 0.08), r = 0.17 + rnd() * 0.1; ball(r, shade('#8f8a84', 0.14), k ? b : a, r * 0.55, k ? a : b, 1.25, 0.75, 1); }
+    }
+    // porch: a plank deck, two posts, a small roof over the door, and a lantern
+    const FZ = Z + R, DX = -0.9, ROSE = '#d98a9c', CREAM = '#f4e8d4';
+    for (let i = 0; i < 6; i++) box(2.5, 0.12, 0.2, shade('#8a6b4a', 0.1), DX, 0.16, FZ + 0.12 + i * 0.215);
+    box(1.3, 0.1, 0.34, '#8f8a84', DX, 0.05, FZ + 1.5);
+    for (const sx of [-1.1, 1.1]) log(2.1, 'y', DX + sx, 1.27, FZ + 1.2, 0.075, '#6f5136');
+    parts.push(paint(new THREE.BoxGeometry(2.7, 0.1, 1.55), '#5a4034').rotateX(0.3).translate(DX, 2.42, FZ + 0.68));
+    box(2.4, 0.1, 0.1, '#6f5136', DX, 2.24, FZ + 1.2);
+    box(0.95, 1.9, 0.1, ROSE, DX, 1.17, FZ + 0.03); box(1.15, 0.12, 0.16, CREAM, DX, 2.18, FZ + 0.05); // door and lintel
+    for (const sx of [-1, 1]) box(0.1, 1.95, 0.14, CREAM, DX + sx * 0.52, 1.17, FZ + 0.04);
+    for (const dy of [0.62, 1.5]) box(0.62, 0.5, 0.03, '#c97a8d', DX, dy + 0.1, FZ + 0.085); // door panels
+    box(0.07, 0.07, 0.07, '#e9c46a', DX + 0.34, 1.12, FZ + 0.11); // door knob
+    parts.push(paint(new THREE.TorusGeometry(0.2, 0.055, 6, 16), '#55813f').translate(DX, 1.62, FZ + 0.12)); // a wreath on the door
+    for (let i = 0; i < 7; i++) ball(0.045, pick(['#ffb3c7', '#fff1f4', '#ff7a9c']), DX + Math.cos(i * 0.9) * 0.2, 1.62 + Math.sin(i * 0.9) * 0.2, FZ + 0.17);
+    box(0.02, 0.2, 0.02, '#2e2a2a', DX + 0.95, 2.1, FZ + 1.15); box(0.17, 0.04, 0.17, '#2e2a2a', DX + 0.95, 2.0, FZ + 1.15); box(0.13, 0.2, 0.13, '#ffd58a', DX + 0.95, 1.88, FZ + 1.15, glow); box(0.17, 0.03, 0.17, '#2e2a2a', DX + 0.95, 1.77, FZ + 1.15);
+    { // a ginger cat sitting on the porch, watching the meadow
+      const cx = DX - 0.78, cz = FZ + 0.82, y0 = 0.22, G = '#e39a52', W = '#fbefdc';
+      ball(0.16, G, cx, y0 + 0.17, cz, 0.85, 1.1, 0.95); ball(0.1, W, cx, y0 + 0.16, cz + 0.085, 0.8, 1.15, 0.7); // body and bib
+      ball(0.105, G, cx, y0 + 0.42, cz + 0.04, 1.05, 0.95, 0.95); ball(0.05, W, cx, y0 + 0.39, cz + 0.115, 1.1, 0.75, 0.7); // head and muzzle
+      for (const sg of [-1, 1]) {
+        parts.push(paint(new THREE.ConeGeometry(0.042, 0.085, 4), G).translate(cx + sg * 0.062, y0 + 0.535, cz + 0.03));
+        ball(0.017, '#2e2630', cx + sg * 0.042, y0 + 0.44, cz + 0.132); ball(0.045, W, cx + sg * 0.06, y0 + 0.035, cz + 0.12, 0.8, 0.7, 1.2); // eyes and front paws
+      }
+      ball(0.012, '#f08fa0', cx, y0 + 0.405, cz + 0.152);
+      parts.push(paint(new THREE.TorusGeometry(0.16, 0.028, 6, 14, Math.PI * 1.15), G).rotateX(Math.PI / 2).rotateY(2.5).translate(cx, y0 + 0.035, cz + 0.01)); // tail curled round her feet
+    }
+    // windows: lit panes, cream frames, rose shutters, curtains and a flower box
+    const win = (x, y, z, side) => {
+      const w = 0.95, h = 0.9, t = 0.07, out = Math.sign(side ? x : z);
+      const b = (a, bb, cc, color, dx, dy, dz, list) => (side ? box(cc, bb, a, color, x + dz * out, y + dy, z + dx, list) : box(a, bb, cc, color, x + dx, y + dy, z + dz * out, list));
+      b(w, h, 0.06, '#ffd58a', 0, 0, 0, glow);
+      for (const sg of [-1, 1]) {
+        b(w + 2 * t, t, 0.1, CREAM, 0, (sg * h) / 2, 0.01); b(t, h, 0.1, CREAM, (sg * w) / 2, 0, 0.01);
+        b(0.2, h * 0.62, 0.03, '#fbe9ee', sg * (w / 2 - 0.13), h * 0.17, 0.04); // curtains drawn to the sides
+        b(0.34, h + 0.1, 0.05, ROSE, sg * (w / 2 + 0.25), 0, 0.02); b(0.24, 0.03, 0.06, '#c97a8d', sg * (w / 2 + 0.25), 0.2, 0.03); b(0.24, 0.03, 0.06, '#c97a8d', sg * (w / 2 + 0.25), -0.2, 0.03);
+      }
+      b(0.04, h, 0.09, CREAM, 0, 0, 0.01); b(w, 0.04, 0.09, CREAM, 0, 0, 0.01);
+      b(w + 0.16, 0.18, 0.24, '#6a4a30', 0, -h / 2 - 0.15, 0.15);
+      for (let i = 0; i < 9; i++) {
+        const f = (i / 8 - 0.5) * w, o = (0.1 + rnd() * 0.12) * out, fy = y - h / 2 + rnd() * 0.1;
+        ball(0.07, shade('#4f8040', 0.12), side ? x + o : x + f, fy - 0.05, side ? z + f : z + o);
+        ball(0.06, pick(['#ff7a9c', '#ffd166', '#ffb3c7', '#fff4f0', '#c9a0ff']), side ? x + o : x + f + 0.03, fy + 0.03, side ? z + f + 0.03 : z + o);
+      }
+    };
+    win(1.35, 1.75, FZ + 0.02, false); win(X + R + 0.02, 1.75, 0, true); win(-X - R - 0.02, 1.75, 0.2, true); win(0.4, 1.75, -FZ - 0.02, false);
+    // chimney of rounded stones
+    for (let i = 0; i < 11; i++) box(0.86 - (i % 2) * 0.05, 0.34, 0.86 - ((i + 1) % 2) * 0.05, shade('#918b85', 0.12), 1.9, 2.6 + i * 0.32, -1.1);
+    box(1.02, 0.14, 1.02, '#6f6a66', 1.9, 6.02, -1.1);
+    // climbing roses: each wall is a flat sheet (u across, y up); a stem wanders up it, dropping leaves and blooms
+    const WALLS = { f: [0, (u, y, o) => v.set(u, y, FZ + o)], r: [Math.PI / 2, (u, y, o) => v.set(X + R + o, y, -u)], b: [Math.PI, (u, y, o) => v.set(-u, y, -FZ - o)], l: [-Math.PI / 2, (u, y, o) => v.set(-X - R - o, y, u)] };
+    const leafG = new THREE.SphereGeometry(1, 5, 3), BLOOM = ['#ff9bb8', '#ffc2d4', '#fff1f4', '#f77fa6', '#ffd9e3'];
+    const leaf = (wall, u, y, big = 1) => {
+      const [turn, at] = WALLS[wall];
+      q.setFromEuler(e.set((rnd() - 0.5) * 0.9, turn + (rnd() - 0.5) * 0.7, rnd() * 6.28, 'YXZ'));
+      const s = (0.085 + rnd() * 0.05) * big;
+      m4.compose(at(u, y, 0.05 + rnd() * 0.07), q, sc.set(s, s * 1.3, s * 0.22));
+      parts.push(paint(leafG.clone(), shade(rnd() < 0.2 ? '#7ba04e' : '#4c7a3a', 0.14)).applyMatrix4(m4));
+    };
+    const bloom = (wall, u, y) => {
+      const at = WALLS[wall][1], r = 0.055 + rnd() * 0.035, p = at(u, y, 0.1 + rnd() * 0.05).clone();
+      ball(r, pick(BLOOM), p.x, p.y, p.z, 1, 0.85, 1);
+      const o = at(u, y, 0.1 + r + 0.03); ball(r * 0.4, '#ffd166', (o.x + p.x) / 2, p.y, (o.z + p.z) / 2);
+    };
+    const vine = (wall, u0, top, lo, hi, then) => { // climb between lo and hi, then (optionally) creep sideways or into the gable
+      const pts = [], at = WALLS[wall][1];
+      let u = u0, y = 0.05;
+      const step = (du, dy, a, b) => {
+        pts.push(at(u, y, 0.04).clone());
+        for (let k = 0; k < 3; k++) leaf(wall, u + (rnd() - 0.5) * 0.42, y + (rnd() - 0.5) * 0.3);
+        if (rnd() < 0.34) bloom(wall, u + (rnd() - 0.5) * 0.36, y + (rnd() - 0.5) * 0.24);
+        u = Math.min(b, Math.max(a, u + du + (rnd() - 0.5) * 0.26)); y += dy;
+      };
+      while (y < top) step(0, 0.15 + rnd() * 0.07, lo, hi);
+      if (then === 'gable') while (y < TOP + RISE - 0.45) { const half = Z * (1 - (y - TOP) / RISE) - 0.25; step(-u * 0.12, 0.13 + rnd() * 0.06, -half, half); }
+      else if (then) for (let k = 0; k < 20; k++) { y = top + (rnd() - 0.5) * 0.12; step(then * 0.17, 0, -3, 3); }
+      parts.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.02, 5), '#5a4a2e'));
+    };
+    vine('f', 2.75, TOP - 0.28, 2.42, 3.05, -1); vine('f', -2.7, 2.1, -3.0, -2.25);
+    vine('r', -1.75, TOP - 0.1, -2.3, -1.05, 'gable'); vine('l', -1.7, TOP - 0.1, -2.3, -0.9, 'gable'); vine('b', 2.4, TOP - 0.3, 1.9, 3.0, -1);
+    for (let i = 0; i < 26; i++) { // one more winds up the right-hand porch post
+      const a = i * 0.75, y = 0.3 + i * 0.075, px = DX + 1.1 + Math.cos(a) * 0.12, pz = FZ + 1.2 + Math.sin(a) * 0.12, s = 0.07 + rnd() * 0.03;
+      q.setFromEuler(e.set(rnd() * 3, rnd() * 3, rnd() * 3)); m4.compose(v.set(px, y, pz), q, sc.set(s, s * 1.3, s * 0.25));
+      parts.push(paint(leafG.clone(), shade('#4c7a3a', 0.14)).applyMatrix4(m4));
+      if (i % 5 === 2) ball(0.06, pick(BLOOM), px + Math.cos(a) * 0.05, y, pz + Math.sin(a) * 0.05);
+    }
+    // a bed of lavender and daisies along the front, and a few tufts round the back
+    for (let i = 0; i < 16; i++) {
+      const fx = 0.5 + rnd() * 2.6, fz = FZ + 0.35 + rnd() * 0.5, tall = 0.28 + rnd() * 0.22;
+      ball(0.16, shade('#5d8a48', 0.14), fx, 0.1, fz, 1, 0.8, 1);
+      parts.push(paint(new THREE.ConeGeometry(0.05, tall, 5), pick(['#a98be0', '#8f78d6', '#c9a0ff', '#fff4f0', '#ffb3c7'])).translate(fx + (rnd() - 0.5) * 0.1, 0.16 + tall / 2, fz + (rnd() - 0.5) * 0.1));
+    }
+    // fairy lights hung in three swags under the front eave
+    const a = Math.atan2(RISE, Z), run = Z + 0.75, len = run / Math.cos(a), eave = TOP + RISE + 0.4 - Math.tan(a) * run - 0.16;
+    for (let i = 0; i <= 27; i++) { const f = i / 27, sag = Math.sin(((f * 3) % 1) * Math.PI) * 0.17; ball(0.045, '#ffe2a8', -X - 0.5 + f * (X * 2 + 1), eave - sag, run - 0.06, 1, 1, 1, glow); }
+    // roof: two slabs of weathered wooden shingles with moss, and boards closing the gable ends
+    const slabs = [];
+    for (const sg of [1, -1]) {
+      slabs.push(new THREE.BoxGeometry(X * 2 + 1.3, 0.14, len).rotateX(sg * a).translate(0, TOP + RISE + 0.4 - (Math.tan(a) * run) / 2, (sg * run) / 2));
+      for (const ex of [-1, 1]) parts.push(paint(new THREE.BoxGeometry(0.07, 0.24, len + 0.06), '#f0e2cc').rotateX(sg * a).translate(ex * (X + 0.66), TOP + RISE + 0.36 - (Math.tan(a) * run) / 2, (sg * run) / 2));
+    }
+    const canvas = (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return [cv, cv.getContext('2d')]; };
+    const texture = (cv, rx, ry) => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+    const [rc, x] = canvas(256, 256);
+    x.fillStyle = '#3a2e2a'; x.fillRect(0, 0, 256, 256);
+    for (let r = 0; r < 8; r++) for (let k = -1; k < 9; k++) { // rows of shingles, each row shifted half a shingle
+      x.fillStyle = `hsl(${18 + rnd() * 14}, ${14 + rnd() * 12}%, ${24 + rnd() * 13}%)`;
+      x.beginPath(); x.roundRect(k * 32 + (r % 2) * 16 + 1, r * 32 + 2, 30, 31, [0, 0, 9, 9]); x.fill();
+      x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(k * 32 + (r % 2) * 16, r * 32, 32, 3);
+    }
+    for (let i = 0; i < 46; i++) { // moss
+      x.fillStyle = `hsla(${88 + rnd() * 26}, ${32 + rnd() * 18}%, ${30 + rnd() * 12}%, ${0.25 + rnd() * 0.4})`;
+      const mx = rnd() * 256, my = rnd() * 256, mr = 4 + rnd() * 13;
+      for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) { x.beginPath(); x.ellipse(mx + dx, my + dy, mr, mr * (0.4 + rnd() * 0.5), rnd() * 3, 0, 7); x.fill(); }
+    }
+    const [gc, g2] = canvas(128, 256); // wood grain: fine streaks along the log, a few knots
+    g2.fillStyle = '#e6e0d8'; g2.fillRect(0, 0, 128, 256);
+    for (let i = 0; i < 150; i++) { g2.strokeStyle = rnd() < 0.6 ? `rgba(40,24,10,${0.05 + rnd() * 0.16})` : `rgba(255,246,230,${0.06 + rnd() * 0.14})`; g2.lineWidth = 0.6 + rnd() * 1.6; const gx = rnd() * 128; g2.beginPath(); g2.moveTo(gx, 0); g2.bezierCurveTo(gx + (rnd() - 0.5) * 7, 85, gx + (rnd() - 0.5) * 7, 170, gx, 256); g2.stroke(); }
+    for (let i = 0; i < 4; i++) { g2.fillStyle = 'rgba(45,26,12,.4)'; g2.beginPath(); g2.ellipse(rnd() * 128, rnd() * 256, 2.5, 6, 0, 0, 7); g2.fill(); }
+    const [pc, p2] = canvas(128, 128), grad = p2.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,255,255,.9)'); grad.addColorStop(0.5, 'rgba(255,255,255,.3)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+    p2.fillStyle = grad; p2.fillRect(0, 0, 128, 128);
+    poolMat.map = new THREE.CanvasTexture(pc);
+    const pool = mergeGeometries([new THREE.PlaneGeometry(6.5, 5).rotateX(-Math.PI / 2).translate(0.3, 0.06, FZ + 1.9), new THREE.PlaneGeometry(3.5, 3.5).rotateX(-Math.PI / 2).translate(X + 1.6, 0.06, 0), new THREE.PlaneGeometry(3.5, 3.5).rotateX(-Math.PI / 2).translate(-X - 1.6, 0.06, 0.2),
+      // and soft halos hanging in the air in front of each window and the lantern
+      new THREE.PlaneGeometry(2.6, 2.4).translate(1.35, 1.75, FZ + 0.3), new THREE.PlaneGeometry(2.6, 2.4).rotateY(Math.PI).translate(0.4, 1.75, -FZ - 0.3),
+      new THREE.PlaneGeometry(2.6, 2.4).rotateY(Math.PI / 2).translate(X + R + 0.3, 1.75, 0), new THREE.PlaneGeometry(2.6, 2.4).rotateY(-Math.PI / 2).translate(-X - R - 0.3, 1.75, 0.2),
+      new THREE.PlaneGeometry(1.5, 1.5).translate(DX + 0.95, 1.88, FZ + 1.3)]);
+    cabinLight();
+    cabinParts = [
+      [mergeGeometries(parts), Object.assign(woodMat, { map: texture(gc, 1, 2) }), true],
+      [mergeGeometries(slabs), new THREE.MeshStandardMaterial({ map: texture(rc, 5, 2.5), roughness: 0.95 }), true],
+      [mergeGeometries(glow), glowMat, false],
+      [pool, poolMat, false],
+    ];
+    return cabinParts;
+  }
+  // a thing's shape is rebuilt when this changes (a person's clothes are only re-tinted, see sync)
+  const sigOf = (th) => th.kind + '|' + (th.kind === 'person' ? JSON.stringify(lookOf(th)) : th.color) + '|' + (th.kind === 'model' ? models.has(th.model) : '');
+
   function buildThing(th) {
     const g = new THREE.Group();
     const add = (geometry, material, y, ry = 0) => { const m = new THREE.Mesh(geometry, material); m.position.y = y; m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
@@ -331,13 +524,7 @@ export function createStage(el, hooks) {
       const m = models.get(th.model), d = th.dims || KINDS.model;
       g.userData.model = th.model;
       if (m) g.add(m.holder.clone(true)); else add(new THREE.BoxGeometry(d.r * 2, d.h, d.r * 2), outline, d.h / 2).castShadow = false;
-    } else if (th.kind === 'block') { // a cabin: the door is on the side it faces, with a lit window on every wall
-      add(geo.wall, mat.wall, 2.3); add(geo.roof, mat.roof, 5.4, Math.PI / 4);
-      put(geo.door, mat.wood, 1.3, 1.05, -4.02); put(geo.chimney, mat.wood, -1.9, 5.5, 1.6);
-      for (const [x, z, turn] of [[-1.4, -4.02, 0], [-1.7, 4.02, 0], [1.7, 4.02, 0], [4.02, 0, 1], [-4.02, 0, 1]]) {
-        put(geo.pane, mat.window, x, 2.35, z).rotation.y = turn * Math.PI / 2; put(geo.sill, mat.wood, x, 1.75, z).rotation.y = turn * Math.PI / 2;
-      }
-    }
+    } else if (th.kind === 'block') { for (const [geometry, material, solid] of cabin()) { const m = add(geometry, material, 0); m.castShadow = m.receiveShadow = solid; } }
     else if (th.kind === 'car') {
       const paint = skin(th.color);
       put(geo.carBody, paint, 0, 0.66, 0); put(geo.carTop, mat.glass, 0, 1.24, 0.25); put(geo.carTop, paint, 0, 1.5, 0.25, 0.98, 0.1, 0.96);
@@ -349,27 +536,40 @@ export function createStage(el, hooks) {
       put(geo.ball, mat.dark, 0, 0.11, -0.15, 0.055); put(geo.ball, mat.fuzz, 0, 0.12, -0.05, 0.085);
       put(geo.ball, mat.dark, 0, 0.11, 0.045, 0.092, 0.088, 0.07); put(geo.ball, mat.fuzz, 0, 0.11, 0.1, 0.086, 0.082, 0.06); put(geo.ball, mat.pale, 0, 0.105, 0.15, 0.06, 0.058, 0.05);
       for (const sd of [1, -1]) { const w = put(geo.disc, mat.wing, sd * 0.13, 0.22, -0.02, 0.15, 0.07, 1); w.rotation.set(-1.25, 0, sd * 0.5); w.castShadow = false; }
-    } else { // a person: clothes in their colour, a face, hair, and glasses if they wear them
-      const L = lookOf(th), cloth = skin(th.color), face = skin(L.skin), hair = skin(L.hairColor);
-      for (const sd of [1, -1]) { put(geo.leg, mat.trousers, sd * 0.1, 0.44, 0); put(geo.arm, cloth, sd * 0.25, 1.1, 0).rotation.z = sd * 0.12; }
-      put(geo.torso, cloth, 0, 1.14, 0, 1.08, 1, 0.78); put(geo.face, face, 0, 1.47, 0, 0.42, 0.5, 0.42); // chest, and a neck
-      put(geo.face, face, 0, 1.6, 0, 1, 1.12, 1);
-      if (HAIR[L.hair]) put(geo.cap, hair, 0, 1.615, 0.012).rotation.x = 0.42;
-      if (L.hair === 'bun') { // a messy bun: a knot high on the back of the head with a few strands that got away
-        put(geo.bun, hair, 0, 1.775, 0.085, 1, 0.9, 1); put(geo.bun, hair, 0.035, 1.8, 0.11, 0.5); put(geo.bun, hair, -0.04, 1.765, 0.125, 0.45);
-        for (const [x, y, z, rx, rz] of [[0.03, 1.85, 0.07, 0.5, -0.5], [-0.045, 1.84, 0.1, -0.3, 0.7], [0.07, 1.79, 0.12, 0.9, -1.1], [0.118, 1.58, -0.045, 0.1, 0.12], [-0.12, 1.59, -0.04, 0.15, -0.1]]) put(geo.wisp, hair, x, y, z).rotation.set(rx, 0, rz);
-      } else if (L.hair === 'long') put(geo.fall, hair, 0, 1.44, 0.075, 1, 1, 0.7);
-      if (L.glasses) {
-        for (const sd of [1, -1]) { put(geo.rim, mat.dark, sd * 0.054, 1.62, -0.121); put(geo.lens, mat.lens, sd * 0.054, 1.62, -0.121).castShadow = false; put(geo.temple, mat.dark, sd * 0.106, 1.622, -0.06); }
-        put(geo.bridge, mat.dark, 0, 1.625, -0.123);
+    } else { // a small figure: clothes in the chosen colour; build, hair, skin and glasses from the person's look
+      const L = lookOf(th), woman = L.figure !== 'man', tone = skin(L.skin), hair = skin(L.hairColor), shirt = skin(th.color), dark = skin(woman ? '#4a3a4e' : '#3b3644');
+      const set = (geometry, material, x, y, z, rx = 0, rz = 0) => { const m = add(geometry, material, y); m.position.x = x; m.position.z = z; m.rotation.x = rx; m.rotation.z = rz; return m; };
+      const limb = (geometry, material, x, y, drop, lean) => {
+        const pivot = new THREE.Group(), m = new THREE.Mesh(geometry, material);
+        pivot.position.set(x, y, 0); pivot.rotation.z = lean; m.position.y = -drop; m.castShadow = true; m.receiveShadow = true;
+        pivot.add(m); g.add(pivot);
+        return pivot;
+      };
+      const torso = woman ? add(geo.dress, shirt, 0) : add(geo.torso, shirt, 1.1);
+      add(geo.head, tone, 1.55);
+      for (const ex of [-0.075, 0.075]) set(geo.eye, skin('#2e2630'), ex, 1.56, -0.183).castShadow = false;
+      const legs = [-1, 1].map((sx) => limb(woman ? geo.legSlim : geo.leg, dark, sx * (woman ? 0.085 : 0.105), 0.82, 0.4, 0));
+      const arms = [-1, 1].map((sx) => limb(woman ? geo.armSlim : geo.arm, shirt, sx * (woman ? 0.215 : 0.255), woman ? 1.34 : 1.33, 0.24, sx * (woman ? 0.2 : 0.16)));
+      for (const a of arms) { const h = new THREE.Mesh(geo.hand, tone); h.position.y = -0.52; h.scale.setScalar(woman ? 0.85 : 1); a.add(h); }
+      for (const l of legs) { const sh = new THREE.Mesh(geo.shoe, skin(woman ? '#8a5a44' : '#2e2a2a')); sh.position.set(0, -0.76, -0.04); sh.castShadow = true; l.add(sh); }
+      if (woman) for (const ex of [-0.115, 0.115]) set(geo.blush, mat.blush, ex, 1.5, -0.152).castShadow = false;
+      // hair: sculpted in hair.js, in the person's hair colour; ribbons and flowers match their clothes
+      const H = hairGeometry(L.hair), trims = H.trim ? [set(H.trim, shirt, 0, 1.55, 0)] : [];
+      set(H.hair, hairMat(L.hairColor), 0, 1.55, 0);
+      if (L.glasses) { // round glasses
+        for (const ex of [-0.075, 0.075]) set(geo.rim, mat.rim, ex, 1.56, -0.205).castShadow = false;
+        set(geo.bridge, mat.rim, 0, 1.565, -0.205).castShadow = false;
       }
+      g.userData.tint = [torso, arms[0].children[0], arms[1].children[0], ...trims];
+      g.userData.swing = [legs[0], arms[1], legs[1], arms[0]];
     }
     g.userData.thingId = th.id; g.userData.kind = th.kind; g.userData.sig = sigOf(th);
     return g;
   }
   // Stand everything where it is at time t (walkers move), on the ground.
-  let lastThings = [];
-  function placeThings(t) {
+  let lastThings = [], nowT = 0;
+  function placeThings(t, remember = true) {
+    if (remember) nowT = t;
     let moved = false;
     for (const th of lastThings) {
       const g = thingMeshes.get(th.id);
@@ -377,6 +577,11 @@ export function createStage(el, hooks) {
       const p = thingAt(th, t), y = groundAt(p.x, p.z) + p.y, s = th.size || 1;
       // movers face the way they are going; a model's own "front" is unknown, so its Turn is added on top
       const ry = -(th.kind === 'model' ? (p.heading || 0) + (th.turn || 0) : p.heading ?? (th.turn || 0)) * DEG;
+      const sw = g.userData.swing;
+      if (sw) { // people's arms and legs swing while they are on the move, and hang still while they wait
+        const stride = p.moving ? Math.sin(p.dist * 2.6) * 0.6 : 0;
+        if (sw[0].rotation.x !== stride) { sw[0].rotation.x = sw[1].rotation.x = stride; sw[2].rotation.x = sw[3].rotation.x = -stride; moved = true; }
+      }
       if (g.position.x !== p.x || g.position.z !== p.z || g.position.y !== y || g.scale.x !== s || g.rotation.y !== ry) { g.position.set(p.x, y, p.z); g.scale.setScalar(s); g.rotation.y = ry; moved = true; }
     }
     if (moved) { renderer.shadowMap.needsUpdate = true; dirty = true; }
@@ -393,6 +598,7 @@ export function createStage(el, hooks) {
       let g = thingMeshes.get(th.id);
       if (g && g.userData.sig !== sigOf(th)) { if (gizmo.object === g) gizmo.detach(); thingGroup.remove(g); g = null; }
       if (!g) { g = buildThing(th); thingMeshes.set(th.id, g); thingGroup.add(g); renderer.shadowMap.needsUpdate = true; }
+      if (g.userData.tint && g.userData.tint[0].material !== skin(th.color)) for (const m of g.userData.tint) m.material = skin(th.color);
     }
     for (const [id, g] of thingMeshes) if (!seen.has(id)) { thingGroup.remove(g); thingMeshes.delete(id); renderer.shadowMap.needsUpdate = true; }
     placeThings(t);
@@ -464,21 +670,44 @@ export function createStage(el, hooks) {
     if (want !== gizmo.object && !dragging) {
       if (want) { gizmo.attach(want); gizmo.showY = want.userData.keyIndex != null || !!(want.userData.walk ? want.userData.walk.air : KINDS[want.userData.kind] && KINDS[want.userData.kind].air); } else gizmo.detach();
     }
+    // a selected 3D model shows the outline the flight check uses, as a coral cage
+    const picked = th && th.userData.kind === 'model' ? project.things.find((q) => q.id === sel.thing) : null, shape = picked && picked.solid !== false ? picked.shape : null;
+    if (shape !== cageOf) {
+      cageOf = shape || null;
+      const v = [];
+      if (shape) {
+        const cx = shape.w / shape.nx, cz = shape.d / shape.nz;
+        for (let j = 0; j < shape.nz; j++) for (let i = 0; i < shape.nx; i++) {
+          const c = j * shape.nx + i, lo = shape.lo[c], hi = shape.hi[c];
+          if (hi == null) continue;
+          const x0 = -shape.w / 2 + i * cx, x1 = x0 + cx, z0 = -shape.d / 2 + j * cz, z1 = z0 + cz;
+          for (const y of [lo, hi]) v.push(x0, y, z0, x1, y, z0, x1, y, z0, x1, y, z1, x1, y, z1, x0, y, z1, x0, y, z1, x0, y, z0);
+          for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) v.push(x, lo, z, x, hi, z);
+        }
+      }
+      cage.geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    }
+    cage.visible = !!shape;
+    if (shape) { cage.position.copy(th.position); cage.rotation.y = th.rotation.y; cage.scale.copy(th.scale); }
     ring.visible = !!th;
     if (th) { ring.position.set(th.position.x, th.position.y + 0.08, th.position.z); ring.scale.setScalar(Math.max(1, (KINDS[th.userData.kind].r * th.scale.x) / 0.8)); }
     dirty = true;
   }
 
+  function aim(cam, pose, a) {
+    cam.position.set(pose.x, pose.y - 0.1, pose.z);
+    cam.rotation.set(pose.pitch * DEG, -pose.yaw * DEG, 0);
+    const f = fovs(pose.focal, a);
+    cam.fov = f.v / DEG; cam.aspect = a; cam.updateProjectionMatrix();
+    return f;
+  }
   // Put the drone and its camera where the flight says they are at time t.
   function setPose(pose, project, shot, a, t) {
     aspect = a;
     placeThings(t);
     drone.position.set(pose.x, pose.y, pose.z);
     drone.rotation.y = -pose.yaw * DEG;
-    droneCam.position.set(pose.x, pose.y - 0.1, pose.z);
-    droneCam.rotation.set(pose.pitch * DEG, -pose.yaw * DEG, 0);
-    const f = fovs(pose.focal, aspect);
-    droneCam.fov = f.v / DEG; droneCam.aspect = aspect; droneCam.updateProjectionMatrix();
+    const f = aim(droneCam, pose, aspect);
     const L = 3.5;
     frustum.position.copy(droneCam.position); frustum.quaternion.copy(droneCam.quaternion);
     frustum.scale.set(Math.tan(f.h / 2) * L, Math.tan(f.v / 2) * L, L);
@@ -498,7 +727,9 @@ export function createStage(el, hooks) {
   }
   function setOverlays(pip, frame) { pipEl = pip; frameEl = frame; }
 
+  const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
   function resize() {
+    if (capture) return; // a video is being recorded at its own size
     W = Math.max(1, el.clientWidth); H = Math.max(1, el.clientHeight);
     renderer.setSize(W, H, false);
     renderer.domElement.style.width = W + 'px'; renderer.domElement.style.height = H + 'px';
@@ -527,6 +758,50 @@ export function createStage(el, hooks) {
       Object.assign(frameEl.style, { left: f.x + 'px', top: f.y + 'px', width: f.w + 'px', height: f.h + 'px' });
     }
   }
+  const pipRect = () => {
+    if (!pipEl || !pipEl.offsetParent) return null;
+    const a = pipEl.getBoundingClientRect(), b = el.getBoundingClientRect();
+    return { x: Math.round(a.left - b.left), y: Math.round(a.top - b.top), w: Math.round(a.width), h: Math.round(a.height) };
+  };
+  function drawViews(which = 'both') {
+    const full = { x: 0, y: 0, w: W, h: H }, pip = which === 'both' ? pipRect() : null;
+    if (which === 'drone' || (which === 'both' && view !== 'director')) { drawDrone(full); if (pip) drawDirector(pip); }
+    else { drawDirector(full); if (pip) drawDrone(pip); }
+  }
+
+  // ---- storyboard pictures: what the drone camera sees at one moment of a shot, copied into a small canvas.
+  // They are drawn in a corner of the main canvas just before the normal draw covers it again, one per frame,
+  // so a film with many shots never makes the screen stutter.
+  const snaps = [];
+  function snapshot(target, pose, a, t) { // `target` is a 2D canvas already sized in pixels
+    const i = snaps.findIndex((q) => q.target === target);
+    if (i >= 0) snaps.splice(i, 1);
+    snaps.push({ target, pose, a, t }); dirty = true;
+  }
+  function takeSnap(job) {
+    const pr = renderer.getPixelRatio(), cv = renderer.domElement;
+    const w = Math.min(job.target.width, cv.width), h = Math.min(job.target.height, cv.height);
+    aim(snapCam, job.pose, job.a);
+    const back = nowT;
+    placeThings(job.t, false);
+    helpers.visible = false; gizmoObj.visible = false;
+    vp({ x: 0, y: 0, w: w / pr, h: h / pr });
+    renderer.render(scene, snapCam);
+    job.target.getContext('2d').drawImage(cv, 0, 0, w, h, 0, 0, job.target.width, job.target.height);
+    placeThings(back, false);
+  }
+
+  // ---- recording a video: the canvas becomes exactly the video's size and shows only the drone camera
+  function setCapture(size) {
+    capture = size || null;
+    const st = renderer.domElement.style;
+    if (capture) {
+      renderer.setPixelRatio(1); renderer.setSize(capture.w, capture.h, false);
+      st.width = '100%'; st.height = '100%'; st.objectFit = 'contain';
+    } else { st.objectFit = ''; renderer.setPixelRatio(dpr()); resize(); }
+    dirty = true;
+  }
+
   // Called every animation frame; does nothing unless something changed.
   function render() {
     orbit.update();
@@ -534,14 +809,13 @@ export function createStage(el, hooks) {
     if (!dirty || !cur) return false;
     dirty = false;
     if (envDirty) bakeEnv();
-    const full = { x: 0, y: 0, w: W, h: H };
-    let pip = null;
-    if (pipEl && pipEl.offsetParent) {
-      const a = pipEl.getBoundingClientRect(), b = el.getBoundingClientRect();
-      pip = { x: Math.round(a.left - b.left), y: Math.round(a.top - b.top), w: Math.round(a.width), h: Math.round(a.height) };
+    if (capture) {
+      helpers.visible = false; gizmoObj.visible = false;
+      vp({ x: 0, y: 0, w: capture.w, h: capture.h }); renderer.render(scene, droneCam);
+      return true;
     }
-    if (view === 'director') { drawDirector(full); if (pip) drawDrone(pip); }
-    else { drawDrone(full); if (pip) drawDirector(pip); }
+    if (snaps.length) { takeSnap(snaps.shift()); if (snaps.length) dirty = true; }
+    drawViews();
     if (warmup-- > 0) dirty = true; // the sky prepares its clouds on the first draw; draw again so they show
     return true;
   }
@@ -549,7 +823,7 @@ export function createStage(el, hooks) {
   // Copy the drone camera's picture, as it is right now, onto a small canvas: for storyboard thumbnails and for
   // the outgoing picture of a dissolve. It draws one frame to do it, so it is only for moments, never every frame.
   let lastDrone = null;
-  function snapshot(cv) {
+  function grab(cv) {
     dirty = true;
     if (!render() || !lastDrone) return false;
     const k = renderer.domElement.width / W, x = cv.getContext('2d');
@@ -557,9 +831,36 @@ export function createStage(el, hooks) {
     return true;
   }
 
+  // ---- a speed test that does not depend on the screen's refresh: draw, wait until the graphics card has
+  // really finished (reading one pixel back forces that), and time it. Gives the middle value of `n` draws.
+  function measure(n = 24) {
+    if (!cur || capture) return null;
+    const gl = renderer.getContext(), px = new Uint8Array(4), info = renderer.info.render;
+    if (envDirty) bakeEnv();
+    let triangles = 0;
+    const time = (which, shadows) => {
+      const ms = [];
+      for (let i = 0; i < n + 3; i++) {
+        if (shadows) renderer.shadowMap.needsUpdate = true;
+        const t0 = performance.now();
+        drawViews(which);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        if (i >= 3) ms.push(performance.now() - t0); // the first few draws warm things up
+        if (which !== 'both') triangles = info.triangles;
+      }
+      ms.sort((a, b) => a - b);
+      return Math.round(ms[ms.length >> 1] * 10) / 10;
+    };
+    const both = time('both', false), director = time('director', false), tris = triangles, drone = time('drone', false), moving = time('both', true);
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    dirty = true;
+    return { both, director, drone, moving, triangles: tris + triangles, width: renderer.domElement.width, height: renderer.domElement.height,
+      pixelRatio: renderer.getPixelRatio(), gpu: ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown', location: cur.L.name };
+  }
+
   function focusOn(p) { orbit.target.set(p.x, p.y, p.z); dirty = true; }
 
   let windOn = false;
   const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
-  return { addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, snapshot, focusOn, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  return { measure, snapshot, grab, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

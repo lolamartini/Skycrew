@@ -23,10 +23,10 @@ export function demoFilm() {
   // ---- the set
   const add = (kind, name, x, z, extra = {}) => { const t = { id: uid(), kind, name, x, z, size: 1, color: COLORS[5], ...extra }; p.things.push(t); return t; };
   // Mira waits at the forest edge, walks, breaks into a jog across the meadow, and slows for the last steps.
-  const mira = add('person', 'Mira', 64, 22, { color: '#ffc46b', look: { hair: 'bun', hairColor: '#4a3024', skin: '#e2b594', glasses: true },
+  const mira = add('person', 'Mira', 64, 22, { color: '#ffc46b', hair: 'bun', hairColor: '#5a3a26', skin: '#e9b996', glasses: true,
     pace: 3, delay: 24, smooth: true, walk: [{ x: 52, z: 18, pace: 1.4 }, { x: 20, z: 6 }, { x: -12, z: -4 }, { x: -36, z: -10 }, { x: -45.5, z: -7.5, pace: 1.4 }] });
   // Sam is at the cabin, and steps out when Mira comes into view.
-  const sam = add('person', 'Sam', -50, -7, { color: '#7ad7c4', look: { hair: 'short', hairColor: '#151216', skin: '#c58f66', glasses: false },
+  const sam = add('person', 'Sam', -50, -7, { color: '#7ad7c4', figure: 'man', hair: 'crop', hairColor: '#2b2024', skin: '#c98f68', glasses: false,
     pace: 1.4, delay: 66, walk: [{ x: -47.4, z: -7.3 }] });
   // The bumblebee potters about near Mira, hangs in the air beside her, then makes for the cabin and, later, the eaves.
   const bee = add('bee', 'Bumblebee', 59.2, 26.4, { y: 0.9, pace: 0.8, smooth: true, walk: [
@@ -35,7 +35,7 @@ export function demoFilm() {
     { x: -53.6, z: -7.8, y: 1.7, pace: 0.8 }, { x: -55.3, z: -9.1, y: 2.5, pace: 0.8, wait: 2.5 }, { x: -55.7, z: -9.6, y: 4.3, pace: 0.8 }] });
   bee.walk[6].wait = r2(88 - routeOf(bee).arrive[6]); // it rests by the door until the story clock reads 88 s
   add('bird', 'Bird over the lake', -150, 10, { y: 14, pace: 8, smooth: true, repeat: 'loop', walk: [{ x: -110, z: -30, y: 11 }, { x: -150, z: -75, y: 16 }, { x: -195, z: -30, y: 13 }] });
-  add('block', 'Cabin', -56, -14, { turn: 90 }); // its door faces east, across the meadow
+  add('block', 'Cabin', -56, -14, { turn: 270 }); // its porch and door face east, across the meadow
   add('tree', 'Pine by the cabin', -65, -5, { size: 1.5 }); add('tree', 'Pine behind the cabin', -63, -25, { size: 1.2 });
   add('tree', 'Lone pine', 16, -11, { size: 1.3 }); add('tree', 'Young pine', 6.5, -14.5, { size: 0.9 }); add('tree', 'South pine', -24, 16, { size: 1.1 });
 
