@@ -585,6 +585,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       // hair: sculpted in hair.js, in the person's hair colour; ribbons and flowers match their clothes
       const H = hairGeometry(L.hair), trims = H.trim ? [part(head, NECK, H.trim, shirt, 0, 1.55, 0)] : [];
       part(head, NECK, H.hair, hairMat(L.hairColor), 0, 1.55, 0);
+      const loose = H.loose ? part(head, NECK, H.loose, hairMat(L.hairColor), 0, 1.55, 0) : null; // loose strands swing about the middle of the head
       if (L.glasses && L.frames === 'black') { // big round black frames: clear lenses with a glint, and arms that tuck into the hair
         for (const sd of [-1, 1]) {
           part(head, NECK, geo.rimBold, mat.frame, sd * 0.08, 1.556, -0.205, false); part(head, NECK, geo.disc, mat.lensClear, sd * 0.08, 1.556, -0.204, false).scale.set(0.06, 0.06, 1);
@@ -623,7 +624,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       }
       g.userData.tint = [torso, arms[0].children[0], arms[1].children[0], ...trims];
       let ph = 0; for (const ch of String(th.id)) ph = (ph * 31 + ch.charCodeAt(0)) % 628; // so two people never sway in step
-      g.userData.rig = { fig, top, head, legs, arms, ph: ph / 100, lean: [arms[0].rotation.z, arms[1].rotation.z] };
+      g.userData.rig = { fig, top, head, legs, arms, loose, lx: 0, lz: 0, ph: ph / 100, lean: [arms[0].rotation.z, arms[1].rotation.z] };
     }
     g.userData.thingId = th.id; g.userData.kind = th.kind; g.userData.sig = sigOf(th);
     return g;
@@ -633,6 +634,13 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   // Put everything where it is at time t, and give the living things their small movements. All of it is worked
   // out from t alone (nothing is remembered between frames), so scrubbing backwards looks the same as playing.
   const ease = (v) => v * v * (3 - 2 * v);
+  // Loose strands of hair: the swing from walking (worked out in placeThings) plus, when the wind is on, a flutter.
+  const breeze = (g) => {
+    const R = g.userData.rig;
+    if (!R || !R.loose) return;
+    const w = wind.time.value, a = windOn ? 1 : 0, ph = R.ph;
+    R.loose.rotation.set(R.lx + a * (0.05 * Math.sin(w * 1.9 + ph) + 0.03 * Math.sin(w * 4.3 + ph * 2) + 0.03), 0, R.lz + a * (0.06 * Math.sin(w * 1.3 + ph * 2) + 0.025 * Math.sin(w * 3.7 + ph)));
+  };
   function placeThings(t, remember = true) {
     if (remember) nowT = t;
     let moved = false;
@@ -664,6 +672,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
           R.fig.position.y = Math.abs(Math.sin(c)) * (0.022 + 0.045 * jog); R.fig.rotation.z = Math.cos(c) * 0.018;
           R.top.rotation.set(-(0.035 + 0.15 * jog), Math.sin(c) * (0.07 + 0.06 * jog), 0);
           R.head.rotation.set(0.02 + 0.1 * jog, 0, 0);
+          if (R.loose) { R.lx = 0.05 * Math.sin(c * 2 + 0.9) - 0.07 * jog; R.lz = 0.055 * Math.sin(c + 0.9); } // loose hair bounces a beat behind each step, and trails when she runs
         } else { // standing: breathing, shifting weight, arms that are never quite still, a look around now and then
           const br = Math.sin(t * 1.25 + ph);
           R.legs[0].rotation.x = R.legs[1].rotation.x = 0;
@@ -671,9 +680,11 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
           R.arms[0].rotation.z = R.lean[0] - 0.03 * br; R.arms[1].rotation.z = R.lean[1] + 0.03 * br;
           R.fig.position.y = 0; R.fig.rotation.z = 0.022 * Math.sin(t * 0.43 + ph);
           R.top.rotation.set(0.014 * br, 0.05 * Math.sin(t * 0.31 + ph), 0.012 * Math.sin(t * 0.43 + ph + 1));
+          if (R.loose) { R.lx = 0.012 * Math.sin(t * 0.9 + ph); R.lz = 0.016 * Math.sin(t * 0.7 + ph); }
           R.head.rotation.set(0.03 * Math.sin(t * 0.52 + ph), 0.16 * Math.sin(t * 0.37 + ph) * Math.sin(t * 0.11 + ph), 0.035 * Math.sin(t * 0.61 + ph));
         }
       }
+      if (ud.rig && ud.rig.loose) breeze(g);
       if (g.position.x !== p.x || g.position.z !== p.z || g.position.y !== y || g.scale.x !== s || g.rotation.y !== ry) { g.position.set(p.x, y, p.z); g.scale.setScalar(s); g.rotation.y = ry; moved = true; }
     }
     // People notice who is near: the head turns to the closest person within 10 m, or a bumblebee within 5 m.
@@ -924,7 +935,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   // Called every animation frame; does nothing unless something changed.
   function render() {
     orbit.update();
-    if (windOn) { wind.time.value = performance.now() / 1000; dirty = true; } // wind is the one thing that redraws all the time
+    if (windOn) { wind.time.value = performance.now() / 1000; dirty = true; thingMeshes.forEach(breeze); } // wind is the one thing that redraws all the time
     if (!dirty || !cur) return false;
     dirty = false;
     if (envDirty) bakeEnv();

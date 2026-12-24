@@ -34,7 +34,7 @@ export function demoFilm() {
   // They stand together until the last shot, then walk home side by side: Sam first through the door, Mira a step behind.
   sam.walk[0].wait = r2(HOME - sam.delay - routeOf(sam).arrive[0]); mira.walk[4].wait = r2(HOME + 0.7 - mira.delay - routeOf(mira).arrive[4]);
   // The bumblebee potters about near Mira, hangs in the air beside her, then makes for the cabin and, later, the eaves.
-  const bee = add('bee', 'Bumblebee', 59.2, 26.4, { y: 0.9, pace: 0.8, smooth: true, walk: [
+  const bee = add('bee', 'Marigold', 59.2, 26.4, { y: 0.9, pace: 0.8, smooth: true, walk: [
     { x: 60.6, z: 24.6, y: 1.25 }, { x: 62.1, z: 23.9, y: 0.95 }, { x: 61.9, z: 23.3, y: 1.4 }, { x: 61.4, z: 22.2, y: 1.55, wait: 8 },
     { x: 40, z: 14, y: 3, pace: 5.5 }, { x: -20, z: -4, y: 2.5, pace: 5.5 }, { x: -52.5, z: -5.5, y: 0.9, pace: 5.5, wait: 0 },
     { x: -54.6, z: -9.3, y: 1.5, pace: 0.8 }, { x: -56.2, z: -9.4, y: 1.9, pace: 0.7, wait: 3 }, { x: -56.9, z: -9.8, y: 4.2, pace: 0.7 }] }); // along the wall to the lit window, then up to the roses on the gable

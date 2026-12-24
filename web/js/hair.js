@@ -117,13 +117,25 @@ function wisps(B, R, long = true) {
 }
 // A loose strand that leaves the head at (turn, down) and hangs `len` metres in a soft corkscrew, staying just
 // clear of the face and neck all the way down.
+let LOOSE = null, loosed = 0; // while a style is being built: loose strands go into a shape of their own, so they can sway
 function tendril(B, R, turn, down, len, w = 0.011, twist = 1) {
-  const top = P(turn, down, 0.232), u = new V3(top.x, 0, top.z).normalize(), t = new V3(-u.z, 0, u.x), pts = [P(turn * 0.8, Math.max(8, down - 26), 0.224), top], ph = R() * 6.28, N = 9;
+  if (LOOSE) { B = LOOSE; loosed++; }
+  const top = P(turn, down, 0.232), u = new V3(top.x, 0, top.z).normalize(), t = new V3(-u.z, 0, u.x), pts = [P(turn, Math.max(8, down - 9), 0.226), top], ph = R() * 6.28, N = 9; // the root is short, tucked under the hair above it
   for (let i = 1; i <= N; i++) {
     const y = top.y - (len * i) / N, a = ph + i * 1.25 * twist, amp = 0.012 + 0.016 * (i / N), r = Math.max(0.125, Math.sqrt(Math.max(0, 0.04 - y * y))) + 0.028;
     pts.push(new V3().addScaledVector(u, r + amp * Math.cos(a)).addScaledVector(t, amp * Math.sin(a)).setY(y));
   }
   lock(B, pts, w, { flat: 0.55, root: 0.7, segs: 30 });
+}
+// Hair gathered up: a broad lock combed from the hairline at (turn, down) over the curve of the head to the point
+// `to`, lifting a little off the scalp on the way. Laid side by side these make a swept-up, sculpted head of hair.
+function sweep(B, turn, down, to, w, shade = 1) {
+  const a = P(turn, down, 1), b = to.clone().normalize(), ang = a.angleTo(b), pts = [];
+  for (let i = 0; i <= 5; i++) {
+    const s = i / 5, k = Math.sin(ang);
+    pts.push(a.clone().multiplyScalar(Math.sin((1 - s) * ang) / k).addScaledVector(b, Math.sin(s * ang) / k).multiplyScalar(0.229 + 0.02 * Math.sin(Math.PI * Math.min(1, s * 1.15))));
+  }
+  lock(B, pts, w, { flat: 0.3, root: 0.9, shade, segs: 18 });
 }
 // A bun coiled from three locks round a core, with stray ends sticking out of it.
 function bun(B, R, c, size, strays = 7) {
@@ -154,9 +166,13 @@ const STYLES = {
   bun(B, T, R) {
     scalp(B, { line: hairline(50, 97, 118), grooves: 38, swirl: 0.15, puff: 0.02 });
     wisps(B, R, false);
-    // twisty wisps that have escaped the bun: two by each cheek, one behind each ear, a few at the nape
-    for (const sg of [-1, 1]) { tendril(B, R, sg * 50, 60, 0.27, 0.012, sg); tendril(B, R, sg * 66, 66, 0.2, 0.009, -sg); tendril(B, R, sg * 104, 78, 0.17, 0.009, sg); tendril(B, R, sg * 152, 96, 0.13, 0.008, -sg); }
-    tendril(B, R, 180, 100, 0.1, 0.008);
+    // the hair is combed up from the hairline all the way round and gathered into the bun
+    const edge = hairline(50, 97, 118), knot = P(180, 20, 1);
+    for (const [turn, w] of [[52, 0.05], [76, 0.055], [100, 0.058], [124, 0.058], [146, 0.055], [166, 0.05]]) for (const sg of [-1, 1]) sweep(B, sg * turn, edge(turn) - 5, knot, w, 0.92 + 0.14 * R());
+    sweep(B, 180, edge(180) - 5, knot, 0.05, 1.02);
+    // twisty wisps that have escaped it: two by each cheek, one behind each ear, and soft curls along the nape
+    for (const sg of [-1, 1]) { tendril(B, R, sg * 50, 60, 0.27, 0.012, sg); tendril(B, R, sg * 66, 66, 0.2, 0.009, -sg); tendril(B, R, sg * 104, 84, 0.17, 0.009, sg); tendril(B, R, sg * 138, 104, 0.12, 0.008, -sg); tendril(B, R, sg * 164, 110, 0.1, 0.0075, sg); }
+    tendril(B, R, 180, 112, 0.085, 0.0075);
     sweptFringe(B, R, 20, -66, 58, 11); // a full fringe swept to both sides of a parting, down to the brow
     const c = P(180, 20, 0.305);
     bun(B, R, c, 0.118, 12);
@@ -254,8 +270,10 @@ export function hairGeometry(style) {
   const id = STYLES[style] ? style : 'crop';
   if (!cache.has(id)) {
     const B = builder(), T = builder();
+    LOOSE = builder(); loosed = 0;
     STYLES[id](B, T, rng(id.length * 977 + id.charCodeAt(0)));
-    cache.set(id, { hair: B.done(), trim: T.done() });
+    cache.set(id, { hair: B.done(), trim: T.done(), loose: loosed ? LOOSE.done() : null }); // `loose`: strands that hang free of the head
+    LOOSE = null;
   }
   return cache.get(id);
 }
