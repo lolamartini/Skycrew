@@ -94,6 +94,8 @@ export function thingAt(th, t = 0) {
       if (f >= 1 && g.next && g.next.heading != null && g.next.t0 > u) { const w = Math.min(1, Math.max(0, 1 - (g.next.t0 - u) / 0.9)); heading = norm360(heading + angDiff(g.next.heading, heading) * w * w * (3 - 2 * w)); }
     }
     if (back) heading = norm360(heading + 180);
+    // `face`: once it has arrived at the end of its route, it turns to this compass heading
+    if (th.face != null && !th.repeat?.match(/loop|ping/) && u >= R.total) { const w = Math.min(1, (u - R.total) / 0.8); heading = norm360(heading + angDiff(th.face, heading) * w * w * (3 - 2 * w)); }
   }
   return { x: g.a.x + (g.b.x - g.a.x) * f, z: g.a.z + (g.b.z - g.a.z) * f, y: g.a.y + (g.b.y - g.a.y) * f, heading,
     moving: f < 1 && t > (th.delay || 0), dist: g.d0 + g.len * f, speed: g.len / g.dt }; // `dist`: metres travelled, for the walking stride

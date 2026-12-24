@@ -219,7 +219,7 @@ the story clock; people with hair, skin and glasses; a cabin with lit windows; a
 
 Honest limits of 0.4: a dissolve melts from a still of the outgoing shot rather than playing both shots at once;
 people move by simple rules (a walk, a jog, an idle sway, a turn of the head, joined hands), not by animation you
-can edit, and they have no elbows or knees; the cabin door opens by itself for anyone near it (it cannot be set by hand); transitions and title cards are for the preview and are not part
+can edit, and they have no elbows or knees; the cabin door opens by itself for anyone near it (it cannot be set by hand); the cabin has a furnished room, but the flight check still treats the cabin as one solid box, so a shot from indoors is flagged; transitions and title cards are for the preview and are not part
 of any drone file; a scene changes the light but not the location or the set.
 
 **Next: flights as footage**

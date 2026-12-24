@@ -185,6 +185,8 @@ try {
     ok('smooth route: eases away from a stop and into the next one, and still arrives on time', thingAt(walker, 1).x < 1.5 && thingAt(walker, 9).x > 18.5 && near(thingAt(walker, 10).x, 20, 1e-6) && thingAt(walker, 5).moving && !thingAt(walker, 12).moving && near(thingAt(walker, 5).speed, 2), thingAt(walker, 1).x.toFixed(2));
     { const jogger = { id: 'jog', kind: 'person', x: 0, z: 0, pace: 1, smooth: true, walk: [{ x: 20, z: 0 }, { x: 80, z: 0, pace: 3 }] }, at = (t) => thingAt(jogger, t).speed, t1 = routeOf(jogger).arrive[0];
       ok('smooth route: a change of pace comes on gradually, not in one step', near(at(t1 - 1), 1, 0.05) && at(t1 + 3) > 1.05 && at(t1 + 3) < 2.2 && at(t1 + 6) > at(t1 + 3) && near(at(t1 + 12), 3, 0.05), `${at(t1 + 3)}`); }
+    { const guest = { id: 'guest', kind: 'person', x: 0, z: 0, pace: 1, face: 270, walk: [{ x: 0, z: -5 }] }, end = routeOf(guest).total;
+      ok('face: at the end of its route a thing turns to the heading it was given', near(thingAt(guest, end - 0.5).heading, 0, 0.01) && near(thingAt(guest, end + 2).heading, 270, 0.01) && KINDS.cat.soft === true); }
     ok('smooth route: during a pause it keeps facing the way it arrived, and turns just before leaving', near(thingAt(walker, 12).heading, 90, 0.01) && near(thingAt(walker, 14.9).heading, 90, 0.01) && thingAt(walker, 15.6).heading > 100 && near(thingAt(walker, 16.1).heading, 180, 0.01), thingAt(walker, 15.6).heading.toFixed(0));
     const bee = { id: 'b', kind: 'bee', name: 'Bee', x: 0, z: 0, y: 1, size: 1, pace: 1, walk: [{ x: 0, z: -4, y: 4 }] };
     ok('flying: height changes along the route and the camera aims at it', near(thingAt(bee, 2.5).y, 2.5) && near(aimAt(bee, 5).y, 4 + KINDS.bee.aim) && near(thingAt(bee, 0).y, 1));

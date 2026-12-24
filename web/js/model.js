@@ -15,6 +15,7 @@ export const KINDS = {
   tree: { label: 'Tree', h: 8, r: 2.2, aim: 4.5, icon: '🌲' },
   block: { label: 'Building', h: 6, r: 4, aim: 3, icon: '🏠' },
   car: { label: 'Car', h: 1.5, r: 2.2, aim: 0.9, icon: '🚗' },
+  cat: { label: 'Cat', h: 0.55, r: 0.25, aim: 0.3, icon: '🐈', soft: true },
   // `air`: it can be given a height and fly. `soft`: the flight check leaves it alone.
   bird: { label: 'Bird', h: 0.3, r: 0.75, aim: 0.1, icon: '🕊️', air: true, soft: true, y: 20 },
   bee: { label: 'Bumblebee', h: 0.22, r: 0.16, aim: 0.1, icon: '🐝', air: true, soft: true, y: 1.2 }, // drawn about fifteen times life size, so a camera can find it

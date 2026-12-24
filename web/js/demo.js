@@ -26,11 +26,11 @@ export function demoFilm() {
   // Mira waits at the forest edge, walks, breaks into a jog across the meadow, and slows for the last steps.
   const mira = add('person', 'Mira', 64, 22, { color: '#ffc46b', hair: 'bun', hairColor: '#3d261b', skin: '#e3b48c', glasses: true, frames: 'black', outfit: 'collar',
     pace: 3, delay: 24, smooth: true, walk: [{ x: 52, z: 18, pace: 1.4 }, { x: 20, z: 6 }, { x: -12, z: -4 }, { x: -36, z: -10 }, { x: -45.5, z: -7.5, pace: 1.4 },
-      { x: -50.6, z: -13.5, pace: 1.3 }, { x: -52.3, z: -13.25, y: 0.22, pace: 1.3 }, { x: -56.5, z: -13.0, y: 0.22, pace: 1.3 }] }); // ...and, at the end, up the porch steps and indoors
+      { x: -50.6, z: -13.5, pace: 1.3 }, { x: -52.3, z: -13.25, y: 0.22, pace: 1.3 }, { x: -54.5, z: -13.1, y: 0.22, pace: 1.2 }, { x: -55.6, z: -13.45, y: 0.22, pace: 1 }], face: 0 }); // ...and, at the end, up the porch steps and indoors
   // Sam is at the cabin, and steps out to meet her when Mira comes into view.
   const sam = add('person', 'Sam', -50, -7, { color: '#7ad7c4', hair: 'curls', hairColor: '#2b2024', skin: '#c98f68', glasses: false, outfit: 'coat',
     pace: 1.4, delay: 66, smooth: true, walk: [{ x: -46.45, z: -7.4 },
-      { x: -51.2, z: -12.7, pace: 1.3 }, { x: -52.5, z: -13.05, y: 0.22, pace: 1.3 }, { x: -56.9, z: -13.3, y: 0.22, pace: 1.3 }] });
+      { x: -51.2, z: -12.7, pace: 1.3 }, { x: -52.5, z: -13.05, y: 0.22, pace: 1.3 }, { x: -54.4, z: -13.15, y: 0.22, pace: 1.2 }, { x: -55.3, z: -13.8, y: 0.22, pace: 1 }, { x: -55.6, z: -14.4, y: 0.22, pace: 1 }], face: 180 });
   // They stand together until the last shot, then walk home side by side: Sam first through the door, Mira a step behind.
   sam.walk[0].wait = r2(HOME - sam.delay - routeOf(sam).arrive[0]); mira.walk[4].wait = r2(HOME + 0.7 - mira.delay - routeOf(mira).arrive[4]);
   // The bumblebee potters about near Mira, hangs in the air beside her, then makes for the cabin and, later, the eaves.
@@ -40,6 +40,10 @@ export function demoFilm() {
     { x: -54.6, z: -9.3, y: 1.5, pace: 0.8 }, { x: -56.2, z: -9.4, y: 1.9, pace: 0.7, wait: 3 }, { x: -56.9, z: -9.8, y: 4.2, pace: 0.7 }] }); // along the wall to the lit window, then up to the roses on the gable
   bee.walk[6].wait = r2(88 - routeOf(bee).arrive[6]); // it rests by the door until the story clock reads 88 s
   add('bird', 'Bird over the lake', -150, 10, { y: 14, pace: 8, smooth: true, repeat: 'loop', walk: [{ x: -110, z: -30, y: 11 }, { x: -150, z: -75, y: 16 }, { x: -195, z: -30, y: 13 }] });
+  // Biscuit the cat washes on the porch, comes down to wait for them by the path, then follows them indoors to her cushion by the fire.
+  const cat = add('cat', 'Biscuit', -52.48, -12.32, { y: 0.22, pace: 1.1, delay: 99, smooth: true, face: 126, walk: [{ x: -51.0, z: -12.4 },
+    { x: -52.3, z: -13.1, y: 0.22, pace: 1.7 }, { x: -54.6, z: -13.1, y: 0.22, pace: 1.7 }, { x: -56.4, z: -12.8, y: 0.22, pace: 1.2 }, { x: -56.75, z: -14.75, y: 0.22, pace: 1 }] });
+  cat.walk[0].wait = r2(HOME + 9.3 - cat.delay - routeOf(cat).arrive[0]);
   add('block', 'Cabin', -56, -14, { turn: 270 }); // its porch and door face east, across the meadow
   add('tree', 'Pine by the cabin', -65, -5, { size: 1.5 }); add('tree', 'Pine behind the cabin', -63, -25, { size: 1.2 });
   add('tree', 'Lone pine', 16, -11, { size: 1.3 }); add('tree', 'Young pine', 6.5, -14.5, { size: 0.9 }); add('tree', 'South pine', -24, 16, { size: 1.1 });
