@@ -1302,7 +1302,7 @@ tl.addEventListener('pointercancel', endDrag);
 window.addEventListener('keydown', (e) => {
   if (S.video) { if (e.code === 'Escape') stopVideo(true); e.preventDefault(); return; }
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || dlg.open) return;
-  if (e.code === 'Escape' && S.playAll) return leaveFilm();
+  if (e.code === 'Escape' && S.playAll) return document.fullscreenElement ? document.exitFullscreen() : leaveFilm(); // the first Esc only leaves full screen: the film plays on
   if (S.playAll && !e.ctrlKey && !e.metaKey && !e.altKey) { // a film is on: the keys move through the film, not the shot
     const k = e.code;
     if (k === 'Space') togglePlay(); else if (k === 'ArrowLeft') filmSeek(filmNow() - (e.shiftKey ? 1 : 5)); else if (k === 'ArrowRight') filmSeek(filmNow() + (e.shiftKey ? 1 : 5));
