@@ -103,6 +103,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     // A collar that lies on the shoulders of the dress, just outside its surface, open at the front (`gap`, in radians).
     collar: (gap) => new THREE.LatheGeometry([[0.112, 1.398], [0.136, 1.378], [0.153, 1.353], [0.161, 1.336], [0.158, 1.331], [0.15, 1.345], [0.132, 1.37], [0.11, 1.39]].map(([r, y]) => new THREE.Vector2(r, y)), 28, Math.PI + gap / 2, Math.PI * 2 - gap).scale(1, 1, 0.82),
     wrap: new THREE.TorusGeometry(0.13, 0.034, 8, 26).rotateX(Math.PI / 2).scale(1, 1, 0.84),
+    stripeA: new THREE.SphereGeometry(1, 24, 5, 0, Math.PI * 2, 1.571, 0.437).rotateX(Math.PI / 2), stripeB: new THREE.SphereGeometry(1, 24, 4, 0, Math.PI * 2, 0.881, 0.433).rotateX(Math.PI / 2), // bands on a ball whose axis runs nose to tail
     // Face parts for a head of radius 1, facing -z, drawn ON the surface so they look right from every side:
     // `grin` is a smile (a thin curved line), `cheek` and `cheekBig` are round patches of blush.
     grin: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => { const u = i / 4 - 1, t = u * 0.17, d = 0.075 * (1 - u * u); return new THREE.Vector3(Math.cos(d) * Math.sin(t), -Math.sin(d), -Math.cos(d) * Math.cos(t)).multiplyScalar(1.004); })), 16, 0.022, 5),
@@ -554,7 +555,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       const body = new THREE.Group(); g.add(body);
       const bit = (geometry, material, x, y, z, sx = 1, sy = sx, sz = sx, shadow = true) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = shadow; body.add(m); return m; };
       bit(geo.ball, mat.fuzz, 0, 0.13, 0.075, 0.108, 0.102, 0.118); // a plump golden body
-      bit(geo.ball, mat.dark, 0, 0.13, 0.05, 0.111, 0.105, 0.03); bit(geo.ball, mat.dark, 0, 0.127, 0.125, 0.094, 0.089, 0.026); // two dark stripes
+      bit(geo.stripeA, mat.dark, 0, 0.13, 0.075, 0.1095, 0.1035, 0.1195); bit(geo.stripeB, mat.dark, 0, 0.13, 0.075, 0.1095, 0.1035, 0.1195); // two dark stripes, wrapped round her like bands of fur
       bit(geo.ball, mat.pale, 0, 0.122, 0.178, 0.05, 0.048, 0.04); // a pale tail
       bit(geo.ball, mat.fuzz, 0, 0.152, -0.065, 0.088); // head
       for (const sd of [1, -1]) {
