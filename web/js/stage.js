@@ -72,7 +72,7 @@ export function createStage(el, hooks) {
   })();
   const mat = {
     land: new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 1 }),
-    water: new THREE.MeshStandardMaterial({ color: 0x2c6d8c, roughness: 0.09, metalness: 0.15, transparent: true, opacity: 0.94, envMapIntensity: 0.22 }),
+    water: new THREE.MeshStandardMaterial({ color: 0x2c6d8c, roughness: 0.42, metalness: 0.15, transparent: true, opacity: 0.94, envMapIntensity: 0.22 }),
     body: new THREE.MeshStandardMaterial({ color: 0x2a2630, roughness: 0.5 }),
     nose: new THREE.MeshStandardMaterial({ color: ACCENT, roughness: 0.4, emissive: ACCENT, emissiveIntensity: 0.3 }),
     rotor: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }),
@@ -315,7 +315,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
 
   function hairMat(color) { // hair shapes carry their own light and dark; the colour comes from here
     const key = 'hair' + color;
-    if (!mat.skin.has(key)) mat.skin.set(key, new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: 0.5, side: THREE.DoubleSide }));
+    if (!mat.skin.has(key)) mat.skin.set(key, new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: 0.5, side: THREE.DoubleSide, emissive: color, emissiveIntensity: 0.22 })); // a little of its own colour, so dark hair in shade is not a black shape
     return mat.skin.get(key);
   }
   function skin(color) {
@@ -361,7 +361,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   const poolMat = new THREE.MeshBasicMaterial({ color: 0xffb060, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const woodMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, emissive: 0x7a3f1c, emissiveIntensity: 0 });
   const roomMat = new THREE.MeshBasicMaterial({ vertexColors: true }); // the inside of the cabin: lit by its own lamp and fire, not by the sun
-  const cabinLight = () => { roomMat.color.setRGB(0.86 + 0.14 * night, 0.82 - 0.04 * night, 0.76 - 0.2 * night); glowMat.emissiveIntensity = 0.8 + 2.2 * night; poolMat.opacity = 0.75 * night; woodMat.emissiveIntensity = 0.22 * night; }; // at dusk the logs catch a little of the window light
+  const cabinLight = () => { roomMat.color.setRGB(0.86 + 0.14 * night, 0.82 - 0.04 * night, 0.76 - 0.2 * night); glowMat.emissiveIntensity = 0.7 + 1.3 * night; poolMat.opacity = 0.75 * night; woodMat.emissiveIntensity = 0.22 * night; }; // at dusk the logs catch a little of the window light
   function cabin() {
     if (cabinParts) return cabinParts;
     const parts = [], glow = [], c = new THREE.Color(), X = 3.2, Z = 2.5, R = 0.2, STEP = 0.36, N = 8, TOP = R + (N - 0.5) * STEP + R * 0.6, RISE = 1.9;
@@ -869,7 +869,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
         const L = 0.52, fx = (d / 2) * Math.sin(rel * DEG), fz = (d / 2) * Math.cos(rel * DEG);
         R.arms.forEach((arm, i) => {
           const sx = i ? 1 : -1, rz = Math.asin(Math.max(-0.9, Math.min(0.9, (fx - sx * 0.095) / L))), rx = Math.asin(Math.max(0, Math.min(0.99, fz / (L * Math.cos(rz)))));
-          arm.rotation.x += (rx - arm.rotation.x) * h; arm.rotation.z += (rz - arm.rotation.z) * h;
+          arm.rotation.x += (rx + 0.05 * Math.sin(t * 1.1) - arm.rotation.x) * h; arm.rotation.z += (rz - arm.rotation.z) * h; // held hands swing a little, together
         });
         R.top.rotation.x *= 1 - h; R.top.rotation.y *= 1 - h; R.top.rotation.z *= 1 - h;
       }
