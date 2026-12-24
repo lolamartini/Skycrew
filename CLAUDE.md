@@ -82,7 +82,7 @@ video, cabin, people and hair work; Lola then asked for main to be merged in. Th
     `userData.body` bobs and `userData.wings` beat. The bird's wing flaps by `scale.y`. Standing people now make
     the stage redraw whenever the time changes (playback, scrubbing), never when idle.
   - Film: Sam is a woman; they meet 0.95 m apart and hold hands; at story clock 104.5 (`HOME`) both
-    walk up the porch and through the (closed) door. "Setting off" is now a low shot she runs past; "Home" is a
+    walk up the porch and in through the door (the cabin's door is its own mesh on a hinge, `userData.door`; `placeThings` swings it open for any person within about 2.5 m of the doorway and shut behind them; a glowing panel behind it is the lit room). A change of `pace` on a smooth route ramps in over the first third of the leg. Smiles and cheeks are `geo.grin` / `geo.cheek` / `geo.cheekBig`, drawn on the surface of the head so they hold from every angle. "⛶ Full screen" (`#fullscreen`) plays the film with `#stage` full screen; tried in the headless browser only. "Setting off" is now a low shot she runs past; "Home" is a
     two-shot from the south; "Home, too" shows the bee against the lit window; "Before dark" holds near, then
     pulls back (28 s; film 2:07). Watched as stills, five frames a shot; motion itself was not watched at speed.
   - Looks (Lola: the hero "a lighter skinned latina", some tan, dark brown fuller hair, cuter glasses with black

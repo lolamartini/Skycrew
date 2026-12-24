@@ -220,7 +220,8 @@ h2 > span > b { color: var(--text); font-weight: 650; }
 body[data-film=on] .third, body[data-film=on] #hud, body[data-film=on] #hud-top { visibility: hidden; }
 body[data-film=on] #play-all, body[data-film=on] #play-scene { border-color: var(--accent); color: var(--accent); }
 body[data-filmboard=on] #dock { opacity: .5; pointer-events: none; } body[data-filmboard=on] #transport { pointer-events: auto; }
-body[data-mode=fly] #play-scene { display: none; }
+body[data-mode=fly] #play-scene, body[data-mode=fly] #fullscreen { display: none; }
+#stage:fullscreen { width: 100vw; height: 100vh; }
 
 /* the motion editor */
 .route { display: grid; gap: 3px; margin: 8px 0 4px; }

@@ -26,11 +26,11 @@ export function demoFilm() {
   // Mira waits at the forest edge, walks, breaks into a jog across the meadow, and slows for the last steps.
   const mira = add('person', 'Mira', 64, 22, { color: '#ffc46b', hair: 'bun', hairColor: '#3d261b', skin: '#e3b48c', glasses: true, frames: 'black', outfit: 'collar',
     pace: 3, delay: 24, smooth: true, walk: [{ x: 52, z: 18, pace: 1.4 }, { x: 20, z: 6 }, { x: -12, z: -4 }, { x: -36, z: -10 }, { x: -45.5, z: -7.5, pace: 1.4 },
-      { x: -50.6, z: -13.5, pace: 1.3 }, { x: -52.3, z: -13.25, y: 0.22, pace: 1.3 }, { x: -55.2, z: -13.0, y: 0.22, pace: 1.3 }] }); // ...and, at the end, up the porch steps and indoors
+      { x: -50.6, z: -13.5, pace: 1.3 }, { x: -52.3, z: -13.25, y: 0.22, pace: 1.3 }, { x: -56.5, z: -13.0, y: 0.22, pace: 1.3 }] }); // ...and, at the end, up the porch steps and indoors
   // Sam is at the cabin, and steps out to meet her when Mira comes into view.
   const sam = add('person', 'Sam', -50, -7, { color: '#7ad7c4', hair: 'curls', hairColor: '#2b2024', skin: '#c98f68', glasses: false, outfit: 'coat',
     pace: 1.4, delay: 66, smooth: true, walk: [{ x: -46.45, z: -7.4 },
-      { x: -51.2, z: -12.7, pace: 1.3 }, { x: -52.5, z: -13.05, y: 0.22, pace: 1.3 }, { x: -55.4, z: -13.3, y: 0.22, pace: 1.3 }] });
+      { x: -51.2, z: -12.7, pace: 1.3 }, { x: -52.5, z: -13.05, y: 0.22, pace: 1.3 }, { x: -56.9, z: -13.3, y: 0.22, pace: 1.3 }] });
   // They stand together until the last shot, then walk home side by side: Sam first through the door, Mira a step behind.
   sam.walk[0].wait = r2(HOME - sam.delay - routeOf(sam).arrive[0]); mira.walk[4].wait = r2(HOME + 0.7 - mira.delay - routeOf(mira).arrive[4]);
   // The bumblebee potters about near Mira, hangs in the air beside her, then makes for the cabin and, later, the eaves.
@@ -68,7 +68,7 @@ export function demoFilm() {
   // I. The last of the light
   shot(light, 'A bumblebee', 0, along(bee, 0, 9, 3, (q) => [q.x - 1.4, q.z - 3.6, 1.35, 70]), bee, { kind: 'fade', time: 2 });
   shot(light, 'Mira', 9, [K(0, 59.6, 17.6, 1.45, 50), K(3.5, 58.4, 19.2, 1.55, 55), K(7, 58, 20.7, 1.65, 60)], mira);
-  shot(light, 'How far it is', 16, [K(0, 68.6, 23.6, 2.3, 24, 287, -3), K(5, 69.4, 23.9, 12, 24, 287, -7), K(12, 70.4, 24.2, 34, 24, 287, -12)]);
+  shot(light, 'How far it is', 16, [K(0, 68.6, 23.6, 2.3, 24, 287, -3), K(4.6, 69.4, 23.9, 11, 24, 287, -7), K(10.5, 70.4, 24.2, 32, 24, 287, -12)]);
 
   // II. Run
   const pass = thingAt(mira, 35.4); // low in the grass beside her path: she comes towards us, breaks into a run, and is gone

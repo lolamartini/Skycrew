@@ -103,7 +103,10 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     // A collar that lies on the shoulders of the dress, just outside its surface, open at the front (`gap`, in radians).
     collar: (gap) => new THREE.LatheGeometry([[0.112, 1.398], [0.136, 1.378], [0.153, 1.353], [0.161, 1.336], [0.158, 1.331], [0.15, 1.345], [0.132, 1.37], [0.11, 1.39]].map(([r, y]) => new THREE.Vector2(r, y)), 28, Math.PI + gap / 2, Math.PI * 2 - gap).scale(1, 1, 0.82),
     wrap: new THREE.TorusGeometry(0.13, 0.034, 8, 26).rotateX(Math.PI / 2).scale(1, 1, 0.84),
-    smile: new THREE.TorusGeometry(1, 0.22, 5, 12, Math.PI).rotateZ(Math.PI), rimBold: new THREE.TorusGeometry(0.062, 0.0105, 8, 26), box: new THREE.BoxGeometry(1, 1, 1), hoop: new THREE.TorusGeometry(1, 0.06, 6, 28).rotateX(Math.PI / 2), feeler: new THREE.CapsuleGeometry(0.004, 0.07, 2, 5),
+    // Face parts for a head of radius 1, facing -z, drawn ON the surface so they look right from every side:
+    // `grin` is a smile (a thin curved line), `cheek` and `cheekBig` are round patches of blush.
+    grin: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => { const u = i / 4 - 1, t = u * 0.17, d = 0.075 * (1 - u * u); return new THREE.Vector3(Math.cos(d) * Math.sin(t), -Math.sin(d), -Math.cos(d) * Math.cos(t)).multiplyScalar(1.004); })), 16, 0.022, 5),
+    cheek: new THREE.SphereGeometry(1.008, 14, 4, 0, Math.PI * 2, 0, 0.185).rotateX(-Math.PI / 2), cheekBig: new THREE.SphereGeometry(1.012, 14, 4, 0, Math.PI * 2, 0, 0.3).rotateX(-Math.PI / 2), rimBold: new THREE.TorusGeometry(0.062, 0.0105, 8, 26), box: new THREE.BoxGeometry(1, 1, 1), hoop: new THREE.TorusGeometry(1, 0.06, 6, 28).rotateX(Math.PI / 2), feeler: new THREE.CapsuleGeometry(0.004, 0.07, 2, 5),
     ball: new THREE.SphereGeometry(1, 16, 12), band: new THREE.TorusGeometry(1, 0.3, 8, 18), disc: new THREE.CircleGeometry(1, 16),
     wingB: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.16, 0.75, 0.1, 0.02, 0, 0, 0.14, 0, 0, -0.16, 0, 0, 0.14, -0.75, 0.1, 0.02, 0, 0, 0.1, 0.13, 0, 0.42, -0.13, 0, 0.42], 3)),
     carBody: new THREE.BoxGeometry(1.8, 0.62, 4.2), carTop: new THREE.BoxGeometry(1.6, 0.56, 2.1), wheel: new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14).rotateZ(Math.PI / 2),
@@ -391,12 +394,14 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     for (const sx of [-1.1, 1.1]) log(2.1, 'y', DX + sx, 1.27, FZ + 1.2, 0.075, '#6f5136');
     parts.push(paint(new THREE.BoxGeometry(2.7, 0.1, 1.55), '#5a4034').rotateX(0.3).translate(DX, 2.42, FZ + 0.68));
     box(2.4, 0.1, 0.1, '#6f5136', DX, 2.24, FZ + 1.2);
-    box(0.95, 1.9, 0.1, ROSE, DX, 1.17, FZ + 0.03); box(1.15, 0.12, 0.16, CREAM, DX, 2.18, FZ + 0.05); // door and lintel
+    const door = []; // the door is a shape of its own, hung on a hinge, so it can open (see placeThings)
+    box(0.95, 1.9, 0.08, ROSE, DX, 1.17, FZ + 0.05, door); box(1.15, 0.12, 0.16, CREAM, DX, 2.18, FZ + 0.05); // door and lintel
+    box(0.95, 1.9, 0.02, '#ffcf8a', DX, 1.17, FZ, glow); // the lit room you see when it opens
     for (const sx of [-1, 1]) box(0.1, 1.95, 0.14, CREAM, DX + sx * 0.52, 1.17, FZ + 0.04);
-    for (const dy of [0.62, 1.5]) box(0.62, 0.5, 0.03, '#c97a8d', DX, dy + 0.1, FZ + 0.085); // door panels
-    box(0.07, 0.07, 0.07, '#e9c46a', DX + 0.34, 1.12, FZ + 0.11); // door knob
-    parts.push(paint(new THREE.TorusGeometry(0.2, 0.055, 6, 16), '#55813f').translate(DX, 1.62, FZ + 0.12)); // a wreath on the door
-    for (let i = 0; i < 7; i++) ball(0.045, pick(['#ffb3c7', '#fff1f4', '#ff7a9c']), DX + Math.cos(i * 0.9) * 0.2, 1.62 + Math.sin(i * 0.9) * 0.2, FZ + 0.17);
+    for (const dy of [0.62, 1.5]) box(0.62, 0.5, 0.03, '#c97a8d', DX, dy + 0.1, FZ + 0.085, door); // door panels
+    box(0.07, 0.07, 0.07, '#e9c46a', DX + 0.34, 1.12, FZ + 0.11, door); // door knob
+    door.push(paint(new THREE.TorusGeometry(0.2, 0.055, 6, 16), '#55813f').translate(DX, 1.62, FZ + 0.12)); // a wreath on the door
+    for (let i = 0; i < 7; i++) ball(0.045, pick(['#ffb3c7', '#fff1f4', '#ff7a9c']), DX + Math.cos(i * 0.9) * 0.2, 1.62 + Math.sin(i * 0.9) * 0.2, FZ + 0.17, 1, 1, 1, door);
     box(0.02, 0.2, 0.02, '#2e2a2a', DX + 0.95, 2.1, FZ + 1.15); box(0.17, 0.04, 0.17, '#2e2a2a', DX + 0.95, 2.0, FZ + 1.15); box(0.13, 0.2, 0.13, '#ffd58a', DX + 0.95, 1.88, FZ + 1.15, glow); box(0.17, 0.03, 0.17, '#2e2a2a', DX + 0.95, 1.77, FZ + 1.15);
     { // a ginger cat sitting on the porch, watching the meadow
       const cx = DX - 0.78, cz = FZ + 0.82, y0 = 0.22, G = '#e39a52', W = '#fbefdc';
@@ -517,6 +522,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       [mergeGeometries(glow), glowMat, false],
       [pool, poolMat, false],
     ];
+    cabinParts.door = mergeGeometries(door).translate(-(DX - 0.475), 0, -(FZ + 0.05)); cabinParts.hinge = [DX - 0.475, FZ + 0.05]; cabinParts.doorway = [DX, FZ];
     return cabinParts;
   }
   // a thing's shape is rebuilt when this changes (a person's clothes are only re-tinted, see sync)
@@ -531,7 +537,12 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       const m = models.get(th.model), d = th.dims || KINDS.model;
       g.userData.model = th.model;
       if (m) g.add(m.holder.clone(true)); else add(new THREE.BoxGeometry(d.r * 2, d.h, d.r * 2), outline, d.h / 2).castShadow = false;
-    } else if (th.kind === 'block') { for (const [geometry, material, solid] of cabin()) { const m = add(geometry, material, 0); m.castShadow = m.receiveShadow = solid; } }
+    } else if (th.kind === 'block') {
+      const C = cabin(), hinge = new THREE.Group(), leaf = new THREE.Mesh(C.door, woodMat);
+      for (const [geometry, material, solid] of C) { const m = add(geometry, material, 0); m.castShadow = m.receiveShadow = solid; }
+      hinge.position.set(C.hinge[0], 0, C.hinge[1]); leaf.castShadow = true; hinge.add(leaf); g.add(hinge);
+      g.userData.door = hinge; g.userData.doorway = C.doorway;
+    }
     else if (th.kind === 'car') {
       const paint = skin(th.color);
       put(geo.carBody, paint, 0, 0.66, 0); put(geo.carTop, mat.glass, 0, 1.24, 0.25); put(geo.carTop, paint, 0, 1.5, 0.25, 0.98, 0.1, 0.96);
@@ -548,11 +559,11 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       bit(geo.ball, mat.fuzz, 0, 0.152, -0.065, 0.088); // head
       for (const sd of [1, -1]) {
         bit(geo.ball, mat.shine, sd * 0.036, 0.166, -0.138, 0.023, 0.027, 0.018, false); bit(geo.ball, mat.glint, sd * 0.042, 0.176, -0.153, 0.0075, 0.0075, 0.005, false); // big bright eyes
-        bit(geo.blush, mat.blush, sd * 0.062, 0.139, -0.122, 1.1, 1.1, 1.1, false).rotation.y = -sd * 0.55; // rosy cheeks
+        const ch = bit(geo.cheekBig, mat.blush, 0, 0.152, -0.065, 0.088, 0.088, 0.088, false); ch.rotation.order = 'YXZ'; ch.rotation.set(-0.2, -sd * 0.78, 0); // rosy cheeks, painted on
         const f = bit(geo.feeler, mat.dark, sd * 0.03, 0.262, -0.092, 1, 1, 1, false); f.rotation.set(-0.45, 0, -sd * 0.3); bit(geo.ball, mat.dark, sd * 0.041, 0.296, -0.109, 0.011, 0.011, 0.011, false); // antennae
         bit(geo.ball, mat.dark, sd * 0.05, 0.045, 0.02, 0.012, 0.03, 0.012, false); bit(geo.ball, mat.dark, sd * 0.045, 0.05, 0.1, 0.012, 0.028, 0.012, false); // little dangling feet
       }
-      bit(geo.smile, mat.dark, 0, 0.143, -0.1515, 0.014, 0.012, 0.014, false); // and a smile
+      bit(geo.grin, mat.dark, 0, 0.152, -0.065, 0.088, 0.088, 0.088, false).rotation.x = -0.1; // and a smile
       g.userData.body = body;
       g.userData.wings = [1, -1].map((sd) => { // each wing hangs from a hinge on her back, so it can beat
         const hinge = new THREE.Group(), w = new THREE.Mesh(geo.disc, mat.wing);
@@ -575,13 +586,13 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       };
       const torso = woman ? part(top, HIP, geo.dress, shirt, 0, 0, 0) : part(top, HIP, geo.torso, shirt, 0, 1.1, 0);
       part(head, NECK, geo.head, tone, 0, 1.55, 0);
-      for (const ex of [-0.075, 0.075]) { part(head, NECK, geo.eye, mat.shine, ex, 1.56, -0.183, false); part(head, NECK, geo.ball, mat.glint, ex + 0.009, 1.57, -0.2045, false).scale.set(0.0075, 0.0075, 0.004); }
-      part(head, NECK, geo.smile, mat.lip, 0, 1.487, -0.189, false).scale.set(0.026, 0.02, 0.026); // a small smile
+      for (const ex of [-0.075, 0.075]) { part(head, NECK, geo.eye, mat.shine, ex, 1.56, -0.183, false); part(head, NECK, geo.ball, mat.glint, ex + 0.009, 1.57, -0.2035, false).scale.setScalar(0.0062); }
+      const grin = part(head, NECK, geo.grin, mat.lip, 0, 1.55, 0, false); grin.scale.setScalar(0.2); grin.rotation.x = -0.3; // a small smile, drawn on the face
       const legs = [-1, 1].map((sx) => limb(fig, 0, woman ? geo.legSlim : geo.leg, dark, sx * (woman ? 0.085 : 0.105), HIP, 0.4, 0));
       const arms = [-1, 1].map((sx) => limb(top, HIP, woman ? geo.armSlim : geo.arm, shirt, sx * (woman ? 0.215 : 0.255), woman ? 1.34 : 1.33, 0.24, sx * (woman ? 0.2 : 0.16)));
       for (const a of arms) { const h = new THREE.Mesh(geo.hand, tone); h.position.y = -0.52; h.scale.setScalar(woman ? 0.85 : 1); a.add(h); }
       for (const l of legs) { const sh = new THREE.Mesh(geo.shoe, skin(woman ? '#8a5a44' : '#2e2a2a')); sh.position.set(0, -0.76, -0.04); sh.castShadow = true; l.add(sh); }
-      if (woman) for (const ex of [-0.115, 0.115]) part(head, NECK, geo.blush, mat.blush, ex, 1.5, -0.152, false);
+      if (woman) for (const sd of [-1, 1]) { const ch = part(head, NECK, geo.cheek, mat.blush, 0, 1.55, 0, false); ch.scale.setScalar(0.2); ch.rotation.order = 'YXZ'; ch.rotation.set(-0.26, -sd * 0.65, 0); }
       // hair: sculpted in hair.js, in the person's hair colour; ribbons and flowers match their clothes
       const H = hairGeometry(L.hair), trims = H.trim ? [part(head, NECK, H.trim, shirt, 0, 1.55, 0)] : [];
       part(head, NECK, H.hair, hairMat(L.hairColor), 0, 1.55, 0);
@@ -686,6 +697,18 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       }
       if (ud.rig && ud.rig.loose) breeze(g);
       if (g.position.x !== p.x || g.position.z !== p.z || g.position.y !== y || g.scale.x !== s || g.rotation.y !== ry) { g.position.set(p.x, y, p.z); g.scale.setScalar(s); g.rotation.y = ry; moved = true; }
+    }
+    // A cabin door swings inwards for anyone who comes up to it, and closes behind them.
+    for (const th of lastThings) {
+      if (th.kind !== 'block') continue;
+      const g = thingMeshes.get(th.id), hinge = g && g.userData.door;
+      if (!hinge) continue;
+      const c = Math.cos(g.rotation.y), sn = Math.sin(g.rotation.y), [lx, lz] = g.userData.doorway, k = g.scale.x;
+      const wx = g.position.x + k * (lx * c + lz * sn), wz = g.position.z + k * (-lx * sn + lz * c);
+      let near = 1e9;
+      for (const o of lastThings) { if (o.kind !== 'person') continue; const og = thingMeshes.get(o.id), q = og && og.userData.at; if (q) near = Math.min(near, Math.hypot(q.x - wx, q.z - wz)); }
+      const open = 1.45 * ease(Math.min(1, Math.max(0, (2.5 * k - near) / (0.9 * k))));
+      if (hinge.rotation.y !== open) { hinge.rotation.y = open; moved = true; }
     }
     // People notice who is near: the head turns to the closest person within 10 m, or a bumblebee within 5 m.
     for (const th of lastThings) {

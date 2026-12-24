@@ -38,7 +38,7 @@ export function routeOf(th) {
   if (loop) P.push({ ...P[0] });
   const n = P.length, at = (i) => (loop ? P[(((i % (n - 1)) + n - 1) % (n - 1))] : P[clamp(i, 0, n - 1)]);
   const legs = [], arrive = [];
-  let T = 0, D = 0, heading = null, run = 0; // `run`: index of the first leg since the last pause
+  let T = 0, D = 0, heading = null, run = 0, vLast = null; // `run`: index of the first leg since the last pause
   for (let i = 0; i < n - 1; i++) {
     const a = P[i], b = P[i + 1], v = Math.max(0.05, b.pace || usual);
     const cuts = th.smooth && n > 2 ? 24 : 1;
@@ -50,12 +50,14 @@ export function routeOf(th) {
       const len = Math.hypot(q.x - prev.x, q.y - prev.y, q.z - prev.z);
       if (len > 1e-6) {
         if (Math.hypot(q.x - prev.x, q.z - prev.z) > 1e-6) heading = norm360(Math.atan2(q.x - prev.x, -(q.z - prev.z)) / DEG);
-        legs.push({ a: prev, b: q, t0: T, dt: len / v, heading, d0: D, len });
-        T += len / v; D += len;
+        // on a smooth route a change of pace comes on gradually, over the first third of the way to the next point
+        const k = Math.min(1, (s - 0.5 / cuts) / 0.34), vj = th.smooth && vLast != null && !(a.wait > 0) ? vLast + (v - vLast) * k * k * (3 - 2 * k) : v;
+        legs.push({ a: prev, b: q, t0: T, dt: len / vj, heading, d0: D, len });
+        T += len / vj; D += len;
       }
       prev = q;
     }
-    arrive.push(T);
+    arrive.push(T); vLast = v;
     if (b.wait > 0 || i === n - 2) { for (let k = run; k < legs.length; k++) { legs[k].r0 = legs[run].t0; legs[k].r1 = T; } run = legs.length; }
     T += b.wait;
   }

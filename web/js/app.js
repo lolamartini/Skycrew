@@ -1088,6 +1088,20 @@ function playFrom(first, scope) {
 const nextInPlay = (sh) => { const n = S.project.shots[S.project.shots.indexOf(sh) + 1]; return n && (S.playAll !== 'scene' || n.scene === sh.scene) ? n : null; };
 $('#play-all').onclick = () => playFrom(S.project.shots.find((q) => q.keys.length > 1), 'film');
 $('#play-scene').onclick = () => playFrom(sceneShots(S.project, S.sceneId).find((q) => q.keys.length > 1), 'scene');
+// Full screen: the picture alone fills the screen and the film plays from the start. Esc (or the film ending) leaves.
+let viewBefore = null;
+$('#fullscreen').onclick = async () => {
+  const first = S.project.shots.find((q) => q.keys.length > 1), el = $('#stage');
+  if (!first) return toast('Make a shot first: there is nothing to play yet.');
+  if (!el.requestFullscreen) return toast('This browser cannot go full screen from here. Press F11 instead, then ▶ Film.');
+  try { await el.requestFullscreen(); } catch { return toast('The browser would not go full screen. Press F11 instead, then ▶ Film.'); }
+  viewBefore = S.view; if (S.mode === 'fly') setMode('plan');
+  setView('drone'); playFrom(first, 'film');
+};
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement || viewBefore === null) return;
+  S.playAll = false; S.playing = false; setView(viewBefore); viewBefore = null; full();
+});
 $('#scene').addEventListener('input', (e) => {
   if (e.target.id !== 'tod') return;
   scene().time = Number(e.target.value);
