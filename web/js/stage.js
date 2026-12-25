@@ -313,6 +313,17 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     hooks.onPick(o.userData.keyIndex != null ? { key: o.userData.keyIndex } : o.userData.walk ? { thing: o.userData.walk.id, walk: o.userData.walk.i } : { thing: o.userData.thingId });
   });
 
+  renderer.domElement.addEventListener('dblclick', (e) => {
+    if (view !== 'director' || !hooks.onFrame) return;
+    const b = renderer.domElement.getBoundingClientRect();
+    ptr.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
+    ray.setFromCamera(ptr, dirCam);
+    const hit = ray.intersectObjects(thingGroup.children, true)[0];
+    let o = hit && hit.object;
+    while (o && o.userData.thingId == null) o = o.parent;
+    if (o) hooks.onFrame(o.userData.thingId);
+  });
+
   function hairMat(color) { // hair shapes carry their own light and dark; the colour comes from here
     const key = 'hair' + color;
     if (!mat.skin.has(key)) mat.skin.set(key, new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: 0.5, side: THREE.DoubleSide, emissive: color, emissiveIntensity: 0.22 })); // a little of its own colour, so dark hair in shade is not a black shape
@@ -1149,6 +1160,10 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   }
 
   function focusOn(p) { orbit.target.set(p.x, p.y, p.z); dirty = true; }
+  // Saved viewpoints: where the director's camera is and what it looks at, as plain numbers, and going back to one.
+  const r1 = (v) => Math.round(v * 10) / 10;
+  function viewpoint() { const C = dirCam.position, T = orbit.target; return { p: [r1(C.x), r1(C.y), r1(C.z)], t: [r1(T.x), r1(T.y), r1(T.z)] }; }
+  function goTo(v) { dirCam.position.set(v.p[0], v.p[1], v.p[2]); orbit.target.set(v.t[0], v.t[1], v.t[2]); dirty = true; }
   // Keeps the director's camera with a moving point: the camera shifts by as much as the point did, so the angle and
   // the distance chosen with the mouse are kept. With `dist`, it first comes in to that distance (the snap).
   // Roaming: the keyboard or a controller carries the director's camera and the point it looks at across the set
@@ -1180,5 +1195,5 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
 
   let windOn = false;
   const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
-  return { measure, snapshot, grab, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  return { measure, snapshot, grab, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, viewpoint, goTo, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

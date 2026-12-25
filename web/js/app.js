@@ -93,17 +93,27 @@ function syncStage() {
 function light(all = false) { recompute(all); syncStage(); renderTimeline(); renderChecks(); }
 function full() { recompute(true); renderAll(); syncStage(); }
 // A finished change: remember it for undo, save it, redraw everything.
+// What is safe where. The film is kept in this browser after every change; `KEPT.file` is the film as it was last
+// written to or read from a file, so the Save button can show when the two differ.
+const KEPT = { file: null, failed: false };
+function markFile(j) {
+  if (KEPT.file === null) KEPT.file = j; // the film this session started with counts as saved
+  const b = document.querySelector('#save');
+  if (b) { const d = j !== KEPT.file; b.classList.toggle('unsaved', d); b.title = d ? 'There are changes since you last saved a file. Your work is also kept in this browser, on this computer only.' : 'Save the film as a file'; }
+}
 function commit() {
   tidyFilm(S.project);
   const j = JSON.stringify(S.project);
   if (j !== history[hi]) { history = history.slice(0, hi + 1); history.push(j); if (history.length > 120) history.shift(); hi = history.length - 1; }
-  try { localStorage.setItem(STORE, j); } catch { /* storage full or blocked: the film still works, it just isn't auto-saved */ }
+  markFile(j);
+  try { localStorage.setItem(STORE, j); KEPT.failed = false; } catch { KEPT.failed = true; /* storage full or blocked: the film still works, it just isn't auto-saved */ }
   full(); ensureModels();
 }
 function travel(step) {
   if (hi + step < 0 || hi + step >= history.length) return;
   hi += step;
   S.project = JSON.parse(history[hi]);
+  markFile(history[hi]);
   try { localStorage.setItem(STORE, history[hi]); } catch { /* see commit */ }
   fixSelection(); full();
 }
@@ -123,6 +133,7 @@ function fixSelection() {
   S.t = clamp(S.t, 0, sh ? shotDuration(sh) : 0);
 }
 function loadProject(p, note) {
+  KEPT.file = null; // a film just opened or started is the saved one
   S.project = tidyFilm(upgrade(p)); S.shotId = null; S.sceneId = null; S.selKey = null; S.selThing = null; S.t = 0; S.playing = false; S.playAll = false;
   fixSelection(); commit();
   if (note) toast(note);
@@ -584,6 +595,7 @@ async function saveFilm() {
   }
   parts.push(n ? '\n }\n}' : '\n}');
   download((p.name.replace(/[^\w\- ]+/g, '').trim() || 'film') + '.skycrew.json', parts);
+  KEPT.file = JSON.stringify(p); markFile(KEPT.file);
   toast(`Saved to your Downloads folder${n ? `, with ${n} 3D model${n > 1 ? 's' : ''} inside (${f1(bytes / 1048576)} MB)` : ''}.${missing.length ? ` Not included, because the file isn't on this computer: ${missing.join(', ')}.` : ''}`);
 }
 async function openFilm(file) {
@@ -626,12 +638,12 @@ dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest(
 // Every key in one place, because nothing else on screen says they exist.
 function keysDialog() {
   const k = (keys, what) => `<span class="k">${keys.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</span><span>${what}</span>`;
-  openDialog(`<h1>Keys and controller</h1><p class="sub">Everything here can also be done with the mouse.</p>
+  openDialog(`<h1>Keys and controller</h1><p class="sub">Everything here can also be done with the mouse. <button data-tour-start>Show me round the screen</button></p>
     <h2>Planning</h2><div class="keys">
       ${k('Space', 'Play or pause the shot')}${k('← →', 'Step through the shot (Shift: a second at a time)')}${k('Home', 'Back to the start of the shot')}
       ${k('K', 'Add a keyframe here')}${k('Delete', 'Remove the chosen keyframe or thing')}${k('V', 'Swap the big picture: Director / drone camera')}
       ${k('W A S D', "Move the Director's view across the set")}${k('Q E', 'Turn it')}${k('R C', 'Up and down')}${k('Shift', 'Hold to move faster')}
-      ${k('N', "Keep the Director's view near the hero")}${k('B', 'Open or close the Film board')}${k('F', 'Fly the drone yourself')}
+      ${k('N', "Keep the Director's view near the hero")}${k('G', "Bring the Director's view to whatever is chosen (or double-click it)")}${k('1 2 3 4', 'Go to a saved viewpoint (with Shift: save this view there)')}${k('B', 'Open or close the Film board')}${k('F', 'Fly the drone yourself')}
       ${k('Ctrl+Z', 'Undo')}${k('Ctrl+Y', 'Redo')}</div>
     <h2>While a film plays</h2><div class="keys">
       ${k('Space', 'Play or pause')}${k('← →', 'Back or on 5 seconds (Shift: 1 second)')}${k('PageUp PageDown', 'Scene before, scene after')}
@@ -644,6 +656,7 @@ function keysDialog() {
     <p class="hint">Press any button on the controller once to wake it: browsers hide a controller until then.</p>`);
 }
 $('#keys').onclick = keysDialog;
+dlg.addEventListener('click', (e) => { if (e.target.closest('[data-tour-start]')) { dlg.close(); tour(0); } });
 function presetDialog(pid = 'orbit', P = null) {
   const preset = PRESETS.find((p) => p.id === pid), vals = P || defaults(preset), things = S.project.things;
   const firstPerson = things.find((t) => t.kind === 'person') || things[0];
@@ -1154,6 +1167,7 @@ function frame(now) {
 
 const fly = createFly(() => PAD);
 const stage = createStage($('#stage'), {
+  onFrame(id) { if (S.mode !== 'fly' && !S.playAll) frameThing(id); },
   onPick(p) {
     if (S.mode === 'fly') return;
     if (p && p.key != null) return selectKey(p.key);
@@ -1233,6 +1247,74 @@ function toggleNear() {
   if (NEAR.on) { nearHero(true); const h = heroOf(shot()); toast(`The Director's view stays near ${h.name || 'the hero'}. Drag to look round, scroll to come closer.`); }
   renderChrome(); stage.invalidate();
 }
+// "Frame this": the Director's view goes to a thing (where it is at this moment of the shot) or to the chosen keyframe.
+function frameThing(id) {
+  const t = thing(id || S.selThing);
+  if (!t) return false;
+  const at = thingAt(t, S.t + clockOf(shot())), d = dimsOf(t), air = KINDS[t.kind].air;
+  if (NEAR.on) toggleNear();
+  stage.stayNear(at.x, groundAt(at.x, at.z) + (at.y || 0) + (air ? 0.2 : Math.min(d.h * 0.6, 4)), at.z, clamp(Math.max(d.h, d.r * 2) * 3.2, 5, 70));
+  return true;
+}
+function frameSelection() {
+  if (S.view !== 'director') setView('director');
+  if (S.selThing) return frameThing();
+  const sh = shot(), k = sh && sh.keys[S.selKey != null ? S.selKey : -1];
+  if (k) { if (NEAR.on) toggleNear(); return stage.stayNear(k.x, k.y, k.z, 14); }
+  if (heroOf(sh)) return frameThing(heroOf(sh).id);
+  toast('Choose something first: click it in the picture or in the "On set" list.');
+}
+// Saved viewpoints: four spots for the Director's view, kept with the film (`settings.views`).
+function viewSpot(i, save) {
+  const p = S.project, views = p.settings.views || [];
+  if (save || !views[i]) {
+    p.settings.views = [0, 1, 2, 3].map((n) => (n === i ? stage.viewpoint() : views[n] || null));
+    commit(); renderSpots();
+    return toast(`Viewpoint ${i + 1} saved. Press ${i + 1} to come back here; Shift+${i + 1} saves it again somewhere else.`);
+  }
+  if (S.view !== 'director') setView('director');
+  if (NEAR.on) toggleNear();
+  stage.goTo(views[i]);
+}
+function renderSpots() {
+  const views = S.project.settings.views || [];
+  $('#spots').innerHTML = [0, 1, 2, 3].map((i) => `<button data-spot="${i}" class="${views[i] ? 'on' : ''}" title="${views[i] ? `Go to viewpoint ${i + 1} (key ${i + 1}). Shift-click to save it again from where you are now.` : `Save this view as viewpoint ${i + 1}, to come back to with key ${i + 1}`}">${i + 1}</button>`).join('');
+}
+$('#spots').onclick = (e) => { const b = e.target.closest('[data-spot]'); if (b) viewSpot(+b.dataset.spot, e.shiftKey); };
+$('#frame-it').onclick = frameSelection;
+
+// A short walk round the screen for a first visit. It blocks nothing: the app works underneath it.
+const TOUR = [
+  ['#stage', 'This is your set', "The big picture is the Director's view. Drag to look round, scroll to come closer, and W A S D walk you across the set. The small picture is what the drone's camera sees."],
+  ['#add-shot', 'A shot is one camera move', 'Start one from a ready-made move such as Orbit or Reveal, then reshape it. You can also fly it by hand, or bring one in from a flight log or a movie clip.'],
+  ['#timeline', 'Keyframes', 'Each ◆ is a moment where you decide where the drone is and where its camera looks. Click one to change it, or drag its dot in the picture.'],
+  ['#play-all', 'Watch it', '▶ plays the shot, Scene the scene, and Film the whole film with its fades and titles.'],
+  ['#things', 'People and props', 'Everything on set is listed here. Click a thing here or in the picture to change it; double-click to bring the view to it.'],
+  ['#keys', 'Stuck?', 'This button lists every key and the controller, and can show this walk round again.'],
+];
+let tourAt = -1;
+function tour(i) {
+  const el = $('#tour');
+  document.querySelector('.tour-on')?.classList.remove('tour-on');
+  tourAt = i;
+  if (i < 0 || i >= TOUR.length) { el.hidden = true; tourAt = -1; try { localStorage.setItem('skycrew-tour', 'seen'); } catch { /* it will offer itself again */ } return; }
+  let [sel, head, text] = TOUR[i], target = $(sel);
+  if (!target || !target.offsetParent) return tour(i + 1); // not on screen in a narrow window: skip it
+  target.scrollIntoView({ block: 'nearest' });
+  target.classList.add('tour-on');
+  el.innerHTML = `<b>${head}</b><p>${text}</p><div><span>${i + 1} of ${TOUR.length}</span><button data-tour="skip">Skip</button><button data-tour="next" class="primary">${i === TOUR.length - 1 ? 'Done' : 'Next'}</button></div>`;
+  el.hidden = false;
+  const r = target.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, big = r.width > innerWidth * 0.4 && r.height > 200;
+  let x = big ? r.left + r.width / 2 - w / 2 : r.right + 12, y = big ? r.top + 70 : r.top;
+  if (!big && x + w > innerWidth - 8) { x = r.left - w - 12; if (x < 8) { x = clamp(r.left, 8, innerWidth - w - 8); y = r.top - h - 12 < 8 ? r.bottom + 12 : r.top - h - 12; } }
+  el.style.left = clamp(x, 8, innerWidth - w - 8) + 'px'; el.style.top = clamp(y, 8, innerHeight - h - 8) + 'px';
+}
+$('#tour').onclick = (e) => { const b = e.target.closest('[data-tour]'); if (b) tour(b.dataset.tour === 'skip' ? -1 : tourAt + 1); };
+window.addEventListener('resize', () => { if (tourAt >= 0) tour(tourAt); });
+
+// Leaving the page: the browser asks first only when something would really be lost.
+window.addEventListener('beforeunload', (e) => { if (KEPT.failed || loose.size || CLIPS.size) { e.preventDefault(); e.returnValue = ''; } });
+
 function toggleFilmPip() { FILMPIP.on = !FILMPIP.on; try { localStorage.setItem('skycrew-film-pip', FILMPIP.on ? 'on' : 'off'); } catch { /* still works */ } renderChrome(); stage.invalidate(); }
 const FB = { sig: '', list: [], off: [], total: 0, marks: [], scene: '' };
 function filmPlan() { // which shots are playing and when each starts; rebuilt only when the film changes
@@ -1349,6 +1431,7 @@ $('#shots').onclick = (e) => {
     S.project.shots = S.project.shots.filter((s) => s.id !== del.dataset.del); fixSelection(); commit(); toast('Shot deleted. Undo brings it back.');
   } else if (card && (card.dataset.shot !== S.shotId || S.playAll)) gotoShot(card.dataset.shot);
 };
+$('#things').ondblclick = (e) => { const card = e.target.closest('[data-thing]'); if (card) frameThing(card.dataset.thing); };
 $('#things').onclick = (e) => {
   const card = e.target.closest('[data-thing]');
   if (!card) return;
@@ -1454,6 +1537,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyK') return addKey();
   if (e.code === 'KeyN') return toggleNear();
   if (e.key === '?') return keysDialog();
+  if (tourAt >= 0 && e.code === 'Escape') return tour(-1);
+  if (S.mode !== 'fly' && /^Digit[1-4]$/.test(e.code)) return viewSpot(+e.code.slice(5) - 1, e.shiftKey);
+  if (e.code === 'KeyG' && S.mode !== 'fly') return frameSelection();
   if (e.code === 'KeyH' && S.mode === 'fly') { PAD.overlay = !PAD.overlay; return savePad(); }
   if (S.mode === 'fly') { if (e.code === 'KeyR') toggleRecord(); return; }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
@@ -1484,6 +1570,8 @@ S.project = tidyFilm(validProject(saved) ? upgrade(saved) : demoFilm());
 fixSelection();
 commit();
 if (welcome) toast(welcome);
+renderSpots();
+try { if (localStorage.getItem('skycrew-tour') !== 'seen' && !navigator.webdriver) setTimeout(() => tour(0), 900); } catch { /* no tour */ }
 stage.setWind(WIND.on);
 window.skycrew = { S, stage, derived, fly, PAD, importLog, clipImport, addClipShot, importModel, saveFilm, openFilm, startVideo, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
 requestAnimationFrame(frame);

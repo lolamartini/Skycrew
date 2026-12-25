@@ -335,3 +335,17 @@ body:not([data-view=director]) #roam-hint, body:not([data-mode=plan]) #roam-hint
 .keys span.k { display: flex; gap: 4px; flex-wrap: wrap; }
 dialog h2 { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); margin: 12px 0 2px; }
 .adapter .need { display: block; color: #ffd899; font-size: 11px; margin-top: 4px; max-width: 110px; text-align: center; line-height: 1.25; }
+/* "Frame this" and the four saved viewpoints, under "Near the hero" */
+#viewbar { position: absolute; left: 14px; top: 78px; display: flex; gap: 6px; align-items: center; }
+#viewbar button { background: rgba(22,19,26,.62); border: 1px solid rgba(255,255,255,.14); color: #fff; border-radius: 14px; padding: 4px 10px; font-size: 12px; backdrop-filter: blur(6px); }
+#spots { display: flex; gap: 3px; } #spots button { min-width: 26px; padding: 4px 0; color: rgba(255,255,255,.5); border-style: dashed; } #spots button.on { color: #fff; border-style: solid; border-color: var(--accent); }
+body:not([data-view=director]) #viewbar, body:not([data-mode=plan]) #viewbar, body[data-film=on] #viewbar, body[data-video] #viewbar, body[data-filmboard=on] #viewbar { display: none; }
+/* the Save button shows when the film has changed since the last file */
+#save.unsaved::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
+/* the walk round */
+#tour { position: fixed; z-index: 40; width: min(300px, calc(100vw - 16px)); background: #fff; color: #1b1620; border-radius: 14px; padding: 14px 16px 12px; box-shadow: 0 12px 40px rgba(0,0,0,.55); font-size: 13px; line-height: 1.45; }
+#tour b { font-size: 15px; } #tour p { margin: 6px 0 10px; } #tour div { display: flex; gap: 8px; align-items: center; } #tour span { flex: 1; color: #6d6474; font-size: 12px; }
+#tour button { padding: 5px 12px; border-radius: 9px; border: 1px solid #cfc8d6; background: #fff; color: #1b1620; } #tour button.primary { background: var(--accent); border-color: var(--accent); color: #1b1620; font-weight: 600; }
+.tour-on { outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px rgba(255,255,255,.18); border-radius: 10px; }
+#stage.tour-on { outline-offset: -4px; }
+[data-tour-start] { margin-left: 6px; padding: 3px 9px; font-size: 12px; }

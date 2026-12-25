@@ -85,6 +85,18 @@ Fly mode, and for ideas of my own.
   swatches ran off the panel; a greyed-out Download now says why; the top bar fits at 800 px ("Export" short form).
 - Tested headless at 1440 and 800 px with held keys. **Not tested: a real controller for roaming (no gamepad
   in the headless browser), how the movement speed feels, Lola's computer.**
+- Then Lola asked for all five of my ideas (`app.js` unless said):
+  - Click to select in the picture was already there (`onPick`); new is double-click (picture or "On set" list)
+    and "⌖ Frame this" (`#frame-it`, key G): `frameThing`, `frameSelection`, hook `onFrame` in `stage.js`.
+  - Saved viewpoints: `settings.views` (four of `{ p, t }` or null, kept with the film), `viewSpot(i, save)`,
+    `renderSpots`, `stage.viewpoint()` / `stage.goTo(v)`. Keys 1 to 4 go, Shift saves; an empty one saves on click.
+  - Walk round: `TOUR`, `tour(i)`, `#tour`; shown once (localStorage `skycrew-tour`), again from the ? dialog,
+    never under an automated browser (`navigator.webdriver`). It blocks nothing. Keep `TOUR` in step with the UI.
+  - `KEPT` / `markFile`: a dot on Save when the film differs from the last file saved or opened. `beforeunload`
+    asks only when something would be lost: autosave failed, a model could not be stored (`loose`), or a clip is
+    shown beside a shot (`CLIPS`). Models normally live in IndexedDB, so they are not a reason to ask.
+  - Tested headless at 1440 and 800 px. Not tested: the leave-page prompt itself (needs a real person's click
+    first in most browsers), real mouse double-click feel, Lola's computer.
 - Audit findings not acted on are in the reply to Lola of that day (small hit targets on shot rows, 10 px text,
   no first-run guidance, ✕ deletes with only undo as the net, left panel needs scrolling to reach "On set").
 

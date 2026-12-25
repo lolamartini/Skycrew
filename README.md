@@ -73,6 +73,10 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   the corner of the picture in step with the new shot (until you close the page; the clip is not saved in the film).
 - **Near the hero**: the ◎ button (or N) brings the Director's view in close to the person a shot is about and
   keeps it with them as they move, in planning and while the film plays. Drag and scroll still turn and zoom.
+- **Frame this and saved viewpoints**: double-click a person or prop (or press G) and the Director's view goes to
+  it. Keys 1 to 4 jump to four viewpoints you save with Shift+1 to 4; they are kept with the film.
+- **A walk round the screen** the first time the app opens (and from the **?** button), and a dot on **Save** when
+  the film has changed since the last file.
 - **Move the Director's view with the keys**: while planning, W A S D carry the view across the set, Q E turn it,
   R and C go up and down, Shift is faster. A game controller does the same (not yet tried on a real one). The **?**
   button lists every key.

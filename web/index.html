@@ -65,6 +65,7 @@
     <div id="clipside" hidden><video muted playsinline preload="auto"></video><span>The clip</span><button title="Take the clip away (it is not part of the film)">✕</button></div>
     <button id="near" title="Bring the Director's view in close and keep it with the person this shot is about. Drag and scroll still turn and zoom. (N)">◎ Near the hero</button>
     <div id="roam-hint" title="Move the Director's view: W A S D across the set, Q E turn, R up, C down, hold Shift to go faster. A game controller works too: left stick moves, right stick looks round, R1 / L1 up and down, the triggers come closer and back off.">W A S D · Q E · R C move this view</div>
+    <div id="viewbar"><button id="frame-it" title="Bring the Director's view to whatever is chosen: a person, a prop or a keyframe. With nothing chosen, to the person this shot is about. (G, or double-click the thing)">⌖ Frame this</button><span id="spots" role="group" aria-label="Saved viewpoints"></span></div>
     <div id="fly-help"></div>
     <div id="toast"></div>
     <div id="filmbar">
@@ -107,6 +108,7 @@
 </footer>
 
 <div id="video-bar" hidden><div class="vb"><span class="vdot">●</span><span id="video-text">Recording the video</span><i><b id="video-fill"></b></i><button id="video-cancel" title="Stop and save nothing (Esc)">Cancel</button></div></div>
+<div id="tour" hidden></div>
 <dialog id="dlg"></dialog>
 <script type="module" src="js/app.js"></script>
 </body>
