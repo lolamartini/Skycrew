@@ -27,8 +27,12 @@ export const LAYOUTS = {
   drone: { name: 'Drone remote', left: 'Up / down and turn', right: 'Move', l1: 'Tilt camera down', r1: 'Tilt camera up' },
 };
 
-// `settings()` returns the player's choices: { layout: 'game' | 'drone', invertY: boolean }.
-export function createFly(settings = () => ({ layout: 'game', invertY: false })) {
+// `settings()` returns the player's choices: { layout: 'game' | 'drone', invertY: boolean, move, look, zoom }; the last
+// three are sensitivities for the controller (1 is the standard feel). The keyboard is never scaled.
+const sens = (v) => (v > 0 ? v : 1);
+// A trigger squeezed a little creeps and squeezed fully goes at full speed, so slow zooms are easy to hold.
+const squeeze = (v) => (v || 0) ** 1.5;
+export function createFly(settings = () => ({ layout: 'game', invertY: false, move: 1, look: 1, zoom: 1 })) {
   const held = new Set();
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
   let active = false;
@@ -60,25 +64,26 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false }))
       const b = p.buttons.map((x) => x.value || (x.pressed ? 1 : 0));
       const cfg = settings(), lx = dead(p.axes[0]), ly = dead(p.axes[1]), rx = dead(p.axes[2]), ry = dead(p.axes[3]);
       const bumpers = (b[5] || 0) - (b[4] || 0);
-      if (cfg.layout === 'drone') { inp.yaw += lx; inp.u += -ly; inp.r += rx; inp.f += -ry; inp.tilt += bumpers; }
-      else { inp.r += lx; inp.f += -ly; inp.yaw += rx; inp.tilt += (cfg.invertY ? ry : -ry) * 1.3; inp.u += bumpers; }
-      inp.zoom += (b[7] || 0) - (b[6] || 0);
+      const m = sens(cfg.move), l = sens(cfg.look);
+      if (cfg.layout === 'drone') { inp.yaw += lx * l; inp.u += -ly * m; inp.r += rx * m; inp.f += -ry * m; inp.tilt += bumpers * l; }
+      else { inp.r += lx * m; inp.f += -ly * m; inp.yaw += rx * l; inp.tilt += (cfg.invertY ? ry : -ry) * 1.3 * l; inp.u += bumpers * m; }
+      inp.zoom += (squeeze(b[7]) - squeeze(b[6])) * sens(cfg.zoom);
       inp.pressed.key = b[0] > 0.5 && !(prevButtons[0] > 0.5);
       inp.pressed.rec = b[3] > 0.5 && !(prevButtons[3] > 0.5);
       prevButtons = b;
     }
-    for (const a of ['f', 'r', 'u', 'yaw', 'zoom']) inp[a] = clamp(inp[a], -1, 1);
-    inp.tilt = clamp(inp.tilt, -1.3, 1.3);
+    for (const a of ['f', 'r', 'u', 'yaw', 'zoom']) inp[a] = clamp(inp[a], -2, 2);
+    inp.tilt = clamp(inp.tilt, -2.6, 2.6);
     return inp;
   }
 
   // Moves the drone for one frame. Speeds ease in and out so it feels like a real aircraft, not a cursor.
   function step(pose, inp, dt, drone, ground = 0) {
     const top = Math.min(drone.maxSpeed, 14) * 0.7, ease = Math.min(1, dt * 3.2);
-    vel.f += (inp.f * top - vel.f) * ease;
-    vel.r += (inp.r * top - vel.r) * ease;
-    vel.u += (inp.u * (inp.u > 0 ? drone.maxClimb : drone.maxDescent) * 0.9 - vel.u) * ease;
-    vel.yaw += (inp.yaw * Math.min(drone.maxYawRate, 80) - vel.yaw) * Math.min(1, dt * 5);
+    vel.f += (clamp(inp.f * top, -drone.maxSpeed, drone.maxSpeed) - vel.f) * ease;
+    vel.r += (clamp(inp.r * top, -drone.maxSpeed, drone.maxSpeed) - vel.r) * ease;
+    vel.u += (clamp(inp.u * 0.9, -1, 1) * (inp.u > 0 ? drone.maxClimb : drone.maxDescent) - vel.u) * ease;
+    vel.yaw += (clamp(inp.yaw * Math.min(drone.maxYawRate, 80), -drone.maxYawRate, drone.maxYawRate) - vel.yaw) * Math.min(1, dt * 5);
     pose.yaw = norm360(pose.yaw + vel.yaw * dt);
     const y = pose.yaw * DEG;
     pose.x += (Math.sin(y) * vel.f + Math.cos(y) * vel.r) * dt;
@@ -102,16 +107,20 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false }))
     const p = padKnown ? pad() : null;
     if (p) {
       const b = p.buttons.map((x) => x.value || (x.pressed ? 1 : 0));
-      r += dead(p.axes[0]); f -= dead(p.axes[1]); yaw += dead(p.axes[2]); tilt += (settings().invertY ? 1 : -1) * dead(p.axes[3]);
-      u += (b[5] || 0) - (b[4] || 0); zoom += (b[7] || 0) - (b[6] || 0);
+      const c = settings(), m = sens(c.move), l = sens(c.look);
+      r += dead(p.axes[0]) * m; f -= dead(p.axes[1]) * m; yaw += dead(p.axes[2]) * l; tilt += (c.invertY ? 1 : -1) * dead(p.axes[3]) * l;
+      u += (b[5] || 0) - (b[4] || 0); zoom += (squeeze(b[7]) - squeeze(b[6])) * sens(c.zoom);
     }
     const ease = Math.min(1, dt * 7), want = [f, r, u, yaw, tilt, zoom], keys = ['f', 'r', 'u', 'yaw', 'tilt', 'zoom'];
     let any = 0;
-    for (let i = 0; i < 6; i++) { const w = clamp(want[i], -1, 1); rv[keys[i]] += (w - rv[keys[i]]) * ease; if (Math.abs(rv[keys[i]]) < 0.004 && !w) rv[keys[i]] = 0; any += Math.abs(rv[keys[i]]); }
+    for (let i = 0; i < 6; i++) { const w = clamp(want[i], -2, 2); rv[keys[i]] += (w - rv[keys[i]]) * ease; if (Math.abs(rv[keys[i]]) < 0.004 && !w) rv[keys[i]] = 0; any += Math.abs(rv[keys[i]]); }
     rv.fast = held.has('ShiftLeft') || held.has('ShiftRight');
     return any ? rv : null;
   }
   const still = () => { rv.f = rv.r = rv.u = rv.yaw = rv.tilt = rv.zoom = 0; };
 
-  return { read, step, roam, still, setActive(v) { active = v; held.clear(); vel.f = vel.r = vel.u = vel.yaw = 0; } };
+  // How far the sticks and triggers are pushed right now, for the settings screen.
+  function raw() { const p = pad(); return p ? { id: p.id, axes: [...p.axes].slice(0, 4), l2: p.buttons[6]?.value || 0, r2: p.buttons[7]?.value || 0 } : null; }
+
+  return { raw, read, step, roam, still, setActive(v) { active = v; held.clear(); vel.f = vel.r = vel.u = vel.yaw = 0; } };
 }

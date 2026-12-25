@@ -1,13 +1,16 @@
 // Skycrew flight maths: turning keyframes into a smooth flight, and checking that a drone can fly it.
 // Pure functions, no drawing, so they can be tested on their own (see web/tests.html).
 
-import { KINDS, dimsOf, shotDuration } from './model.js';
+import { KINDS, dimsOf, shotDuration, fovs } from './model.js';
 import { modelHit } from './outline.js';
 
 // The landscape the flight happens in. Flat until a location is set (see terrain.js).
 let ground = () => 0, sceneryHit = null;
 export function setWorld(world) { ground = world ? world.ground : () => 0; sceneryHit = world ? world.hit : null; }
 export const groundAt = (x, z) => ground(x, z);
+// The shape of the picture (width divided by height), needed to know where in the frame a subject falls.
+let picture = 16 / 9;
+export function setPicture(aspect) { picture = aspect || 16 / 9; }
 
 export const DEG = Math.PI / 180;
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -128,6 +131,24 @@ export function yawPitchTo(from, to) {
   return { yaw: h < 1e-6 ? null : norm360(Math.atan2(dx, -dz) / DEG), pitch: Math.atan2(dy, h) / DEG };
 }
 
+// Heading and tilt that put a target somewhere other than the middle of the picture. `u` and `v` run from -1 to 1
+// across and up the frame (so -1/3 is the left third line). Exact at any tilt: the camera direction is solved so
+// that the target lands on that spot.
+export function aimPlaced(from, to, focal, u, v) {
+  const yp = yawPitchTo(from, to);
+  if (yp.yaw === null || (!u && !v)) return yp;
+  const f = fovs(focal, picture), a = u * Math.tan(f.h / 2), b = v * Math.tan(f.v / 2);
+  const pitch = Math.asin(clamp((Math.sin(yp.pitch * DEG) * Math.sqrt(1 + a * a + b * b)) / Math.sqrt(1 + b * b), -1, 1)) - Math.atan(b);
+  return { yaw: norm360(yp.yaw - Math.atan2(a, Math.cos(pitch) - b * Math.sin(pitch)) / DEG), pitch: pitch / DEG };
+}
+// Where a point falls in the picture of a pose: u, v from -1 to 1 inside the frame, `ahead` in metres.
+export function inPicture(pose, p) {
+  const y = pose.yaw * DEG, t = pose.pitch * DEG, dx = p.x - pose.x, dy = p.y - pose.y, dz = p.z - pose.z;
+  const ahead = dx * Math.sin(y) * Math.cos(t) + dy * Math.sin(t) - dz * Math.cos(y) * Math.cos(t), f = fovs(pose.focal, picture);
+  const right = dx * Math.cos(y) + dz * Math.sin(y), up = -dx * Math.sin(y) * Math.sin(t) + dy * Math.cos(t) + dz * Math.cos(y) * Math.sin(t);
+  return { ahead, u: right / ahead / Math.tan(f.h / 2), v: up / ahead / Math.tan(f.v / 2) };
+}
+
 // Smooth curve through values at given times (cubic Hermite, Catmull-Rom tangents).
 // The first and last tangents are zero, so every move starts and ends gently.
 // `bend` scales the tangent at each knot: 1 is natural, 0 makes the path stop and turn there, 2 sweeps wide.
@@ -167,7 +188,7 @@ export function poseAt(shot, t, things, prep) {
   let pitch = clamp(curve(p.t, p.pitch, t), -90, 45);
   const target = shot.lookAt && things.find((th) => th.id === shot.lookAt);
   if (target) {
-    const yp = yawPitchTo(pos, aimAt(target, t + (shot.clock || 0)));
+    const at = shot.place, yp = aimPlaced(pos, aimAt(target, t + (shot.clock || 0)), focal, at ? at.x / 3 : 0, at ? at.y / 3 : 0); // `place`: which third of the picture they sit on
     if (yp.yaw !== null) yaw = yp.yaw;
     pitch = yp.pitch;
   }
@@ -183,17 +204,22 @@ export function sampleShot(shot, things, dt = 0.1) {
   const out = [];
   for (let i = 0; i <= n; i++) {
     const t = Math.min(dur, i * dt);
-    out.push({ t, w: t + (shot.clock || 0), ...poseAt(shot, t, things, prep), hSpeed: 0, vSpeed: 0, speed: 0, yawRate: 0 });
+    out.push({ t, w: t + (shot.clock || 0), ...poseAt(shot, t, things, prep), hSpeed: 0, vSpeed: 0, speed: 0, yawRate: 0, accel: 0, vx: 0, vz: 0 });
   }
   for (let i = 0; i < out.length; i++) {
     const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)];
     const d = b.t - a.t;
     if (d <= 0) continue;
     const s = out[i];
-    s.hSpeed = Math.hypot(b.x - a.x, b.z - a.z) / d;
+    s.vx = (b.x - a.x) / d; s.vz = (b.z - a.z) / d;
+    s.hSpeed = Math.hypot(s.vx, s.vz);
     s.vSpeed = (b.y - a.y) / d;
     s.speed = Math.hypot(s.hSpeed, s.vSpeed);
     s.yawRate = angDiff(b.yaw, a.yaw) / d;
+  }
+  for (let i = 0; i < out.length; i++) {
+    const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)], d = b.t - a.t;
+    if (d > 0.05) out[i].accel = Math.hypot(b.vx - a.vx, b.vSpeed - a.vSpeed, b.vz - a.vz) / d;
   }
   return out;
 }
@@ -212,6 +238,10 @@ export function checkShot(samples, project) {
       msg: (p) => `Coming down too fast: ${f1(p)} m/s (limit ${f1(drone.maxDescent)}). Give the descent more time.` },
     { kind: 'spin', v: (s) => Math.abs(s.yawRate), bad: (v) => v > drone.maxYawRate + 0.5,
       msg: (p) => `Turning too fast: ${Math.round(p)}° per second (limit ${Math.round(drone.maxYawRate)}). The picture would whip round.` },
+    { kind: 'accel', v: (s) => s.accel || 0, bad: (v) => v > (drone.maxAccel || 1e9) + 0.05,
+      msg: (p) => `Speeding up, turning or stopping too hard: ${f1(p)} m/s² (limit ${f1(drone.maxAccel)}). Make the shot longer or the move gentler.` },
+    { kind: 'tilt', v: (s) => s.pitch, bad: (v) => v > (drone.tiltUp ?? 90) + 0.5,
+      msg: (p) => `The camera has to look up ${Math.round(p)}°, and this drone's camera stops at ${Math.round(drone.tiltUp)}°. Fly higher or further away.` },
     { kind: 'high', v: (s) => s.y, bad: (v) => v > settings.ceiling + 0.01,
       msg: (p) => `Too high: ${f1(p)} m, above your ${settings.ceiling} m ceiling.` },
     { kind: 'low', v: (s) => ground(s.x, s.z) - s.y, bad: (v) => -v < settings.floor - 0.01,
@@ -255,6 +285,96 @@ export function checkShot(samples, project) {
     if (open) issues.push({ ...open, message: test.msg(open.peak) });
   }
   return issues.sort((a, b) => a.from - b.from);
+}
+
+// ---- the parts of a flight that are not the shot: taking off, getting to the start, and coming home
+
+// Where the drone takes off and lands: the spot chosen on the set, or else the clear, level spot nearest the middle.
+export function takeoffOf(project) {
+  const own = project.settings.takeoff;
+  if (own && Number.isFinite(own.x) && Number.isFinite(own.z)) return { x: own.x, z: own.z, y: ground(own.x, own.z), chosen: true };
+  const safe = Math.max(6, (project.settings.safeDistance || 0) + 3), marks = [];
+  for (const th of project.things) {
+    const k = KINDS[th.kind];
+    if (th.solid === false || (k && k.soft)) continue;
+    const r = th.kind === 'person' ? safe : dimsOf(th).r * (th.size || 1) * 1.5 + 4, R = routeOf(th);
+    marks.push([th.x, th.z, r]);
+    if (R) for (const g of R.legs) for (let i = 1, n = Math.max(1, Math.ceil(g.len / 4)); i <= n; i++) marks.push([g.a.x + ((g.b.x - g.a.x) * i) / n, g.a.z + ((g.b.z - g.a.z) * i) / n, r]);
+  }
+  for (let d = 0; d <= 90; d += 3) for (let i = 0, n = d ? 16 : 1; i < n; i++) {
+    const a = ((180 + (i * 360) / n) % 360) * DEG, x = Math.round(Math.sin(a) * d * 10) / 10, z = Math.round(-Math.cos(a) * d * 10) / 10, y = ground(x, z);
+    if (Math.abs(ground(x + 2, z) - y) + Math.abs(ground(x, z + 2) - y) > 0.5 || (sceneryHit && sceneryHit(x, y + 1, z))) continue;
+    if (marks.every((m) => Math.hypot(m[0] - x, m[1] - z) >= m[2])) return { x, z, y, chosen: false };
+  }
+  return { x: 0, z: 0, y: ground(0, 0), chosen: false };
+}
+
+// The whole trip round a shot: straight up from take-off, across at a height that clears everything, down to the
+// first point; and the same way home. `issues` are plain-language problems; `seconds` is the time the trip adds.
+export function tripOf(project, shot, samples) {
+  const T = takeoffOf(project), { drone, settings } = project;
+  if (!samples.length) return { takeoff: T, height: T.y + 10, seconds: 0, issues: [] };
+  const a = samples[0], b = samples[samples.length - 1], clock = shot.clock || 0;
+  const line = (p, q, w) => { const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z))); return Array.from({ length: n + 1 }, (_, i) => ({ t: i, w, x: p.x + ((q.x - p.x) * i) / n, y: p.y + ((q.y - p.y) * i) / n, z: p.z + ((q.z - p.z) * i) / n, hSpeed: 0, vSpeed: 0, yawRate: 0, pitch: 0, focal: drone.focalMin })); };
+  const checked = { close: 1, hit: 1, trees: 1, high: 1 }, wrong = (l) => checkShot(l, project).filter((q) => checked[q.kind]);
+  const across = (h) => [[{ x: T.x, y: h, z: T.z }, { x: a.x, y: h, z: a.z }, clock], [{ x: b.x, y: h, z: b.z }, { x: T.x, y: h, z: T.z }, clock + b.t]].map((q) => line(...q));
+  const top = Math.max(settings.ceiling, a.y, b.y), clear = (h) => across(h).every((l) => l.every((s) => s.y > ground(s.x, s.z) + 3) && !wrong(l).length);
+  let h = Math.min(top, Math.max(a.y, b.y, T.y + 10)), good = clear(h);
+  while (!good && h < top) { h = Math.min(top, h + 3); good = clear(h); }
+  const issues = [], say = (when, list) => { for (const q of list) { const message = `${when}: ${q.message[0].toLowerCase()}${q.message.slice(1)}`; if (!issues.some((o) => o.message === message)) issues.push({ kind: 'trip', message }); } };
+  const up = { x: T.x, y: h, z: T.z };
+  if (!good) issues.push({ kind: 'trip', message: 'There is no clear way between the take-off spot and this shot under your ceiling. Move the take-off spot.' });
+  say('Taking off', wrong(line({ x: T.x, y: T.y, z: T.z }, up, clock)));
+  say('Coming down to the first point', wrong(line({ x: a.x, y: h, z: a.z }, a, clock)));
+  say('Climbing away at the end', wrong(line(b, { x: b.x, y: h, z: b.z }, clock + b.t)));
+  say('Landing', wrong(line(up, { x: T.x, y: T.y, z: T.z }, clock + b.t)));
+  const v = Math.min(5, drone.maxSpeed), climb = Math.max(0.5, drone.maxClimb * 0.5), sink = Math.max(0.5, drone.maxDescent * 0.5);
+  const seconds = (h - T.y + h - b.y) / climb + (h - a.y + h - T.y) / sink + (Math.hypot(a.x - T.x, a.z - T.z) + Math.hypot(b.x - T.x, b.z - T.z)) / v + 10;
+  const mins = (seconds + b.t) / 60;
+  if (drone.minutes && mins > drone.minutes * 0.7) issues.push({ kind: 'trip', message: `Battery: about ${f1(mins)} minutes in the air with the trip there and back. Keep it under ${f1(drone.minutes * 0.7)} (70% of this drone's ${f1(drone.minutes)}).` });
+  return { takeoff: T, height: h, seconds, issues };
+}
+
+// ---- can the audience see them? Not about safety: these are notes about the picture.
+
+// True if something solid stands between the camera and a point.
+function blockedBy(from, to, things, when, skip) {
+  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, len = Math.hypot(dx, dy, dz), n = Math.ceil(len / 0.6);
+  for (let i = 1; i < n - 1; i++) {
+    const f = i / n, x = from.x + dx * f, y = from.y + dy * f, z = from.z + dz * f, g = ground(x, z);
+    if (y < g - 0.1) return 'the hillside';
+    if (sceneryHit && Math.hypot(x, z) > 74 && sceneryHit(x, y + 1, z)) return 'the trees';
+    for (const o of things) {
+      if (o.th === skip) continue;
+      const h = y - o.base;
+      if (h < 0 || h > o.h) continue;
+      const ax = Math.abs(x - o.x), az = Math.abs(z - o.z);
+      if (o.th.kind === 'tree' ? Math.hypot(ax, az) < o.r * 0.85 * (1 - h / o.h) : o.th.kind === 'model' && o.th.shape && !(o.th.walk && o.th.walk.length) ? modelHit(o.th, o.base, x, y, z, 0) : ax < o.r * 0.85 && az < o.r * 0.85) return o.th.name;
+    }
+  }
+  return null;
+}
+// `shot.lookAt` is who the camera is kept on; with a hand-aimed camera `shot.watch` says who should stay in the picture.
+export function checkView(samples, project, shot) {
+  const who = project.things.find((t) => t.id === (shot.lookAt || shot.watch));
+  if (!who) return (shot.lookAt || shot.watch) && samples.length ? [{ kind: 'absent', from: 0, to: 0, message: 'The person this shot is about is not in this scene. Add them to the scene, or keep the camera on someone else.' }] : [];
+  const solid = project.things.filter((t) => t !== who && t.solid !== false && (t.kind === 'tree' || t.kind === 'block' || t.kind === 'car' || t.kind === 'model'));
+  const out = [];
+  let open = null;
+  const close = () => { if (open && open.to - open.from >= 0.4) out.push(open); open = null; };
+  for (let i = 0; i < samples.length; i += 2) {
+    const s = samples[i], w = s.w ?? s.t, p = aimAt(who, w), q = inPicture(s, p);
+    const boxes = solid.map((th) => { const a = thingAt(th, w), k = dimsOf(th), z = th.size || 1; return { th, x: a.x, z: a.z, base: ground(a.x, a.z) + a.y, h: k.h * z, r: k.r * z }; });
+    const lost = q.ahead <= 0 || Math.abs(q.u) > 1 || Math.abs(q.v) > 1, by = lost ? null : blockedBy(s, p, boxes, w, who);
+    const kind = lost ? 'out' : by ? 'hidden' : null;
+    if (open && open.kind === kind && open.by === by) open.to = s.t;
+    else {
+      close();
+      if (kind) open = { kind, by, from: s.t, to: s.t, message: lost ? `${who.name} is out of the picture.` : `${who.name} is hidden behind ${by}.` };
+    }
+  }
+  close();
+  return out;
 }
 
 // Turns a recorded flight (many samples) into a few keyframes that fly nearly the same path.

@@ -49,7 +49,17 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   (cinema 2.39:1, 16:9, vertical 9:16…) and a rule-of-thirds grid. Swap it with the director's view any time.
 - **Shape the move with keyframes**: a keyframe is "be here, looking like this, at this moment". Drag them in 3D,
   slide them along the timeline, change height and zoom. Skycrew draws the smooth flight between them.
-- **Keep the camera on someone**: choose a person and the camera stays on them for the whole shot.
+- **Keep the camera on someone**: choose a person and the camera stays on them for the whole shot. "Place them" puts
+  them in the middle or on any of the thirds lines, with headroom.
+- **Moves that keep up**: a shot made from a camera move (Follow, Orbit, Push in…) works itself out again when the
+  person's route changes, and its numbers stay adjustable. Moving a keyframe by hand ends that; one button brings it back.
+- **Put the drone here** (or P): the drone goes where the Director's view is, looking the same way.
+- **People and props by scene**: choose which scenes someone or something is on set in.
+- **Music and marks**: add a sound file to the film, let Skycrew mark its beat (steady tempos only) or tap M as it
+  plays. Keyframes snap to the marks. The music plays with the film, is saved inside the film file, and goes into the
+  whole-film video.
+- **Shot sheet**: a page to print for flying by hand, with pictures, a plan from above, and where the drone is every few
+  seconds for each shot.
 - **Fly it yourself**: Fly mode is a small flight simulator. Use a game controller or the keyboard, press Record,
   and your flight becomes a shot with tidy keyframes you can edit. The original recording is kept beside it, so you
   can duplicate the shot, try variations, and go back to what you really flew.
@@ -91,8 +101,11 @@ the drone's camera will see, fly it yourself with a game controller if you like,
 - **Save a preview video**: the Video button plays the film once and records it as an MP4 (or WebM) file to share
   or drop into an edit. It records as it plays, so a one-minute film takes one minute. The whole-film video keeps the
   film's fades, dissolves and title cards; a single shot is the plain picture.
-- **Flight check**: plain-language warnings when a move is too fast, too high, too low, too close to a person, or
-  goes through a tree, a hillside or the forest, with the moment marked in red on the timeline.
+- **Flight check**: always in sight at the foot of the right-hand panel. Plain-language warnings when a move is too
+  fast, speeds up too hard, tilts the camera too far, is too high, too low, too close to a person, or goes through a
+  tree, a hillside or the forest, with the moment marked in red on the timeline. It also checks the take-off spot (the
+  **H** on the set, which you can drag), the way there and back, and the time in the air. Amber notes say when the
+  person a shot is about leaves the picture or is hidden behind something.
 - **Export for a drone**: the open Skycrew flight plan (for your own drone software), a MAVLink waypoint file
   (ArduPilot / PX4, experimental), or a spreadsheet.
 
@@ -119,6 +132,8 @@ the picture (under 16 ms is smooth).
 | Swap the two views | `V` | `V` |
 | Switch Plan / Fly | `F` | `F` |
 | Open or close the Film board | `B` | |
+| Put the drone where the Director's view is | `P` | |
+| Mark this moment | `M` | |
 | Stop a playing film | `Esc` | |
 | Step through time | `←` `→` (with `Shift`: 1 second) | |
 | Delete the selected keyframe | `Delete` | |
@@ -143,7 +158,12 @@ pick a layout in the bar under the picture (button names are PlayStation / Xbox)
 | ✕ / A | Drop a keyframe | Drop a keyframe |
 | △ / Y | Start / stop recording | Start / stop recording |
 
-Game style also has an "Invert look" switch. The layout is remembered on your computer, not in the film.
+**⚙ Settings** in the same bar has sensitivity for moving, looking and zooming (100% is the standard feel), "Invert
+look", small rumbles, and a live picture of the sticks and triggers. These are remembered on your computer, not in the film.
+
+**DualSense triggers:** with the controller on a USB cable, in Chrome or Edge, "Connect the triggers" makes L2 and R2
+push back like a spring and rattle when the lens can go no further. Over Bluetooth everything else works, but not
+that. This was written from public descriptions of the controller and **has not been tried on a real one yet**.
 
 ## For developers
 
@@ -157,8 +177,8 @@ including its sky shader and camera controls).
 
 ## Safety
 
-You are the pilot. Skycrew's flight check is a helper, not a guarantee: it knows nothing about wind, batteries,
-GPS error, power lines, or the trees you didn't draw. Follow the drone rules where you fly, keep the drone in sight,
+You are the pilot. Skycrew's flight check is a helper, not a guarantee: it knows nothing about wind,
+GPS error, how full your battery really is, power lines, or the trees you didn't draw. Follow the drone rules where you fly, keep the drone in sight,
 and test new flight plans in a simulator or in an open field first.
 
 ## Licence

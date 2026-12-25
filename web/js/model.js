@@ -43,12 +43,13 @@ export function lookOf(th) {
 
 export const COLORS = ['#ff7a9c', '#ffc46b', '#7ad7c4', '#9aa8ff', '#f29be0', '#ffffff'];
 
+// maxAccel: m/s², how hard it can speed up or brake; tiltUp: degrees the camera can look above level; minutes: time in the air.
 // Generic drone profiles. The numbers are round, editable starting points, not any maker's specification.
 export const DRONES = {
-  cine: { name: 'Camera drone (zoom lens)', maxSpeed: 15, maxClimb: 5, maxDescent: 3, maxYawRate: 100, focalMin: 24, focalMax: 70 },
-  compact: { name: 'Compact drone (fixed lens)', maxSpeed: 12, maxClimb: 4, maxDescent: 3, maxYawRate: 100, focalMin: 24, focalMax: 24 },
-  tele: { name: 'Heavy lifter (long zoom)', maxSpeed: 17, maxClimb: 6, maxDescent: 4, maxYawRate: 80, focalMin: 24, focalMax: 160 },
-  fpv: { name: 'FPV / cinewhoop (wide lens)', maxSpeed: 25, maxClimb: 10, maxDescent: 8, maxYawRate: 250, focalMin: 16, focalMax: 16 },
+  cine: { name: 'Camera drone (zoom lens)', maxSpeed: 15, maxClimb: 5, maxDescent: 3, maxYawRate: 100, focalMin: 24, focalMax: 70, maxAccel: 6, tiltUp: 30, minutes: 25 },
+  compact: { name: 'Compact drone (fixed lens)', maxSpeed: 12, maxClimb: 4, maxDescent: 3, maxYawRate: 100, focalMin: 24, focalMax: 24, maxAccel: 5, tiltUp: 20, minutes: 25 },
+  tele: { name: 'Heavy lifter (long zoom)', maxSpeed: 17, maxClimb: 6, maxDescent: 4, maxYawRate: 80, focalMin: 24, focalMax: 160, maxAccel: 5, tiltUp: 30, minutes: 20 },
+  fpv: { name: 'FPV / cinewhoop (wide lens)', maxSpeed: 25, maxClimb: 10, maxDescent: 8, maxYawRate: 250, focalMin: 16, focalMax: 16, maxAccel: 14, tiltUp: 45, minutes: 7 },
 };
 
 export const ASPECTS = [
@@ -97,11 +98,16 @@ export function validProject(p) {
 // Fills in anything a film saved by an older Skycrew doesn't have yet.
 export function upgrade(p) {
   p.settings = { ...emptyProject().settings, ...p.settings };
+  p.drone = { ...(DRONES[p.drone.profile] || DRONES.cine), ...p.drone };
   return p;
 }
 // How fast people on the set move, in metres a second.
 export const PACES = [{ v: 0.4, label: 'Drift' }, { v: 0.8, label: 'Stroll' }, { v: 1.4, label: 'Walk' }, { v: 3, label: 'Jog' }, { v: 5.5, label: 'Run' }, { v: 8, label: 'Bike' }, { v: 14, label: 'Car' }];
 export const REPEATS = { once: 'Stops at the end', loop: 'Goes round again', ping: 'Turns back' };
+
+// Who is on set in a scene. A thing with no `scenes` list is there for the whole film; otherwise only in the scenes listed.
+export const inScene = (th, sceneId) => !Array.isArray(th.scenes) || !sceneId || th.scenes.includes(sceneId);
+export const forScene = (project, sceneId) => (project.things.every((t) => inScene(t, sceneId)) ? project : { ...project, things: project.things.filter((t) => inScene(t, sceneId)) });
 
 export const shotDuration = (shot) => (shot.keys.length ? shot.keys[shot.keys.length - 1].t : 0);
 

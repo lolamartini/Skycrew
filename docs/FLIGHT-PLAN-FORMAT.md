@@ -8,7 +8,8 @@ tilted and zoomed, ten times a second. A player's job is to follow that path aga
 
 ## Frame of reference
 
-- Positions are **east, north, up in metres** (`e`, `n`, `u`) from the take-off point, on flat ground.
+- Positions are **east, north, up in metres** (`e`, `n`, `u`) from the take-off spot (the H on the set), heights
+  measured from the ground there.
 - `heading`: compass degrees, 0 = true north, 90 = east, clockwise.
 - `gimbalPitch`: degrees, 0 = level, −90 = straight down, positive = up.
 - `focal35`: lens focal length in millimetres, 35 mm equivalent.
@@ -55,8 +56,9 @@ tilted and zoomed, ten times a second. A player's job is to follow that path aga
 | `limits` | The film-maker's own ceiling, minimum height and distance to keep from people, in metres. |
 | `shots[].scene` | The name of the scene the shot belongs to in the film, or `null`. Informational: shots are listed in film order. Transitions between shots are an editing matter and are not in the plan. |
 | `shots[].duration` | Length in seconds. |
+| `shots[].travelHeight` | A height in metres above take-off that is clear of the set for flying to the first sample and back from the last one. |
 | `shots[].sampleRate` | Samples per second (10). The last sample is always exactly at `duration`. |
-| `shots[].lookAt` | The point the camera is locked onto for the whole shot, or `null`. Already baked into every sample's `heading` and `gimbalPitch`; given so a player can track it live instead. `moving: true` means the subject walks during the shot and this is only where they start, so follow the samples. |
+| `shots[].lookAt` | The point the camera is locked onto for the whole shot, or `null`. Already baked into every sample's `heading` and `gimbalPitch`; given so a player can track it live instead. `moving: true` means the subject walks during the shot and this is only where they start, so follow the samples. `centred: false` means the film-maker wants them off-centre, so pointing straight at them would lose the framing. |
 | `shots[].keyframes` | The film-maker's original keyframes, for editors. Players should fly `samples`. |
 | `shots[].samples[]` | The path. `speed` is in m/s and is informational. |
 
@@ -65,4 +67,4 @@ tilted and zoomed, ten times a second. A player's job is to follow that path aga
 - Interpolate linearly between samples; at 10 Hz the error is millimetres at film speeds.
 - Fly to the first sample and hover before starting the clock. Shots start and end at rest.
 - Refuse a plan that breaks your own limits, whatever `drone` says.
-- Each shot is independent. Getting from the end of one shot to the start of the next is the player's (or pilot's) job.
+- Each shot is independent. Getting from the end of one shot to the start of the next is the player's (or pilot's) job; `travelHeight` is there to help.

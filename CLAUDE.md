@@ -10,7 +10,7 @@ plainly what you couldn't test. Lola uses she/her.
 
 - `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
-- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `outline.js`, `clip.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
 - `stage.js` does all the drawing; `trees.js` and `hair.js` make shapes for it and are the only other files that use three.js. For `stage.js`: Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
@@ -37,7 +37,28 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-24, latest: "Near the hero" for the Director's view)
+## Status (2026-12-25, latest: everything from the audit, and the controller settings)
+
+Lola asked for an audit, then for all of its suggestions, plus controller sensitivity and better use of the DualSense
+triggers, with a free hand on design. 145 lines on `tests.html` pass.
+
+- Architecture is in DESIGN.md ("Moves that stay live…"). New files: `dualsense.js` (WebHID and rumble), `music.js` and
+  `sheet.js` (both pure). `path.js` has module state `setPicture(aspect)` beside `setWorld`: call both before sampling.
+- `app.js`: `deepCheck`/`deepOf` (trip and view notes, cached by signature, run on commit), `toFix`, `dot`, `byHand(sh)`
+  (call it before any hand edit of keyframes), `liveBox`, `droneHere`, `storyNow()` (use it, not `S.t + clockOf`),
+  `autosave`/`OTHER` (two windows), `makeSheet`, `TUNE` and the music functions, `padDialog`, `PV` (New shot preview).
+- Layout changes: `#checks` has its own fixed place at the foot of the right panel (it used to scroll out of sight);
+  "On set" is above "Scene"; the shot and set lists scroll by themselves; "Invert look" moved into controller settings.
+- Fixed: take-off beside the actor; MAVLink crossing the set at shot height and landing by return-to-launch; emptied
+  number boxes becoming zero; the clock of recorded takes; viewpoint buttons staying lit; two windows overwriting each
+  other; selecting a walker moving the playhead (dragging one mid-route now moves the whole route).
+- Tested headless at 1440 and 800 px, with real mouse drags of the H and of a walker, a made-up click track, a video
+  with sound, and a made-up controller.
+- **Not tested: a real drone; the MAVLink file in a simulator or ground station; the DualSense triggers and rumble on a
+  real controller (trigger bytes come from unconfirmed public descriptions); real music; printing on paper; whether
+  picture and sound stay together in a video on a normal computer; speed on Lola's computer.**
+
+## Earlier: Near the hero (2026-12-24)
 
 Lola found the Director's view "very zoomed out" while the film plays and asked for a way to snap near the hero.
 

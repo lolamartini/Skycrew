@@ -14,7 +14,7 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import { TransformControls } from '../vendor/TransformControls.js';
 import { Sky } from '../vendor/Sky.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-import { KINDS, fovs, lookOf } from './model.js';
+import { KINDS, fovs, lookOf, inScene } from './model.js';
 import { thingAt, aimAt, groundAt, routeOf } from './path.js';
 import { scenery, fbm, smooth, sunAt } from './terrain.js';
 import { outlineBuilder } from './outline.js';
@@ -254,6 +254,16 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   ring.visible = false;
   helpers.add(ring);
 
+  // where the drone takes off and lands: a ring with an H, which can be picked and dragged
+  const pad = new THREE.Group();
+  {
+    const m = new THREE.MeshBasicMaterial({ color: 0x8fe3d8, toneMapped: false, side: THREE.DoubleSide }), bar = (w, d, x) => { const b = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m); b.position.x = x; return b; };
+    pad.add(new THREE.Mesh(new THREE.RingGeometry(1.15, 1.35, 40).rotateX(-Math.PI / 2), m), bar(0.16, 1.1, -0.36), bar(0.16, 1.1, 0.36), bar(0.6, 0.16, 0));
+    const hit = new THREE.Mesh(new THREE.CircleGeometry(1.4, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.12, color: 0x8fe3d8, depthWrite: false }));
+    pad.add(hit); pad.userData.pad = true;
+  }
+  helpers.add(pad);
+
   const thingGroup = new THREE.Group();
   scene.add(thingGroup);
   const thingMeshes = new Map();
@@ -284,7 +294,8 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     const o = gizmo.object;
     if (!o) return;
     const g = groundAt(o.position.x, o.position.z);
-    if (o.userData.keyIndex != null) { o.position.y = Math.max(g + 0.3, o.position.y); hooks.onKeyMoved(o.userData.keyIndex, o.position); }
+    if (o.userData.pad) { o.position.y = g + 0.06; hooks.onPadMoved(o.position); }
+    else if (o.userData.keyIndex != null) { o.position.y = Math.max(g + 0.3, o.position.y); hooks.onKeyMoved(o.userData.keyIndex, o.position); }
     else if (o.userData.walk) { o.position.y = o.userData.walk.air ? Math.max(g + 0.1, o.position.y) : g + 0.1; hooks.onWalkMoved(o.userData.walk.id, o.userData.walk.i, o.position, o.position.y - g - 0.1); }
     else { const air = KINDS[o.userData.kind].air; o.position.y = air ? Math.max(g, o.position.y) : g; hooks.onThingMoved(o.userData.thingId, o.position, o.position.y - g); }
   });
@@ -305,12 +316,12 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     const b = renderer.domElement.getBoundingClientRect();
     ptr.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
     ray.setFromCamera(ptr, dirCam);
-    const hit = ray.intersectObjects([...keyGroup.children, ...walkGroup.children, ...thingGroup.children], true)[0];
+    const hit = ray.intersectObjects([...keyGroup.children, ...walkGroup.children, ...thingGroup.children.filter((g) => g.visible), pad], true)[0];
     if (!hit) return hooks.onPick(null);
     let o = hit.object;
-    while (o && o.userData.keyIndex == null && o.userData.thingId == null && !o.userData.walk) o = o.parent;
+    while (o && o.userData.keyIndex == null && o.userData.thingId == null && !o.userData.walk && !o.userData.pad) o = o.parent;
     if (!o) return hooks.onPick(null);
-    hooks.onPick(o.userData.keyIndex != null ? { key: o.userData.keyIndex } : o.userData.walk ? { thing: o.userData.walk.id, walk: o.userData.walk.i } : { thing: o.userData.thingId });
+    hooks.onPick(o.userData.pad ? { pad: true } : o.userData.keyIndex != null ? { key: o.userData.keyIndex } : o.userData.walk ? { thing: o.userData.walk.id, walk: o.userData.walk.i } : { thing: o.userData.thingId });
   });
 
   renderer.domElement.addEventListener('dblclick', (e) => {
@@ -318,7 +329,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     const b = renderer.domElement.getBoundingClientRect();
     ptr.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
     ray.setFromCamera(ptr, dirCam);
-    const hit = ray.intersectObjects(thingGroup.children, true)[0];
+    const hit = ray.intersectObjects(thingGroup.children.filter((g) => g.visible), true)[0];
     let o = hit && hit.object;
     while (o && o.userData.thingId == null) o = o.parent;
     if (o) hooks.onFrame(o.userData.thingId);
@@ -888,11 +899,19 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     if (moved) { renderer.shadowMap.needsUpdate = true; dirty = true; }
   }
 
+  // Only the people and props of the scene that is open are drawn; the others keep their shapes, unseen.
+  let allThings = [], sceneNow = null;
+  function cast() {
+    lastThings = allThings.every((t) => inScene(t, sceneNow)) ? allThings : allThings.filter((t) => inScene(t, sceneNow));
+    for (const th of allThings) { const g = thingMeshes.get(th.id), on = inScene(th, sceneNow); if (g && g.visible !== on) { g.visible = on; renderer.shadowMap.needsUpdate = true; dirty = true; } }
+  }
+  function setScene(id) { sceneNow = id; cast(); }
+
   // Bring the 3D set in line with the project. Cheap to call often: it only touches what changed.
   function sync(project, shot, samples, issues, selection, t) {
     sel = selection;
     setWorld(project.settings.location);
-    lastThings = project.things;
+    allThings = project.things; cast();
     const seen = new Set();
     for (const th of project.things) {
       seen.add(th.id);
@@ -902,13 +921,14 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       if (g.userData.tint && g.userData.tint[0].material !== skin(th.color)) for (const m of g.userData.tint) m.material = skin(th.color);
     }
     for (const [id, g] of thingMeshes) if (!seen.has(id)) { thingGroup.remove(g); thingMeshes.delete(id); renderer.shadowMap.needsUpdate = true; }
-    placeThings(t);
+    cast(); placeThings(t);
+    if (selection.at && !(dragging && gizmo.object === pad)) pad.position.set(selection.at.x, selection.at.y + 0.06, selection.at.z);
 
     // routes: a line from each mover's mark through its points (curved if the route is), with a disc on each point
     const wl = [], live = new Set();
     for (const th of project.things) {
       const R = routeOf(th), air = !!KINDS[th.kind].air;
-      if (!R) continue;
+      if (!R || !inScene(th, sceneNow)) continue;
       for (const leg of R.legs) wl.push(leg.a.x, groundAt(leg.a.x, leg.a.z) + leg.a.y + 0.1, leg.a.z, leg.b.x, groundAt(leg.b.x, leg.b.z) + leg.b.y + 0.1, leg.b.z);
       th.walk.forEach((b, i) => {
         const id = th.id + ':' + i;
@@ -964,9 +984,10 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     const th = sel.thing && thingMeshes.get(sel.thing);
     let want = null;
     if (view === 'director') {
-      if (sel.key != null && keyGroup.children[sel.key]) want = keyGroup.children[sel.key];
+      if (sel.pad) want = pad;
+      else if (sel.key != null && keyGroup.children[sel.key]) want = keyGroup.children[sel.key];
       else if (sel.thing && sel.walk != null) want = walkMarks.get(sel.thing + ':' + sel.walk) || null;
-      else if (th) want = th;
+      else if (th && th.visible) want = th;
     }
     if (want !== gizmo.object && !dragging) {
       if (want) { gizmo.attach(want); gizmo.showY = want.userData.keyIndex != null || !!(want.userData.walk ? want.userData.walk.air : KINDS[want.userData.kind] && KINDS[want.userData.kind].air); } else gizmo.detach();
@@ -990,7 +1011,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     }
     cage.visible = !!shape;
     if (shape) { cage.position.copy(th.position); cage.rotation.y = th.rotation.y; cage.scale.copy(th.scale); }
-    ring.visible = !!th;
+    ring.visible = !!th && th.visible;
     if (th) { ring.position.set(th.position.x, th.position.y + 0.08, th.position.z); ring.scale.setScalar(Math.max(1, (KINDS[th.userData.kind].r * th.scale.x) / 0.8)); }
     dirty = true;
   }
@@ -1074,10 +1095,10 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   // They are drawn in a corner of the main canvas just before the normal draw covers it again, one per frame,
   // so a film with many shots never makes the screen stutter.
   const snaps = [];
-  function snapshot(target, pose, a, t) { // `target` is a 2D canvas already sized in pixels
+  function snapshot(target, pose, a, t, done) { // `target` is a 2D canvas already sized in pixels
     const i = snaps.findIndex((q) => q.target === target);
     if (i >= 0) snaps.splice(i, 1);
-    snaps.push({ target, pose, a, t }); dirty = true;
+    snaps.push({ target, pose, a, t, done }); dirty = true;
   }
   function takeSnap(job) {
     const pr = renderer.getPixelRatio(), cv = renderer.domElement;
@@ -1090,6 +1111,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     renderer.render(scene, snapCam);
     job.target.getContext('2d').drawImage(cv, 0, 0, w, h, 0, 0, job.target.width, job.target.height);
     placeThings(back, false);
+    if (job.done) job.done();
   }
 
   // ---- recording a video: the canvas becomes exactly the video's size and shows only the drone camera
@@ -1163,6 +1185,9 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   // Saved viewpoints: where the director's camera is and what it looks at, as plain numbers, and going back to one.
   const r1 = (v) => Math.round(v * 10) / 10;
   function viewpoint() { const C = dirCam.position, T = orbit.target; return { p: [r1(C.x), r1(C.y), r1(C.z)], t: [r1(T.x), r1(T.y), r1(T.z)] }; }
+  // The director's own camera as a drone pose: "put the drone where I am standing".
+  const looking = new THREE.Vector3();
+  function eye() { dirCam.getWorldDirection(looking); return { x: dirCam.position.x, y: dirCam.position.y, z: dirCam.position.z, yaw: ((Math.atan2(looking.x, -looking.z) / DEG) + 360) % 360, pitch: Math.asin(looking.y) / DEG }; }
   function goTo(v) { dirCam.position.set(v.p[0], v.p[1], v.p[2]); orbit.target.set(v.t[0], v.t[1], v.t[2]); dirty = true; }
   // Keeps the director's camera with a moving point: the camera shifts by as much as the point did, so the angle and
   // the distance chosen with the mouse are kept. With `dist`, it first comes in to that distance (the snap).
@@ -1195,5 +1220,5 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
 
   let windOn = false;
   const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
-  return { measure, snapshot, grab, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, viewpoint, goTo, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  return { setScene, eye, measure, snapshot, grab, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, viewpoint, goTo, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

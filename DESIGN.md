@@ -269,6 +269,23 @@ columns: COLMAP through `pycolmap` (BSD) on any laptop, or NVIDIA's ViPE for tho
 is Apache-2.0, but some models it downloads are for non-commercial use only, so Skycrew must never bundle it).
 Licences were read from the projects' own pages in December 2026 and should be read again before relying on them.
 
+## Moves that stay live, checks, music and the controller (after 0.4)
+
+- **Live moves.** `shot.live = { id, P, target }` keeps the recipe of a preset. `refreshLive` rebuilds its keyframes
+  whenever anything changes, so the drone keeps up with an edited route. A hand edit moves the recipe to `shot.was`.
+- **Framing.** `shot.place = { x, y }` (each -1, 0 or 1) offsets the aim so that the subject sits on the thirds lines,
+  worked out from the lens and the frame shape at every moment.
+- **Checks.** `checkShot` has acceleration and upward tilt as well. `tripOf` tries take-off, the way there and back and
+  the time in the air (against 70% of the drone's stated minutes). `checkView` casts a line from the camera to the
+  subject and reports when it is blocked or they are out of the picture. The last two run after a change, not during a drag.
+- **Take-off spot.** `settings.takeoff`, or the nearest clear level place. All exports are measured from it.
+- **Cast by scene.** `thing.scenes` lists scene ids; absent means the whole film.
+- **Music.** `music.js` finds one steady tempo by comparing the sound's rises with themselves at each spacing. Music
+  that changes tempo needs marks tapped by hand. The file sits in the browser's storage, like models.
+- **DualSense.** `dualsense.js` sends the trigger settings by WebHID over USB only: over Bluetooth a controller would
+  have to be switched to a different kind of report, which could upset the browser's own reading of it. The report layout
+  is from public descriptions; the trigger bytes have not been confirmed on a real controller.
+
 ## Roadmap
 
 **0.1:** set, presets, keyframes, drone-camera preview, flight simulator with recording, flight check, three
@@ -288,14 +305,14 @@ the story clock; people with hair, skin and glasses; a cabin with lit windows; a
 Honest limits of 0.4: a dissolve melts from a still of the outgoing shot rather than playing both shots at once;
 people move by simple rules (a walk, a jog, an idle sway, a turn of the head, joined hands), not by animation you
 can edit, and they have no elbows or knees; the cabin door opens by itself for anyone near it (it cannot be set by hand); the cabin has a furnished room, but the flight check still treats the cabin as one solid box, so a shot from indoors is flagged; transitions and title cards are for the preview and are not part
-of any drone file; a scene changes the light but not the location or the set.
+of any drone file; a scene changes the light and who is on set, but not the location.
 
 **Next: flights as footage**
 - Flight logs in the formats real drones write, beyond plain CSV, starting with whatever the author's Ruko produces.
 - Side-by-side variations of a shot, with the original shown behind them.
-- Done since 0.3: a storyboard strip with a picture per shot; the film preview saved as a video. Still to do:
-  a printable shot sheet, draw a path on the ground with the mouse.
-- Scenes in different locations. Wing-beat animation. Music and sound markers on the film board.
+- Done since 0.3: a storyboard strip with a picture per shot; the film preview saved as a video. Since 0.4: a printable
+  shot sheet, music and marks on the film board. Still to do: draw a path on the ground with the mouse.
+- Scenes in different locations.
 - **Camera moves from a movie clip:** built (see "Camera moves from a movie clip" above). Next: real footage with
   a known camera path (a drone clip with its flight log would do it); choose between the two answers on a flat
   wall instead of only flagging it; zoom into the strip for long films; follow people without a box being drawn;
@@ -338,7 +355,8 @@ scouting; shared projects.
 - Walkers move in straight lines at one pace and restart at the beginning of every shot.
 - The sun is a simple model, not the real sun for a date and place.
 - The flight check treats buildings and trees as upright boxes (imported models have a closer outline), does not
-  know about scattered rocks, and knows nothing about wind or battery.
+  know about scattered rocks, and knows nothing about wind. Its battery check is only
+  the shot's length plus the way there and back against the minutes you typed in.
 - Lens field of view uses the 35 mm-equivalent width; real cameras differ slightly by sensor and crop mode.
 - Imported 3D models travel inside a film you Save, but not inside the browser's autosave, so "Save" is what moves
   a film between computers. Unreal's own materials and lighting do not carry over exactly. Tested with small

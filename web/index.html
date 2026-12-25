@@ -28,6 +28,7 @@
   <input id="file" type="file" accept=".json,application/json" hidden>
   <input id="logfile" type="file" accept=".csv,.txt,text/csv" hidden>
   <input id="modelfile" type="file" accept=".glb,.gltf,model/gltf-binary" hidden>
+  <input id="musicfile" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" hidden>
   <input id="clipfile" type="file" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv" hidden>
 </header>
 
@@ -41,15 +42,15 @@
       <div id="shots"></div>
     </section>
     <section>
-      <h2>Scene</h2>
-      <div id="scene"></div>
-    </section>
-    <section>
       <h2>On set</h2>
       <div id="things"></div>
       <div class="adders">
-        <button data-add="person">＋ Person</button><button data-add="tree">＋ Tree</button><button data-add="block">＋ Building</button><button data-add="car">＋ Car</button><button data-add="bird">＋ Bird</button><button data-add="bee">＋ Bumblebee</button><button data-add="model" title="A .glb file from Unreal Engine, Blender or another 3D tool">＋ 3D model</button>
+        <button data-add="person">＋ Person</button><button data-add="tree">＋ Tree</button><button data-add="block">＋ Building</button><button data-add="car">＋ Car</button><button data-add="cat">＋ Cat</button><button data-add="bird">＋ Bird</button><button data-add="bee">＋ Bumblebee</button><button data-add="model" title="A .glb file from Unreal Engine, Blender or another 3D tool">＋ 3D model</button>
       </div>
+    </section>
+    <section>
+      <h2>Scene</h2>
+      <div id="scene"></div>
     </section>
   </aside>
 
@@ -65,9 +66,9 @@
     <div id="clipside" hidden><video muted playsinline preload="auto"></video><span>The clip</span><button title="Take the clip away (it is not part of the film)">✕</button></div>
     <button id="near" title="Bring the Director's view in close and keep it with the person this shot is about. Drag and scroll still turn and zoom. (N)">◎ Near the hero</button>
     <div id="roam-hint" title="Move the Director's view: W A S D across the set, Q E turn, R up, C down, hold Shift to go faster. A game controller works too: left stick moves, right stick looks round, R1 / L1 up and down, the triggers come closer and back off.">W A S D · Q E · R C move this view</div>
-    <div id="viewbar"><button id="frame-it" title="Bring the Director's view to whatever is chosen: a person, a prop or a keyframe. With nothing chosen, to the person this shot is about. (G, or double-click the thing)">⌖ Frame this</button><span id="spots" role="group" aria-label="Saved viewpoints"></span></div>
+    <div id="viewbar"><button id="frame-it" title="Bring the Director's view to whatever is chosen: a person, a prop or a keyframe. With nothing chosen, to the person this shot is about. (G, or double-click the thing)">⌖ Frame this</button><button id="here" title="The drone goes where this view is, looking the same way: it moves the chosen keyframe, or makes one at the playhead. (P)">⬇ Put the drone here</button><span id="spots" role="group" aria-label="Saved viewpoints"></span></div>
     <div id="fly-help"></div>
-    <div id="toast"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
     <div id="filmbar">
       <button data-fb="prev" title="Back to the start of this scene, or the scene before (Page Up)">⏮</button>
       <button data-fb="play" class="big" title="Play / pause (Space)">▶</button>
@@ -98,7 +99,7 @@
     <button id="record" class="rec" hidden>● Record flight</button>
     <span id="pad-tools" hidden>
       <label class="padpick">Controller <select id="pad-layout" title="How the sticks work"></select></label>
-      <label class="padpick" title="Push the right stick up to look down, like a plane"><input type="checkbox" id="pad-invert"> Invert look</label>
+      <button id="pad-settings" title="Sensitivity, rumble and the DualSense triggers">⚙ Settings</button>
       <button id="pad-overlay" title="Show or hide the controls picture (H)">🎮 Controls</button>
     </span>
     <span id="pad-status"></span>
@@ -109,6 +110,7 @@
 
 <div id="video-bar" hidden><div class="vb"><span class="vdot">●</span><span id="video-text">Recording the video</span><i><b id="video-fill"></b></i><button id="video-cancel" title="Stop and save nothing (Esc)">Cancel</button></div></div>
 <div id="tour" hidden></div>
+<div id="other" role="alert" hidden><span><b>Skycrew is open in another window</b>, and that one has just saved. This window has stopped saving, so nothing gets wiped out. Which film should be kept?</span><button data-other="mine" class="primary">This one</button><button data-other="theirs">The other one</button></div>
 <dialog id="dlg"></dialog>
 <script type="module" src="js/app.js"></script>
 </body>

@@ -12,6 +12,7 @@ An **adapter** turns a Skycrew shot into a file some drone software understands.
   needsHome: true,                   // true if you need latitude and longitude
   experimental: true,                // shows a label until it has been flown
   blurb: 'One sentence a film-maker can understand.',
+  warn(project, shot) { return ''; }, // optional: what this file leaves out, shown in the Export dialog
   run(project, shot) {
     return { filename: 'orbit.mission', text: '...' };
   },
@@ -24,6 +25,10 @@ Helpers you will want, all in `web/js/path.js`:
   `t, x, y, z, yaw, pitch, focal, speed`.
 - `toENU(p)`: Skycrew's `x, y, z` to east, north, up.
 - `toLatLon(home, east, north)`: metres to latitude and longitude.
+- `takeoffOf(project)`: the take-off spot on the set. Measure everything from there, not from the middle of the set.
+  `settings.home` is the middle of the set on the map; `takeoffOnMap(project)` in `exporters.js` gives the spot's own
+  latitude and longitude.
+- `tripOf(project, shot, samples)`: a height that is safe for flying to the shot and back, and what is wrong if none is.
 
 Add a check to `web/tests.html` for the shape of your file, and say honestly in `blurb` what the drone will and
 won't do (for example, waypoint missions can't hold exact timing).
@@ -33,7 +38,7 @@ won't do (for example, waypoint missions can't hold exact timing).
 | Adapter | State |
 |---|---|
 | Skycrew flight plan | The reference. See `FLIGHT-PLAN-FORMAT.md`. |
-| MAVLink waypoints (`QGC WPL 110`) | Experimental. File shape is tested; not yet loaded into a ground station or flown. Uses take-off (22), region of interest (201) or yaw (115) and gimbal (205), waypoints (16), speed changes (178), return to launch (20). |
+| MAVLink waypoints (`QGC WPL 110`) | Experimental. File shape is tested; not yet loaded into a ground station or flown. Goes straight up from the take-off spot to a safe height (22), crosses to above the first point, comes down and holds three seconds (16), then flies the shot: region of interest (201) when the subject stands still in the middle of the picture, otherwise yaw (115) and gimbal (205), with waypoints (16) and speed changes (178). It climbs, crosses back and lands where it began (21). Zoom is not carried. |
 | CSV | For spreadsheets and other tools. |
 
 ## Wanted
