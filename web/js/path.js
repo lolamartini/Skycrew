@@ -124,6 +124,20 @@ export function aimAt(th, t = 0) {
   return { x: p.x, y: ground(p.x, p.z) + p.y + k.aim * sizeAt(th, t), z: p.z };
 }
 
+// Move, raise or turn a whole shot: every keyframe, and the recording it came from. `turn` is in degrees, clockwise from
+// above, about `pivot` (the middle of the keyframes unless given).
+export function shiftShot(shot, { dx = 0, dy = 0, dz = 0, turn = 0 }, pivot = middleOf(shot)) {
+  const c = Math.cos(turn * DEG), s = Math.sin(turn * DEG), r = (v) => Math.round(v * 1000) / 1000;
+  const put = (x, z) => [r(pivot.x + (x - pivot.x) * c - (z - pivot.z) * s + dx), r(pivot.z + (x - pivot.x) * s + (z - pivot.z) * c + dz)];
+  for (const k of shot.keys) { [k.x, k.z] = put(k.x, k.z); k.y = r(k.y + dy); k.yaw = r(norm360(k.yaw + turn)); }
+  if (shot.source) for (const q of shot.source.samples) { [q[1], q[3]] = put(q[1], q[3]); q[2] = r(q[2] + dy); q[4] = r(norm360(q[4] + turn)); }
+  return shot;
+}
+export function middleOf(shot) {
+  const m = (k) => { const v = shot.keys.map((q) => q[k]); return (Math.min(...v) + Math.max(...v)) / 2; };
+  return shot.keys.length ? { x: m('x'), y: m('y'), z: m('z') } : { x: 0, y: 0, z: 0 };
+}
+
 // Smallest signed difference between two headings, in degrees.
 export const angDiff = (a, b) => ((a - b + 540) % 360) - 180;
 
@@ -415,15 +429,15 @@ export function tripOf(project, shot, samples) {
   const top = Math.max(settings.ceiling, a.y, b.y), clear = (h) => across(h).every((l) => l.every((s) => s.y > ground(s.x, s.z) + 3) && !wrong(l).length);
   let h = Math.min(top, Math.max(a.y, b.y, T.y + 10)), good = clear(h);
   while (!good && h < top) { h = Math.min(top, h + 3); good = clear(h); }
-  const issues = [], say = (when, list) => { for (const q of list) { const message = `${when}: ${q.message[0].toLowerCase()}${q.message.slice(1)}`; if (!issues.some((o) => o.message === message)) issues.push({ kind: 'trip', message }); } };
+  const issues = [], say = (when, list, about) => { for (const q of list) { const message = `${when}: ${q.message[0].toLowerCase()}${q.message.slice(1)}`; if (!issues.some((o) => o.message === message)) issues.push({ kind: 'trip', about, message }); } };
   const up = { x: T.x, y: h, z: T.z };
-  if (!good) issues.push({ kind: 'trip', message: 'There is no clear way between the take-off spot and this shot under your ceiling. Move the take-off spot.' });
-  if (F.pre) say('Getting up to speed before the shot', checkShot(F.samples.filter((s) => s.t < F.pre), project));
-  if (F.post) say('Slowing down after the shot', checkShot(F.samples.filter((s) => s.t > b.t - F.post), project));
-  say('Taking off', wrong(line({ x: T.x, y: T.y, z: T.z }, up, clock)));
+  if (!good) issues.push({ kind: 'trip', about: 'pad', message: 'There is no clear way between the take-off spot and this shot under your ceiling. Move the take-off spot.' });
+  if (F.pre) say('Getting up to speed before the shot', checkShot(F.samples.filter((s) => s.t < F.pre), project), 'in');
+  if (F.post) say('Slowing down after the shot', checkShot(F.samples.filter((s) => s.t > b.t - F.post), project), 'out');
+  say('Taking off', wrong(line({ x: T.x, y: T.y, z: T.z }, up, clock)), 'pad');
   say('Coming down to the first point', wrong(line({ x: a.x, y: h, z: a.z }, a, clock)));
   say('Climbing away at the end', wrong(line(b, { x: b.x, y: h, z: b.z }, clock + b.t)));
-  say('Landing', wrong(line(up, { x: T.x, y: T.y, z: T.z }, clock + b.t)));
+  say('Landing', wrong(line(up, { x: T.x, y: T.y, z: T.z }, clock + b.t)), 'pad');
   const v = Math.min(5, drone.maxSpeed), climb = Math.max(0.5, drone.maxClimb * 0.5), sink = Math.max(0.5, drone.maxDescent * 0.5);
   const seconds = (h - T.y + h - b.y) / climb + (h - a.y + h - T.y) / sink + (Math.hypot(a.x - T.x, a.z - T.z) + Math.hypot(b.x - T.x, b.z - T.z)) / v + 10;
   const mins = (seconds + b.t) / 60;

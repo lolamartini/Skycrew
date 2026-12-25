@@ -18,7 +18,11 @@ import { createStage } from './stage.js';
 import { createFly, LAYOUTS } from './fly.js';
 import { parseFlightLog, splitAt, smoothTolerance } from './flightlog.js';
 import { createClipImport } from './clipui.js';
-import { canFix, fixLabel, fixIssue } from './fixes.js';
+import { canFix, fixLabel, fixIssue, canFixTrip, tripLabel, findPad, viewLabel, fixView } from './fixes.js';
+import { planAt, wayTo, sayWay, compareFlight } from './practice.js';
+import { shiftShot, middleOf, wholeFlight } from './path.js';
+import { titleOf, creditsOf, creditTime, copyScene } from './film.js';
+import { loudness } from './music.js';
 import { shelf, filmCard, ago } from './films.js';
 import { writeMp4 } from './mp4.js';
 
@@ -52,7 +56,7 @@ const PAD_ART = `<svg viewBox="0 0 200 120" aria-hidden="true"><path d="M52 22h9
 function padOverlay() {
   const L = LAYOUTS[PAD.layout], chip = (k, what) => `<div><kbd>${k}</kbd><span>${what}</span></div>`;
   return `<div class="pad"><div class="pad-col">${chip('L2', 'Zoom out')}${chip('L1', L.l1)}${chip('Left stick', L.left)}</div>${PAD_ART}
-    <div class="pad-col right">${chip('R2', 'Zoom in')}${chip('R1', L.r1)}${chip('△', 'Record')}${chip('✕', 'Keyframe')}${chip('□', 'Rehearse')}${chip('○', 'Try again')}${chip('Right stick', L.right)}</div></div>
+    <div class="pad-col right">${chip('R2', 'Zoom in')}${chip('R1', L.r1)}${chip('△', 'Record')}${chip('✕', 'Keyframe')}${chip('□', 'Rehearse')}${chip('○', 'Try again')}${chip('D-pad ↑', 'Practise')}${chip('Right stick', L.right)}</div></div>
     <div class="pad-foot">${L.name} layout · change it below the picture · <kbd>H</kbd> hides this</div>`;
 }
 
@@ -65,7 +69,7 @@ const storyNow = () => (S.rec ? S.rec.clock + S.rec.t : S.t + clockOf(shot()) + 
 
 // Flying with the actors: `on` while a rehearsal runs, `t` how far into it, `count` seconds left before a take starts,
 // `home` where the drone was when the rehearsal or take began, `last` what the drone was too near a moment ago.
-const FLY = { on: false, t: 0, count: 0, home: null, last: '', look: 0 };
+const FLY = { on: false, t: 0, count: 0, home: null, last: '', look: 0, prac: null };
 
 // ---------------------------------------------------------------- project
 
@@ -126,7 +130,7 @@ const dot = (id) => { const n = toFix(id), m = deepOf(id).notes.length; return `
 function syncStage() {
   const d = D();
   stage.setScene(S.sceneId);
-  stage.sync(S.project, shot(), d.samples, d.issues, { key: S.selKey, thing: S.selThing, walk: S.selWalk, pad: S.selPad, at: padAt }, storyNow());
+  stage.sync(S.project, shot(), d.samples, d.issues, { key: S.selKey, thing: S.selThing, walk: S.selWalk, pad: S.selPad, shot: S.selShot, draw: S.draw, at: padAt }, storyNow());
   const look = S.project.settings.location + '@' + scene().time; // every scene has its own light
   if (look !== lastLook) { lastLook = look; lastHour = null; stage.setTime(scene().time, true); }
   S.poseDirty = true;
@@ -184,6 +188,7 @@ function commit() {
   full(); ensureModels(); ensureTune();
 }
 function travel(step) {
+  if (nudgeTimer) { clearTimeout(nudgeTimer); nudgeTimer = 0; commit(); }
   if (hi + step < 0 || hi + step >= history.length) return;
   hi += step;
   S.project = JSON.parse(history[hi]);
@@ -275,7 +280,7 @@ function renderBoard() {
   el.replaceChildren(...list.map((sh, i) => {
     let pic = boardPics.get(sh.id);
     if (!pic) { pic = { canvas: document.createElement('canvas'), sig: '' }; pic.canvas.style.cssText = `width:${w}px;height:${h}px`; boardPics.set(sh.id, pic); }
-    const sig = JSON.stringify([sh.keys, sh.lookAt, sh.place, sh.roll, sh.clock || 0]) + world;
+    const sig = JSON.stringify([sh.keys, sh.lookAt, sh.place, sh.roll, sh.flow, sh.clock || 0]) + world;
     if (sig !== pic.sig && !S.playAll && !S.video) { // never while a film plays or records: a picture costs a draw
       pic.sig = sig;
       pic.canvas.width = w * 2; pic.canvas.height = h * 2;
@@ -305,7 +310,8 @@ function renderScene() {
     ${row('Light in this scene', `<input type="range" id="tod" min="5" max="19.5" step="0.05" value="${sc.time}"><output>${timeName(sc.time)}</output>`)}
     <label class="onoff" title="The sun travels while the scene plays, like a time lapse"><input type="checkbox" id="tod-moves" ${Number.isFinite(sc.until) ? 'checked' : ''}> The light moves during the scene</label>
     ${Number.isFinite(sc.until) ? row('Light at its end', `<input type="range" id="tod2" min="5" max="19.5" step="0.05" value="${sc.until}"><output>${timeName(sc.until)}</output>`) : ''}
-    <label class="onoff" title="When the film plays, the scene's name appears in the corner of its first shot for a few seconds. The film's first scene shows the film's name too."><input type="checkbox" id="scene-title" ${sc.title ? 'checked' : ''}> Show its name as a title</label>
+    <label class="onoff" title="When the film plays, the scene's name appears in the corner of its first shot for a few seconds. The film's first scene shows the film's name too."><input type="checkbox" id="scene-title" ${sc.title ? 'checked' : ''}> Show a title</label>
+    ${sc.title ? `<div class="words">${titleWords(sc)}</div>` : ''}
     ${row('Location (whole film)', `<select id="loc">${Object.entries(LOCATIONS).map(([id, L]) => `<option value="${id}" ${id === st.location ? 'selected' : ''}>${L.name}</option>`).join('')}</select>`)}
     <label class="onoff" title="Trees sway and loose strands of hair flutter. Turn it off if Skycrew feels slow or your laptop gets warm."><input type="checkbox" id="wind" ${WIND.on ? 'checked' : ''}> Wind in the trees</label>
     <button id="speed" class="mini quiet" title="Times how long this computer takes to draw the picture">⏱ Measure drawing speed</button>`;
@@ -328,6 +334,8 @@ const outText = {
 // A move that is following someone who walks has their timing, so its speed is not for evening out.
 const paced = (sh) => !!(!sh.flow && sh.live && sh.live.target && thing(sh.live.target) && (thing(sh.live.target).walk || []).length);
 function renderInspector() {
+  if (S.draw && S.draw !== S.selThing) { S.draw = null; document.body.dataset.draw = 'off'; $('#draw-bar').hidden = true; }
+  if (S.selShot && (S.selKey != null || S.selThing || S.selPad || !shot() || S.selShot !== S.shotId)) S.selShot = null; // choosing anything else lets go of the whole shot
   const p = S.project, sh = shot(), d = p.drone, th = thing(S.selThing);
   let h = '';
   if (th) {
@@ -370,7 +378,7 @@ function renderInspector() {
             ${num('pt.wait', 'Pause here', pt.wait || 0, 0, 3600, 0.5, 's')}
             ${K.air ? slider('pt.y', 'Height', pt.y || 0, 0, 60, 0.1, outText['pt.y'](pt.y || 0)) : ''}
             <button data-act="del-walk">Remove point ${S.selWalk + 1}</button></div>` : '<p class="hint">Pick a point above, or a white disc in the 3D view, to move it or to set a pause, a speed or a height there.</p>'}` : `<p class="hint">Stays where it is. Add a point and it will travel there; add more to plan a whole route.</p>`}
-        <div class="pair"><button data-act="add-walk">＋ Add a point</button>${pts.length ? '<button data-act="clear-walk">Stay still</button>' : ''}</div>
+        <div class="pair"><button data-act="draw-walk" class="${S.draw ? 'on' : ''}" title="Click on the ground, one place after another">${S.draw ? '✓ Done drawing' : '✎ Draw a route'}</button><button data-act="add-walk">＋ Add a point</button>${pts.length ? '<button data-act="clear-walk">Stay still</button>' : ''}</div>
         ${pts.length ? `<p class="hint">One pass takes ${fmtT(R.total)}. Times are on the story clock: each shot says where on that clock it starts (see <b>Story clock</b> under Shot), so movement can carry on from one shot to the next.</p>` : ''}` : ''}
       <div class="pair"><button data-act="dup-thing" title="Ctrl+D">⧉ Duplicate</button><button data-act="del-thing" class="danger">Remove from set</button></div></section>`;
   }
@@ -392,6 +400,10 @@ function renderInspector() {
       ${p.things.some((t) => (t.walk || []).length) ? `${num('shot.clock', 'Story clock', sh.clock || 0, 0, 3600, 0.5, 's')}
         <p class="hint">How far into everyone's planned movement this shot starts. At 0 they are on their marks.</p>
         ${p.shots.indexOf(sh) > 0 ? '<button data-act="carry-on" title="Start this shot at the moment the shot before it ends">Carry on from the shot before</button>' : ''}` : ''}
+      ${sh.keys.length ? S.selShot ? `<div class="ptbox"><b>The whole shot</b><p class="hint">Drag the arrows in the picture to move it. ${sh.lookAt && thing(sh.lookAt) ? `Turning goes round ${esc(thing(sh.lookAt).name)}.` : 'Turning goes round its middle.'}</p>
+        <div class="pair">${[[-15, '⟲ 15°'], [-5, '⟲ 5°'], [5, '5° ⟳'], [15, '15° ⟳']].map(([a, t]) => `<button data-turn="${a}" title="Turn the whole shot">${t}</button>`).join('')}</div>
+        <div class="pair"><button data-lift="1">↑ Raise 1 m</button><button data-lift="-1">↓ Lower 1 m</button></div><button data-act="shot-done">Done</button></div>`
+        : '<button data-act="whole-shot" title="Move, turn or raise every keyframe together">✥ Move the whole shot</button>' : ''}
       <button data-act="split" title="Move the playhead to the moment first">✂ Cut into two shots here</button>
       ${sh.live ? liveBox(sh) : sh.was && PRESETS.some((q) => q.id === sh.was.id) && (!sh.was.target || thing(sh.was.target)) ? `<p class="hint">Shaped by hand.</p><button data-act="relive" title="Works the keyframes out again from the move, and keeps them up to date. Changes made by hand are lost; Undo brings them back.">Make it a ${PRESETS.find((q) => q.id === sh.was.id).name} again</button>` : ''}
       ${sh.source ? `<h2 class="sub2">Shape the flight</h2>
@@ -408,7 +420,8 @@ function renderInspector() {
         ${fixed ? row('Lens', `<em class="wide">${d.focalMin} mm, fixed on this drone</em>`) + (sh.keys.some((q) => Math.abs(q.focal - d.focalMin) > 0.5) ? `<p class="warn">This shot was made with a zoom (${Math.round(k.focal)} mm here), which this drone does not have.</p><button data-act="lens">Use ${d.focalMin} mm for the whole shot</button>` : '') : slider('key.focal', 'Lens', clamp(k.focal, d.focalMin, d.focalMax), d.focalMin, d.focalMax, 1, outText['key.focal'](k.focal))}
         ${S.selKey === 0 || S.selKey === sh.keys.length - 1 ? '' : slider('key.bend', 'Bend', k.bend ?? 1, 0, 2, 0.05, outText['key.bend'](k.bend ?? 1))}
         ${sh.lookAt ? '' : slider('key.yaw', 'Facing', k.yaw, 0, 359, 1, outText['key.yaw'](k.yaw)) + slider('key.pitch', 'Tilt', k.pitch, -90, 30, 1, outText['key.pitch'](k.pitch))}
-        <p class="hint">${f1(Math.abs(k.x))} m ${k.x >= 0 ? 'east' : 'west'}, ${f1(Math.abs(k.z))} m ${k.z <= 0 ? 'north' : 'south'} of take-off. Drag the arrows in the 3D view to move it.</p>
+        <p class="hint">${f1(Math.abs(k.x))} m ${k.x >= 0 ? 'east' : 'west'}, ${f1(Math.abs(k.z))} m ${k.z <= 0 ? 'north' : 'south'} of the middle of the set. Drag the arrows in the 3D view, or hold <b>Ctrl</b> and press the arrow keys to nudge it half a metre (with Shift too: up and down).</p>
+        <div class="xyz">${[['key.x', 'East', k.x], ['key.north', 'North', -k.z], ['key.up', 'Up', k.y]].map(([f, name, v]) => `<label>${name}<input type="number" data-c="${f}" value="${r2(v)}" step="0.1" ${f === 'key.up' ? 'min="0.3" max="500"' : 'min="-1000" max="1000"'}></label>`).join('')}<em>m</em></div>
         <button data-act="del-key" class="danger" ${sh.keys.length < 2 ? 'disabled' : ''}>Delete keyframe</button></section>`;
     } else if (!th) {
       h += `<section><p class="hint">Click a <span class="dia"></span> on the timeline, or a dot on the path, to change where the drone is and what the camera does at that moment.</p></section>`;
@@ -438,8 +451,8 @@ function renderInspector() {
 function renderChecks() {
   const sh = shot(), more = deepOf(S.shotId), list = D().issues, trip = more.trip.issues, notes = more.notes;
   $('#checks').innerHTML = !sh || !sh.keys.length ? '' : `<section><h2>Flight check <span class="air" title="With getting there and back">${more.trip.seconds ? `about ${f1((more.trip.seconds + shotDuration(sh)) / 60)} min in the air` : ''}</span></h2>${list.length || trip.length
-    ? (list.length > 1 && list.some((q) => canFix(q.kind)) ? '<button class="mini" data-fixall title="Works through the list below with the smallest changes it can find. Undo takes them back.">🔧 Fix what can be fixed</button>' : '') + list.map((q, i) => `<div class="fixrow"><button class="issue" data-seek="${q.from}"><b>${fmtT(q.from)}${q.to - q.from > 0.15 ? '–' + fmtT(q.to) : ''}</b>${esc(q.message)}</button>${canFix(q.kind) ? `<button class="mini fix" data-fix="${i}" title="Skycrew finds the smallest change that settles this. Undo takes it back.">🔧 ${fixLabel(q.kind)}</button>` : ''}</div>`).join('') + trip.map((q) => `<div class="issue"><b>THERE AND BACK</b>${esc(q.message)}</div>`).join('')
-    : '<p class="okay">✓ This shot looks flyable for this drone.</p>'}${notes.map((q) => `<button class="issue pic" data-seek="${q.from}"><b>${q.to - q.from > 0.15 ? fmtT(q.from) + '–' + fmtT(q.to) : 'PICTURE'}</b>${esc(q.message)}</button>`).join('')}</section>`;
+    ? (list.length > 1 && list.some((q) => canFix(q.kind)) ? '<button class="mini" data-fixall title="Works through the list below with the smallest changes it can find. Undo takes them back.">🔧 Fix what can be fixed</button>' : '') + list.map((q, i) => `<div class="fixrow"><button class="issue" data-seek="${q.from}"><b>${fmtT(q.from)}${q.to - q.from > 0.15 ? '–' + fmtT(q.to) : ''}</b>${esc(q.message)}</button>${canFix(q.kind) ? `<button class="mini fix" data-fix="${i}" title="Skycrew finds the smallest change that settles this. Undo takes it back.">🔧 ${fixLabel(q.kind)}</button>` : ''}</div>`).join('') + trip.map((q, i) => `<div class="fixrow"><div class="issue"><b>THERE AND BACK</b>${esc(q.message)}</div>${canFixTrip(q) && trip.findIndex((o) => o.about === q.about) === i ? `<button class="mini fix" data-fixtrip="${q.about}" title="Undo takes it back.">🔧 ${tripLabel(q)}</button>` : ''}</div>`).join('')
+    : '<p class="okay">✓ This shot looks flyable for this drone.</p>'}${notes.map((q, i) => `<div class="fixrow"><button class="issue pic" data-seek="${q.from}"><b>${q.to - q.from > 0.15 ? fmtT(q.from) + '–' + fmtT(q.to) : 'PICTURE'}</b>${esc(q.message)}</button><button class="mini fix" data-fixview="${i}" title="Undo takes it back.">🔧 ${viewLabel(q, sh)}</button></div>`).join('')}</section>`;
   const el = document.querySelector(`#shots [data-shot="${S.shotId}"] .dot`);
   if (el) el.outerHTML = dot(S.shotId);
 }
@@ -463,6 +476,45 @@ function repair(i) {
   const left = D().issues.length;
   toast(`${said.slice(-3).join(' ')}${left && i == null ? ` ${left} left that need${left === 1 ? 's' : ''} you.` : ''} Undo takes it back.`);
 }
+function repairTrip(about) {
+  const sh = shot();
+  if (about === 'pad') {
+    const T = findPad(S.project, sh);
+    if (!T) return toast('Skycrew found no nearby spot with a clear way for every shot. Try moving the H yourself, or moving the shot.');
+    S.project.settings.takeoff = T; commit();
+    return toast(`The take-off spot is now ${f1(Math.hypot(T.x, T.z))} m from the middle of the set, with a clear way for this shot. Undo takes it back.`);
+  }
+  sh.roll = { ...sh.roll, [about]: false }; if (!sh.roll.in && !sh.roll.out) delete sh.roll;
+  commit(); toast(about === 'in' ? 'The shot now starts from a standstill, so it needs no run-up. Undo takes it back.' : 'The drone now stops as the shot ends, so it needs no room afterwards. Undo takes it back.');
+}
+function repairView(i) {
+  const sh = shot(), r = fixView(S.project, sh, deepOf(sh.id).notes[i]);
+  if (!r) return toast('Skycrew found no small change that settles this. Try moving the drone, or whatever is in the way.');
+  if (r.scene) { const th = thing(r.who); th.scenes.push(r.scene); }
+  else { if (r.hand) byHand(sh); sh.keys = r.shot.keys; sh.lookAt = r.shot.lookAt; for (const k of ['place', 'watch']) if (r.shot[k] === undefined) delete sh[k]; }
+  commit(); toast(`${r.say} Undo takes it back.`);
+}
+// ---- the whole shot at once
+function wholeShot(change) {
+  const sh = shot(); if (!sh || !sh.keys.length) return;
+  const eye = change.turn && sh.lookAt && thing(sh.lookAt) ? thingAt(thing(sh.lookAt), clockOf(sh)) : null;
+  byHand(sh); shiftShot(sh, change, eye ? { x: eye.x, z: eye.z } : undefined);
+}
+// Ctrl and an arrow key: half a metre, in the direction the Director is looking (to the nearest compass line).
+let nudgeTimer = 0;
+function nudge(code, lift) {
+  const v = stage.viewpoint(), a = Math.round(Math.atan2(v.t[0] - v.p[0], -(v.t[2] - v.p[2])) / (Math.PI / 2)) * (Math.PI / 2), d = 0.5, up = code === 'ArrowUp' ? 1 : code === 'ArrowDown' ? -1 : 0, side = code === 'ArrowRight' ? 1 : code === 'ArrowLeft' ? -1 : 0;
+  const dy = lift ? up * d : 0, f = lift ? 0 : up * d, dx = r2(Math.sin(a) * f + Math.cos(a) * side * d), dz = r2(-Math.cos(a) * f + Math.sin(a) * side * d), sh = shot(), th = thing(S.selThing);
+  const go = (q) => { q.x = r2(q.x + dx); q.z = r2(q.z + dz); };
+  if (S.selShot) wholeShot({ dx, dy, dz });
+  else if (S.selKey != null && sh) { byHand(sh); const k = sh.keys[S.selKey]; go(k); k.y = r2(Math.max(0.3, k.y + dy)); }
+  else if (th && S.selWalk != null) { const q = th.walk[S.selWalk]; go(q); if (dy && KINDS[th.kind].air) q.y = r2(Math.max(0, (q.y || 0) + dy)); }
+  else if (th) { go(th); if (thingAt(th, storyNow()).dist > 0.01) for (const q of th.walk || []) go(q); if (dy && KINDS[th.kind].air) th.y = r2(Math.max(0, (th.y || 0) + dy)); }
+  else return false;
+  light(true); renderInspector();
+  clearTimeout(nudgeTimer); nudgeTimer = setTimeout(() => { nudgeTimer = 0; commit(); }, 500); // a run of presses is one step for Undo
+  return true;
+}
 function applyField(f, el) {
   const p = S.project, sh = shot(); let v = el.type === 'number' || el.type === 'range' ? Number(el.value) : el.value;
   const [group, name] = f.split('.');
@@ -481,7 +533,7 @@ function applyField(f, el) {
       sh.keys.sort((a, b) => a.t - b.t);
       sh.keys.forEach((q, i) => { if (i && q.t <= sh.keys[i - 1].t) q.t = r2(sh.keys[i - 1].t + 0.1); });
       S.selKey = sh.keys.indexOf(k); S.t = k.t;
-    } else k[name] = v;
+    } else if (name === 'north') k.z = r2(-v); else if (name === 'up') k.y = v; else k[name] = v;
   } else if (group === 'shot') {
     if (name === 'name') sh.name = v.trim() || 'Shot';
     else if (name === 'watch') sh.watch = v || undefined;
@@ -605,17 +657,26 @@ function delKey() {
   if (off > 0) for (const k of sh.keys) k.t = r2(k.t - off);
   S.selKey = null; fixSelection(); commit();
 }
-function addWalk() {
+// Drawing a route: every click on the ground is the next place to go. Esc, Done, or choosing something else ends it.
+function drawRoute(on) {
+  S.draw = on && S.selThing ? S.selThing : null;
+  if (S.draw && S.view !== 'director') setView('director');
+  document.body.dataset.draw = S.draw ? 'on' : 'off';
+  $('#draw-bar').hidden = !S.draw; if (S.draw) $('#draw-say').textContent = `Click the ground where ${thing(S.draw).name} should go next`;
+  renderInspector(); light();
+}
+function addWalk(spot) {
   const th = thing(S.selThing);
   if (!th) return;
   th.walk = th.walk || []; th.pace = th.pace || (th.kind === 'car' ? 8 : th.kind === 'bird' ? 8 : th.kind === 'bee' ? 0.8 : 1.4);
   const a = th.walk[th.walk.length - 1] || th, b = th.walk[th.walk.length - 2] || (th.walk.length ? th : { x: a.x - 1, z: a.z });
   const len = Math.hypot(a.x - b.x, a.z - b.z) || 1, step = th.kind === 'bee' ? 2 : th.kind === 'person' ? 8 : 16;
   const q = { x: r2(a.x + ((a.x - b.x) / len) * step), z: r2(a.z + ((a.z - b.z) / len) * step) };
+  if (spot) { q.x = r2(spot.x); q.z = r2(spot.z); }
   if (KINDS[th.kind].air) q.y = a.y || 0;
   th.walk.push(q);
   S.selWalk = th.walk.length - 1; S.selKey = null;
-  commit(); toast('Point added. Drag its arrows to place it.');
+  commit(); if (!spot) toast('Point added. Drag its arrows to place it.');
 }
 function delThing() {
   const id = S.selThing;
@@ -641,6 +702,7 @@ function setMode(m) {
   if (S.playAll && !S.video) leaveFilm(); // Plan (or Fly) while a film is on: back to work
   if (m === S.mode) return;
   if (S.rec) stopRecording();
+  if (FLY.prac) endPractice(); if (S.draw) drawRoute(false);
   S.mode = m; S.playing = false; FLY.on = false; FLY.t = 0; FLY.count = 0; FLY.home = null; FLY.last = ''; $('#fly-warn').hidden = true;
   if (m === 'fly') { viewBefore = S.view; S.flyPose = { ...currentPose(), speed: 0 }; FLY.home = { ...S.flyPose }; setView('drone'); }
   else setView(viewBefore); // back to the view it was, so the sticks and keys move the Director's view again
@@ -650,7 +712,8 @@ function setMode(m) {
 function setView(v) { S.view = v; stage.setView(v); syncStage(); renderChrome(); }
 function toggleRecord() {
   if (S.rec) return stopRecording();
-  if (FLY.count > 0) { FLY.count = 0; renderChrome(); return toast('Countdown stopped.'); }
+  if (FLY.prac) endPractice();
+  else if (FLY.count > 0) { FLY.count = 0; renderChrome(); return toast('Countdown stopped.'); }
   FLY.on = false; FLY.t = 0; S.poseDirty = true; // everyone goes back to their marks
   if (PAD.count) { FLY.count = 3; if (PAD.rumble) rumble('key', PAD.rumbleLevel); renderChrome(); return; }
   startTake();
@@ -663,19 +726,69 @@ function startTake() {
 }
 // Rehearse: the story runs while you fly, and nothing is recorded.
 function rehearse() {
-  if (S.rec || FLY.count > 0) return;
+  if (S.rec || FLY.count > 0 || FLY.prac) return;
   FLY.on = !FLY.on;
   if (FLY.on && FLY.t === 0) FLY.home = { ...S.flyPose };
   S.poseDirty = true; renderChrome();
 }
 // Try again: the drone and the actors go back to where the take (or the rehearsal) began. An unfinished take is dropped.
 function tryAgain() {
+  if (FLY.prac) return practise(true);
   const take = !!S.rec; S.rec = null; FLY.count = 0; FLY.t = 0;
   if (FLY.home) S.flyPose = { ...FLY.home, speed: 0 };
   fly.halt(); S.poseDirty = true;
   if (take) return toggleRecord();
   renderChrome();
 }
+// Practise: fly the chosen shot by hand while a pale drone flies the plan, and see how close you came. The plan includes the
+// run-up of a shot that starts on the move; only the shot itself is scored.
+function practise(again = false) {
+  if (FLY.prac && !again) return endPractice();
+  const id = FLY.prac ? FLY.prac.id : S.shotId, sh = S.project.shots.find((q) => q.id === id);
+  if (!sh || sh.keys.length < 2) return toast('Choose a shot with a path first: then you can practise flying it.');
+  if (S.rec) return toast('Finish the recording first.');
+  if (dlg.open) dlg.close();
+  const F = wholeFlight(sh, S.project.things, S.project.drone.maxAccel), a = F.samples[0];
+  FLY.prac = { id, name: sh.name, plan: F.samples, pre: F.pre, dur: shotDuration(sh), at: 0, live: false, flown: [], acc: 0 };
+  S.t = 0; FLY.on = false; FLY.t = -F.pre; FLY.count = 3;
+  S.flyPose = { x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: a.pitch, focal: a.focal, speed: 0 }; FLY.home = { ...S.flyPose };
+  fly.halt(); stage.setGuide(F.samples); if (S.view !== 'drone') setView('drone');
+  if (PAD.rumble) rumble('key', PAD.rumbleLevel);
+  guideNow(); S.poseDirty = true; renderChrome();
+}
+function endPractice() { FLY.prac = null; FLY.count = 0; FLY.t = 0; stage.setGuide(null); S.poseDirty = true; renderChrome(); }
+let guideSaid = 0;
+function guideNow() { // the pale drone is a second ahead, something to chase; the ring and the little map show where you should be right now
+  const P = FLY.prac, me = S.flyPose, now = planAt(P.plan, P.at), w = wayTo(me, now), a = aspectOf(S.project);
+  stage.moveGuide(planAt(P.plan, P.at + 1), me);
+  const wide = (v) => (Math.abs(v) > 80 ? Math.sign(v) * 9 : Math.tan((v * Math.PI) / 180) * (me.focal / 18)), u = wide(w.turn), v = wide(w.tilt) * a, mark = $('#aim-mark');
+  mark.style.left = clamp(50 + u * 50, 3, 97) + '%'; mark.style.top = clamp(50 - v * 50, 5, 95) + '%';
+  mark.classList.toggle('good', Math.hypot(w.turn, w.tilt) < 4);
+  const k = 42 / 8, d = Math.max(1, Math.hypot(w.right, w.ahead) / 8);
+  $('#pr-dot').setAttribute('cx', 50 + (w.right * k) / d); $('#pr-dot').setAttribute('cy', 50 - (w.ahead * k) / d);
+  $('#pr-up').setAttribute('cy', clamp(50 - w.up * 8, 8, 92));
+  $('#practice').classList.toggle('good', w.far < 1.5); $('#practice').classList.toggle('live', P.live);
+  const t = performance.now(); if (t - guideSaid > 250) { guideSaid = t; $('#pr-say').textContent = P.live ? sayWay(w) : 'Get ready: chase the pale drone'; }
+}
+function practiceTick(dt) {
+  const P = FLY.prac; P.at += dt; P.acc += dt; FLY.t = P.at - P.pre; S.poseDirty = true;
+  if (P.acc >= 0.1) { P.acc = 0; P.flown.push({ t: P.at, ...S.flyPose }); $('#clock').textContent = fmtT(Math.max(0, FLY.t)); }
+  guideNow();
+  if (P.at < P.pre + P.dur) return;
+  const r = compareFlight(P.plan, P.flown, P.pre, P.pre + P.dur); P.live = false; FLY.done = P; endPractice();
+  if (!r) return toast('That was too short to compare.');
+  openDialog(`<h1>${r.word}</h1><p class="sub">${esc(P.name)}, flown by hand and compared with the plan.</p>
+    <div class="score"><div><b>${f1(r.off)} m</b><span>from the plan, on average</span></div><div><b>${f1(r.worst.d)} m</b><span>at the furthest, ${f1(Math.max(0, r.worst.t))} s in</span></div><div><b>${Math.round(r.aim)}°</b><span>between your camera and the plan’s</span></div></div>
+    ${r.tips.map((q) => `<p class="hint">${q}</p>`).join('')}
+    <p class="hint">This is Skycrew’s simple drone in still air. A real one drifts, and its sticks feel different.</p>
+    <div class="buttons"><button data-prac="keep" title="Adds what you flew as a shot of its own; the plan stays as it is">Keep my flight as a shot</button><span class="grow"></span><button data-close>Done</button><button class="primary" data-prac="again">↺ Fly it again</button></div>`);
+}
+$('dialog').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-prac]'), P = FLY.done; if (!b || !P) return;
+  if (b.dataset.prac === 'again') { S.shotId = P.id; return practise(true); }
+  dlg.close();
+  const part = P.flown.filter((q) => q.t >= P.pre - 0.05); keepTake({ t: part.at(-1).t - part[0].t, clock: clockOf(S.project.shots.find((q) => q.id === P.id)), samples: part.map((q) => ({ ...q, t: q.t - part[0].t })) });
+});
 // Ten times a second: is the drone, right now, too near someone or about to be inside something?
 const WARN_KINDS = new Set(['close', 'hit', 'trees', 'low', 'high']);
 function lookOut(pad) {
@@ -693,6 +806,9 @@ function stopRecording() {
   if (PAD.rumble) rumble('rec', PAD.rumbleLevel);
   if (!rec || rec.t < 1.5) { renderChrome(); return toast('That take was too short to keep.'); }
   rec.samples.push({ t: rec.t, ...S.flyPose });
+  keepTake(rec);
+}
+function keepTake(rec) {
   const n = S.project.shots.filter((s) => s.name.startsWith('Flown take')).length + 1;
   // The recording itself is kept beside the keyframes, so the shot can always be compared with what was really flown.
   // A real drone's flight log can come in the same way: as a `source` with samples [t, x, y, z, yaw, pitch, focal].
@@ -807,6 +923,37 @@ async function importModel(file) {
 }
 
 // A saved film carries its 3D models inside it (as text), so it opens complete on another computer.
+// Every film on the shelf in one file, with each sound and 3D model once. `openFilm` puts them back.
+async function backUp() {
+  toast('Gathering your films…');
+  const films = (await shelf.all().catch(() => [])).map((f) => ({ ...f, project: JSON.parse(f.json), json: undefined })), ids = new Map(), parts = [JSON.stringify({ format: 'skycrew-films', version: 1, films }).slice(0, -1), ', "models": {'], missing = [];
+  if (!films.length) return toast('There are no films to back up yet.');
+  for (const f of films) for (const id of [...modelIds(f.project), ...(f.project.settings.music ? [f.project.settings.music.id] : [])]) ids.set(id, f.name);
+  let n = 0, bytes = 0;
+  for (const [id, name] of ids) {
+    let buf = loose.get(id); try { buf = buf || await modelStore('readonly', (s) => s.get(id)); } catch { /* treated as missing */ }
+    if (!buf) { missing.push(name); continue; }
+    parts.push(`${n++ ? ',' : ''}${JSON.stringify(id)}: {"data": "`, bytesToBase64(new Uint8Array(buf)), '"}'); bytes += buf.byteLength;
+  }
+  parts.push('}}');
+  const d = new Date(), two = (v) => String(v).padStart(2, '0');
+  download(`Skycrew films ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.skycrew.json`, parts);
+  toast(`${films.length} film${films.length === 1 ? '' : 's'} saved to your Downloads folder in one file.${missing.length ? ` A sound or 3D model is missing from this computer, so it is not included for: ${[...new Set(missing)].join(', ')}.` : ''}`);
+}
+async function restore(all) {
+  for (const [id, m] of Object.entries(all.models || {})) { const buf = base64ToBytes(m.data).buffer; try { await modelStore('readwrite', (s) => s.put(buf, id)); } catch { loose.set(id, buf); } }
+  let added = 0, same = 0, bad = 0;
+  for (const f of all.films) {
+    if (!validProject(f.project)) { bad++; continue; }
+    const json = JSON.stringify(f.project), had = await shelf.get(f.id).catch(() => null);
+    if (had && had.json === json) { same++; continue; }
+    const q = { ...f, json }; delete q.project;
+    if (had || f.id === S.project.id) { q.id = uid() + uid(); q.name = `${f.name} (from backup)`; q.json = JSON.stringify({ ...f.project, id: q.id, name: q.name }); } // never over a film that is already here
+    await shelf.put(q); added++;
+  }
+  await filmsDialog();
+  toast(`${added} film${added === 1 ? '' : 's'} brought back.${same ? ` ${same} ${same === 1 ? 'was' : 'were'} already here, unchanged.` : ''}${bad ? ` ${bad} could not be read.` : ''}`);
+}
 async function saveFilm() {
   const p = S.project, json = JSON.stringify(p, null, 1), parts = [json.slice(0, json.lastIndexOf('}')).trimEnd()], missing = [];
   let n = 0, bytes = 0;
@@ -827,6 +974,7 @@ async function saveFilm() {
 async function openFilm(file) {
   try {
     const p = JSON.parse(await file.text()), packed = p.models || {};
+    if (p.format === 'skycrew-films' && Array.isArray(p.films)) return void await restore(p);
     delete p.models; // the files go to this browser's storage; the film itself stays small
     if (!validProject(p)) throw new Error('not a Skycrew film');
     let n = 0, bad = 0;
@@ -872,7 +1020,7 @@ function keysDialog() {
   openDialog(`<h1>Keys and controller</h1><p class="sub">Everything here can also be done with the mouse. <button data-tour-start>Show me round the screen</button></p>
     <h2>Planning</h2><div class="keys">
       ${k('Space', 'Play or pause the shot')}${k('← →', 'Step through the shot (Shift: a second at a time)')}${k('Home', 'Back to the start of the shot')}
-      ${k('K', 'Add a keyframe here')}${k('Delete', 'Remove the chosen keyframe or thing')}${k('Ctrl+D', 'Duplicate the chosen person or thing')}${k('Esc', 'Let go of whatever is chosen')}${k('V', 'Swap the big picture: Director / drone camera')}
+      ${k('K', 'Add a keyframe here')}${k('Delete', 'Remove the chosen keyframe or thing')}${k('Ctrl ← → ↑ ↓', 'Nudge whatever is chosen half a metre (with Shift: up and down)')}${k('Ctrl+D', 'Duplicate the chosen person or thing')}${k('Esc', 'Let go of whatever is chosen')}${k('V', 'Swap the big picture: Director / drone camera')}
       ${k('W A S D', "Move the Director's view across the set")}${k('Q E', 'Turn it')}${k('R C', 'Up and down')}${k('Shift', 'Hold to move faster')}
       ${k('N', "Keep the Director's view near the hero")}${k('G', "Bring the Director's view to whatever is chosen (or double-click it)")}${k('1 2 3 4', 'Go to a saved viewpoint (with Shift: save this view there)')}${k('P', "Put the drone where the Director's view is")}${k('M', 'Mark this moment (keyframes snap to marks)')}${k('B', 'Open or close the Film board')}${k('F', 'Fly the drone yourself')}
       ${k('Ctrl+Z', 'Undo')}${k('Ctrl+Y', 'Redo')}</div>
@@ -881,9 +1029,9 @@ function keysDialog() {
       ${k('F', 'Full screen')}${k('D', "The small Director's view (drag it to look round, scroll to move in)")}${k('V', "Swap: the Director's view big, the film small")}${k('W A S D', "Move the Director's view while it is the big one")}${k('N', 'Keep it near the hero')}${k('M', 'Mark this moment')}${k('Esc', 'Back to editing')}</div>
     <h2>Flying</h2><div class="keys">
       ${k('W A S D', 'Fly forward, back and sideways')}${k('Q E', 'Turn')}${k('Space Shift', 'Up and down')}${k('↑ ↓', 'Tilt the camera')}${k('Z X', 'Zoom')}
-      ${k('K', 'Drop a keyframe')}${k('R', 'Start or stop recording the flight')}${k('T', 'Rehearse: the actors move while you fly, and nothing is recorded')}${k('Backspace', 'Try again from where the take or rehearsal began')}${k('H', 'Show or hide the controller picture')}</div>
+      ${k('K', 'Drop a keyframe')}${k('R', 'Start or stop recording the flight')}${k('G', 'Practise the planned shot: chase the pale drone and see how close you came')}${k('T', 'Rehearse: the actors move while you fly, and nothing is recorded')}${k('Backspace', 'Try again from where the take or rehearsal began')}${k('H', 'Show or hide the controller picture')}</div>
     <h2>Game controller</h2><div class="keys">
-      ${k('Left stick', "Move (the drone when flying, the Director's view when planning)")}${k('Right stick', 'Look round')}${k('R1 L1', 'Up and down')}${k('R2 L2', 'Zoom in and out, or come closer and back off')}${k('△', 'Record, when flying')}${k('✕', 'Keyframe')}${k('□', 'Rehearse with the actors')}${k('○', 'Try again')}</div>
+      ${k('Left stick', "Move (the drone when flying, the Director's view when planning)")}${k('Right stick', 'Look round')}${k('R1 L1', 'Up and down')}${k('R2 L2', 'Zoom in and out, or come closer and back off')}${k('△', 'Record, when flying')}${k('✕', 'Keyframe')}${k('□', 'Rehearse with the actors')}${k('○', 'Try again')}${k('D-pad ↑', 'Practise the planned shot')}</div>
     <p class="hint">Press any button on the controller once to wake it: browsers hide a controller until then. <button data-pad-settings>Controller settings</button></p>`);
 }
 $('#keys').onclick = keysDialog;
@@ -1029,11 +1177,11 @@ async function videoDialog() {
   const size = (long) => { const z = videoSize(long, a); return `<option value="${long}">${z.w} × ${z.h}${long === 1280 ? ' (HD, smaller file)' : ' (Full HD)'}</option>`; };
   openDialog(`<h1>Save as video</h1><p class="sub">The film as the drone camera sees it, as a file you can share or drop into an edit.</p>
     ${types.length ? `<div class="form">
-      ${row('Film', `<select id="v-scope"><option value="film">The whole film: ${p.shots.length} shot${p.shots.length > 1 ? 's' : ''}, ${fmtT(total)}</option>${sh && sh.keys.length > 1 ? `<option value="shot">This shot only: ${esc(sh.name)}, ${fmtT(shotDuration(sh))}</option>` : ''}</select>`)}
+      ${row('Film', `<select id="v-scope"><option value="film">The whole film: ${p.shots.length} shot${p.shots.length > 1 ? 's' : ''}, ${fmtT(total)}</option>${p.scenes.length > 1 && sceneShots(p, S.sceneId).some((s) => s.keys.length > 1) ? `<option value="scene">This scene only: ${esc(scene().name)}, ${fmtT(sceneDuration(p, S.sceneId))}</option>` : ''}${sh && sh.keys.length > 1 ? `<option value="shot">This shot only: ${esc(sh.name)}, ${fmtT(shotDuration(sh))}</option>` : ''}</select>`)}
       ${row('Picture', `<select id="v-size">${size(1280)}${size(1920)}</select>`)}
       ${row('File type', `<select id="v-type">${types.map((t) => `<option value="${t[0]}">${t[2]}</option>`).join('')}</select>`)}</div>
       <p class="hint" id="v-how">${videoHow(types[0][0])}</p>
-      <p class="hint">The video shows the picture without the frame lines or numbers; the whole film keeps its fades, dissolves and title cards${WIND.on ? '' : ', and the trees stand still unless Wind is on'}.</p>
+      <p class="hint">The video shows the picture without the frame lines or numbers; the whole film, or a scene, keeps its fades, dissolves and title cards${WIND.on ? '' : ', and the trees stand still unless Wind is on'}.</p>
       <div class="buttons"><span class="grow"></span><button class="primary" data-video>● Save the video</button></div>`
     : '<p class="warn">This browser cannot record video. A current Chrome, Edge or Firefox can.</p>'}`);
 }
@@ -1043,10 +1191,10 @@ dlg.addEventListener('change', (e) => { if (e.target.id === 'v-type') $('#v-how'
 function startVideo(scope, long, type) {
   const p = S.project, size = videoSize(long, aspectOf(p)), kind = VIDEO_TYPES.find((v) => v[0] === type);
   if (S.mode === 'fly') setMode('plan');
-  const first = scope === 'film' ? p.shots[0] : shot();
-  S.shotId = first.id; S.selKey = null; S.selThing = null; S.selWalk = null; S.t = 0; S.playing = false; S.playAll = scope === 'film' ? 'film' : false; S.board = false; fixSelection();
-  const total = scope === 'film' ? filmDuration(p) : shotDuration(first);
-  const v = S.video = { chunks: [], total, done: 0, size, ext: kind[1], cancelled: false, view: S.view, film: scope === 'film', ghostFor: null, shown: '' };
+  const list = scope === 'film' ? p.shots : scope === 'scene' ? sceneShots(p, S.sceneId) : [shot()], first = list[0];
+  S.shotId = first.id; S.selKey = null; S.selThing = null; S.selWalk = null; S.t = 0; S.playing = false; S.playAll = scope === 'shot' ? false : scope; S.board = false; fixSelection();
+  const total = list.reduce((n, q) => n + shotDuration(q), 0);
+  const v = S.video = { chunks: [], total, done: 0, size, ext: kind[1], cancelled: false, view: S.view, film: scope !== 'shot', scope, ghostFor: null, shown: '' };
   // The video is recorded from a picture put together here, not straight from the stage: the drone's picture, and
   // over it what a film shows while it plays (the last shot melting away in a dissolve, dips to black or white, titles).
   const sheet = () => { const c = document.createElement('canvas'); c.width = size.w; c.height = size.h; return c; };
@@ -1055,9 +1203,9 @@ function startVideo(scope, long, type) {
   setView('drone'); stage.setCapture(size); full();
   document.body.dataset.video = 'on';
   $('#video-bar').hidden = false;
-  if (type === 'steady') { v.steady = true; return void steadyVideo(v, scope === 'film' ? p.shots.filter((q) => q.keys.length > 1) : [first], first); }
+  if (type === 'steady') { v.steady = true; return void steadyVideo(v, list.filter((q) => q.keys.length > 1), first); }
   try {
-    const film = v.out.captureStream(30), sound = scope === 'film' && tuneTrack(), full_ = sound && (type.includes('codecs=') ? [',mp4a.40.2', ',opus'].map((c) => type + c) : [type]).find((c) => MediaRecorder.isTypeSupported(c));
+    const film = v.out.captureStream(30), sound = scope !== 'shot' && tuneTrack(), full_ = sound && (type.includes('codecs=') ? [',mp4a.40.2', ',opus'].map((c) => type + c) : [type]).find((c) => MediaRecorder.isTypeSupported(c));
     if (full_) film.addTrack(sound); else if (sound) toast('This browser cannot put sound in that kind of file, so the video will be silent.');
     v.rec = new MediaRecorder(film, { mimeType: full_ || type, videoBitsPerSecond: long > 1280 ? 16e6 : 9e6 });
   } catch { endVideo(); return toast('This browser could not start recording that kind of video. Try the other file type.'); }
@@ -1073,7 +1221,7 @@ function startVideo(scope, long, type) {
 }
 function handVideo(v, blob, first, note = '') {
   const plain = (n) => n.replace(/[^\w\- ]+/g, '').trim();
-  download(`${plain(S.project.name) || 'film'}${v.film ? '' : ' - ' + plain(first.name)}.${v.ext}`, blob);
+  download(`${plain(S.project.name) || 'film'}${v.scope === 'film' ? '' : ' - ' + plain(v.scope === 'scene' ? sceneOf(S.project, first).name : first.name)}.${v.ext}`, blob);
   toast(`Video saved to your Downloads folder: ${fmtT(v.total)}, ${f1(blob.size / 1048576)} MB.${note}`);
 }
 // The steady way: nothing is played. Every picture of the film is drawn for its own moment, given to the browser's video
@@ -1105,7 +1253,7 @@ async function steadyVideo(v, shots, first) {
     if (!v.cancelled) {
       $('#video-text').textContent = 'Putting the file together…';
       await coder.flush(); if (broken) throw broken;
-      const sound = v.film && p.settings.music ? await steadySound(p.settings.music, count / FPS).catch(() => 'none') : null;
+      const sound = v.film && p.settings.music ? await steadySound(p.settings.music, count / FPS, shotStart(p, first)).catch(() => 'none') : null;
       if (v.cancelled) throw null;
       const blob = new Blob(writeMp4({ width: v.size.w, height: v.size.h, fps: FPS, description: about, chunks }, sound === 'none' ? null : sound), { type: 'video/mp4' });
       finish(); handVideo(v, blob, first, sound === 'none' ? ' This browser could not add the music, so it is silent.' : '');
@@ -1125,12 +1273,14 @@ function drawAt(t) { // the moment `t` of the open shot, for a picture of the vi
   stage.setPose(pose, S.project, shot(), aspectOf(S.project), storyNow());
 }
 // The film's music, cut to the film's length and compressed for the video.
-async function steadySound(m, secs) {
+async function steadySound(m, secs, from) { // `from`: where in the film this video starts
   let buf = loose.get(m.id); if (!buf) buf = await modelStore('readonly', (s) => s.get(m.id));
   if (!buf || !window.AudioEncoder) return 'none';
   const rate = 48000, ctx = new OfflineAudioContext(2, Math.ceil(secs * rate), rate), src = ctx.createBufferSource(), vol = ctx.createGain();
-  src.buffer = await ctx.decodeAudioData(buf.slice(0)); vol.gain.value = m.volume; src.connect(vol).connect(ctx.destination);
-  const skip = m.skip + Math.max(0, -m.start); if (skip < m.dur) src.start(Math.max(0, m.start), skip, m.dur - skip);
+  src.buffer = await ctx.decodeAudioData(buf.slice(0)); src.connect(vol).connect(ctx.destination);
+  const end = filmDuration(S.project), curve = new Float32Array(Math.max(2, Math.ceil(secs * 50))); for (let i = 0; i < curve.length; i++) curve[i] = loudness(m, from + (i / (curve.length - 1)) * secs, end);
+  vol.gain.setValueCurveAtTime(curve, 0, secs);
+  const at = m.start - from, skip = m.skip + Math.max(0, -at); if (skip < m.dur && at < secs) src.start(Math.max(0, at), skip, m.dur - skip);
   const a = await ctx.startRendering(), base = { sampleRate: rate, numberOfChannels: 2, bitrate: 192000 };
   let config = null;
   for (const codec of ['mp4a.40.2', 'opus']) if ((await AudioEncoder.isConfigSupported({ ...base, codec })).supported) { config = { ...base, codec }; break; }
@@ -1155,7 +1305,7 @@ async function steadySound(m, secs) {
 // One picture of the video. `drew` says the stage has just drawn, so its canvas holds a fresh picture to copy.
 function videoFrame(v, drew) {
   const sh = shot(), { w, h } = v.size, o = v.film && sh ? overlayAt(S.project, sh, S.t, !nextInPlay(sh)) : CLEAR;
-  const ghost = v.ghostFor === (sh && sh.id) ? o.ghost : 0, key = `${o.black.toFixed(3)}|${o.white.toFixed(3)}|${ghost.toFixed(3)}|${o.title.toFixed(3)}`;
+  const ghost = v.ghostFor === (sh && sh.id) ? o.ghost : 0, key = `${o.black.toFixed(3)}|${o.white.toFixed(3)}|${ghost.toFixed(3)}|${o.title.toFixed(3)}|${o.credits.toFixed(3)}`;
   if (drew) v.base.getContext('2d').drawImage(stage.canvas, 0, 0, w, h);
   else if (key === v.shown) return;
   v.shown = key;
@@ -1165,24 +1315,25 @@ function videoFrame(v, drew) {
   const dip = Math.max(o.black, o.white);
   if (dip > 0.002) { x.globalAlpha = dip; x.fillStyle = o.white > o.black ? '#fff' : '#000'; x.fillRect(0, 0, w, h); }
   if (o.title > 0.002) videoTitle(x, w, h, o.title, sh);
+  if (o.credits > 0.002) videoCredits(x, w, h, o.credits);
   x.globalAlpha = 1;
 }
 // The title card, drawn to match the one on screen (`#title-card` in styles.css): the film's name over its first
 // scene, a quiet chapter line in the corner for the others.
 function videoTitle(x, w, h, level, sh) {
-  const sc = sceneOf(S.project, sh), i = S.project.scenes.indexOf(sc), first = S.project.shots[0].scene === sc.id;
+  const T = titleOf(S.project, sceneOf(S.project, sh)), first = T.opening;
   const serif = 'Georgia, "Iowan Old Style", "Palatino Linotype", serif', sans = '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
-  const big = (first ? 0.046 : 0.025) * w, small = big * (first ? 0.32 : 0.42), spaced = (em) => { if ('letterSpacing' in x) x.letterSpacing = `${(em * small).toFixed(1)}px`; }, plain = () => { if ('letterSpacing' in x) x.letterSpacing = '0px'; };
+  const big = (first ? 0.046 : 0.025) * w * T.fit, small = big * (first ? 0.32 : 0.42), spaced = (em) => { if ('letterSpacing' in x) x.letterSpacing = `${(em * small).toFixed(1)}px`; }, plain = () => { if ('letterSpacing' in x) x.letterSpacing = '0px'; };
   x.save();
   x.globalAlpha = level; x.fillStyle = '#fff'; x.textBaseline = 'alphabetic'; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = w * 0.018; x.shadowOffsetY = 2;
   if (first) {
     const y = h * 0.89 - small * 0.3; x.textAlign = 'center';
-    x.font = `500 ${small}px ${sans}`; spaced(0.32); x.globalAlpha = level * 0.85; x.fillText(`${roman(i + 1)} · ${sc.name}`, w / 2, y);
-    x.font = `italic 400 ${big}px ${serif}`; plain(); x.globalAlpha = level; x.fillText(S.project.name, w / 2, y - small - big * 0.62);
+    x.font = `500 ${small}px ${sans}`; spaced(0.32); x.globalAlpha = level * 0.85; x.fillText(T.small, w / 2, y);
+    x.font = `italic 400 ${big}px ${serif}`; plain(); x.globalAlpha = level; x.fillText(T.big, w / 2, T.small ? y - small - big * 0.62 : y);
   } else {
     const y = h * 0.94 - big * 0.25, left = w * 0.05; x.textAlign = 'left';
-    x.font = `italic 400 ${big}px ${serif}`; plain(); x.fillText(sc.name, left, y);
-    x.font = `500 ${small}px ${sans}`; spaced(0.5); x.globalAlpha = level * 0.85; x.fillText(roman(i + 1), left, y - big * 1.25);
+    x.font = `italic 400 ${big}px ${serif}`; plain(); x.fillText(T.big, left, y);
+    x.font = `500 ${small}px ${sans}`; spaced(0.5); x.globalAlpha = level * 0.85; x.fillText(T.small, left, y - big * 1.25);
   }
   x.restore(); plain();
 }
@@ -1254,7 +1405,7 @@ async function makeSheet() {
 const TUNE = { id: null, el: null, url: null, ctx: null, node: null, out: null };
 function ensureTune() { // have the film's music ready to play, or put away the last one
   const m = S.project.settings.music;
-  if ((m ? m.id : null) === TUNE.id) { if (TUNE.el && m) TUNE.el.volume = m.volume; return; }
+  if ((m ? m.id : null) === TUNE.id) { return; }
   if (TUNE.el) { TUNE.el.pause(); URL.revokeObjectURL(TUNE.url); }
   TUNE.id = m ? m.id : null; TUNE.el = TUNE.node = null;
   if (!m) return;
@@ -1265,7 +1416,8 @@ const filmMoment = () => { const sh = shot(); return sh ? shotStart(S.project, s
 function syncTune() { // called every frame while there is music: play, pause, and put right when it drifts
   const el = TUNE.el, m = S.project.settings.music;
   if (!m || !S.playAll || !S.playing || (S.video && !S.video.film)) { if (!el.paused) el.pause(); return; }
-  const want = filmMoment() - m.start + m.skip;
+  const T = filmMoment(), want = T - m.start + m.skip, loud = loudness(m, T, filmDuration(S.project));
+  if (Math.abs(el.volume - loud) > 0.004) el.volume = loud;
   if (want < m.skip || want >= m.dur) { if (!el.paused) el.pause(); return; }
   if (el.paused) { el.currentTime = want; el.play().catch(() => {}); } else if (Math.abs(el.currentTime - want) > 0.25) el.currentTime = want;
 }
@@ -1289,7 +1441,7 @@ async function importMusic(file) {
   try {
     const buf = await file.arrayBuffer(), s = await decode(buf), id = uid(), old = S.project.settings.music;
     try { await modelStore('readwrite', (q) => q.put(buf, id)); } catch { loose.set(id, buf); }
-    S.project.settings.music = { id, file: file.name, dur: r2(s.dur), start: old ? old.start : 0, skip: 0, volume: old ? old.volume : 0.8, peaks: peaksOf(s.samples) };
+    S.project.settings.music = { id, file: file.name, dur: r2(s.dur), start: old ? old.start : 0, skip: 0, volume: old ? old.volume : 0.8, fadeIn: old ? old.fadeIn || 0 : 0, fadeOut: old ? old.fadeOut || 0 : 3, peaks: peaksOf(s.samples) };
     commit(); musicDialog(); toast(`${file.name} is in the film: ${fmtClock(s.dur)} long. It plays with ▶ Film and ▶ Scene.`);
   } catch { toast('This browser could not read that sound file. MP3, WAV and M4A usually work.'); }
 }
@@ -1299,7 +1451,10 @@ function musicDialog() {
     ${m ? `<div class="adapter"><div><b>♪ ${esc(m.file)}</b><p>${fmtClock(m.dur)} long</p></div><button data-mus="pick">Change</button><button data-mus="drop">Remove</button></div>
     <div class="form">${row('Starts in the film at', `<input type="number" data-music="start" min="0" max="3600" step="0.1" value="${m.start}"><em>s</em>`)}
       ${row('Leave out the first', `<input type="number" data-music="skip" min="0" max="${Math.floor(m.dur)}" step="0.1" value="${m.skip}"><em>s</em>`)}
-      ${row('Loudness', `<input type="range" data-music="volume" min="0" max="1" step="0.05" value="${m.volume}"><output>${Math.round(m.volume * 100)}%</output>`)}</div>
+      ${row('Loudness', `<input type="range" data-music="volume" min="0" max="1" step="0.05" value="${m.volume}"><output>${Math.round(m.volume * 100)}%</output>`)}
+      ${row('Fades in over', `<input type="number" data-music="fadeIn" min="0" max="30" step="0.5" value="${m.fadeIn || 0}"><em>s</em>`)}
+      ${row('Fades out over', `<input type="number" data-music="fadeOut" min="0" max="30" step="0.5" value="${m.fadeOut || 0}"><em>s</em>`)}</div>
+    <p class="hint">It fades out towards the end of the film, or of the music if that ends first.</p>
     <h2>Mark the beat</h2><div class="buttons"><button data-mus="1">Every beat</button><button data-mus="2">Every 2nd</button><button data-mus="4">Every 4th</button></div>
     <p class="hint">Skycrew listens for a steady beat. It suits music with a clear pulse and one tempo; for anything else, tap <b>M</b> while the film plays.</p>`
     : '<div class="buttons"><button class="primary" data-mus="pick">Choose a sound file…</button></div><p class="hint">It stays on this computer and travels inside the film when you Save. Use music you are allowed to share.</p>'}
@@ -1411,14 +1566,16 @@ function renderChrome() {
   $('#play').disabled = $('#rewind').disabled = $('#play-all').disabled = $('#play-scene').disabled = fly_;
   $('#record').hidden = !fly_;
   $('#board-toggle').classList.toggle('on', BOARD.on);
-  $('#record').textContent = S.rec ? '■ Stop recording' : FLY.count > 0 ? '■ Stop the countdown' : '● Record flight';
+  $('#record').textContent = S.rec ? '■ Stop recording' : FLY.count > 0 && !FLY.prac ? '■ Stop the countdown' : '● Record flight';
   $('#record').classList.toggle('live', !!S.rec);
   $('#rec').hidden = !S.rec;
-  $('#rehearse').hidden = $('#again').hidden = !fly_;
-  if (fly_ && !S.rec) $('#clock').textContent = fmtT(FLY.t);
-  document.body.dataset.take = fly_ && (S.rec || FLY.count > 0) ? 'on' : 'off'; // nothing over the picture during a take
-  $('#rehearse').textContent = FLY.on ? '⏸ Pause actors' : '▶ Rehearse'; $('#rehearse').classList.toggle('on', FLY.on); $('#rehearse').disabled = !!S.rec || FLY.count > 0;
-  $('#again').disabled = !fly_ || (!S.rec && !FLY.t && !FLY.count);
+  $('#rehearse').hidden = $('#again').hidden = $('#practise').hidden = !fly_;
+  $('#practise').textContent = FLY.prac ? '■ Stop practising' : '◎ Practise shot'; $('#practise').classList.toggle('on', !!FLY.prac); $('#practise').disabled = !!S.rec || (!FLY.prac && (FLY.count > 0 || !shot() || shot().keys.length < 2));
+  $('#practice').hidden = $('#aim-mark').hidden = !FLY.prac; $('#add-key').disabled = !!FLY.prac;
+  if (fly_ && !S.rec) $('#clock').textContent = fmtT(Math.max(0, FLY.t));
+  document.body.dataset.take = fly_ && (S.rec || FLY.count > 0 || FLY.prac) ? 'on' : 'off'; // nothing over the picture during a take
+  $('#rehearse').textContent = FLY.on ? '⏸ Pause actors' : '▶ Rehearse'; $('#rehearse').classList.toggle('on', FLY.on); $('#rehearse').disabled = !!S.rec || FLY.count > 0 || !!FLY.prac;
+  $('#again').disabled = !fly_ || (!S.rec && !FLY.t && !FLY.count && !FLY.prac);
   $('#count').hidden = !(FLY.count > 0); if (FLY.count > 0) $('#count').textContent = Math.ceil(FLY.count);
   $('#view-label').textContent = S.view === 'director' ? "Director's view" : 'Drone camera';
   $('#pip-label').textContent = S.view === 'director' ? 'Drone camera' : "Director's view";
@@ -1431,7 +1588,7 @@ function renderChrome() {
   $('#pad-layout').value = PAD.layout;
   $('#pad-overlay').classList.toggle('on', PAD.overlay);
   $('#fly-help').classList.toggle('wide', fly_ && !!padSeen && PAD.overlay);
-  $('#fly-help').innerHTML = !fly_ ? '' : padSeen ? (PAD.overlay ? padOverlay() : `<b>You're flying ✦</b> ${LAYOUTS[PAD.layout].name} layout · <kbd>H</kbd> shows the controls`) : `<b>You're flying ✦</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Q</kbd><kbd>E</kbd> turn · <kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>↑</kbd><kbd>↓</kbd> tilt camera · <kbd>Z</kbd><kbd>X</kbd> zoom · <kbd>K</kbd> keyframe · <kbd>R</kbd> record · <kbd>T</kbd> rehearse with the actors · <kbd>Backspace</kbd> try again <span class="dimmer">· or plug in a controller</span>`;
+  $('#fly-help').innerHTML = !fly_ ? '' : padSeen ? (PAD.overlay ? padOverlay() : `<b>You're flying ✦</b> ${LAYOUTS[PAD.layout].name} layout · <kbd>H</kbd> shows the controls`) : `<b>You're flying ✦</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Q</kbd><kbd>E</kbd> turn · <kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>↑</kbd><kbd>↓</kbd> tilt camera · <kbd>Z</kbd><kbd>X</kbd> zoom · <kbd>K</kbd> keyframe · <kbd>R</kbd> record · <kbd>T</kbd> rehearse with the actors · <kbd>G</kbd> practise the planned shot · <kbd>Backspace</kbd> try again <span class="dimmer">· or plug in a controller</span>`;
   stage.invalidate();
 }
 function updateHud(pose) {
@@ -1489,7 +1646,7 @@ function renderFilm() {
   const chip = (id, tr, where) => `<button class="tr ${tr.kind}" data-tr="${id}" title="Change this transition"><span>${TRANSITIONS[tr.kind].icon}</span>${transitionLabel(tr, where)}</button>`;
   let n = 0;
   $('#filmboard').innerHTML = `<header class="b-head"><div><h1>${esc(p.name)}</h1><p>${p.scenes.length} scene${p.scenes.length === 1 ? '' : 's'} · ${p.shots.length} shot${p.shots.length === 1 ? '' : 's'} · ${fmtClock(filmDuration(p))} long</p></div>
-      <span class="grow"></span><button data-b="sheet" title="A page to print: pictures, plans and numbers for every shot">🖨 Shot sheet</button><button data-b="video" title="Save the film as a video file">🎞 Save as video</button><button data-b="music" title="A music track for the film, and marks to cut on">♪ Music and marks</button><button class="primary" data-b="play-film">▶ Play film</button><button data-b="add-scene">＋ Scene</button></header>
+      <span class="grow"></span><button data-b="sheet" title="A page to print: pictures, plans and numbers for every shot">🖨 Shot sheet</button><button data-b="video" title="Save the film as a video file">🎞 Save as video</button><button data-b="titles" title="Your own words for the titles, and end credits">T Titles</button><button data-b="music" title="A music track for the film, and marks to cut on">♪ Music and marks</button><button class="primary" data-b="play-film">▶ Play film</button><button data-b="add-scene">＋ Scene</button></header>
     <div class="strip" title="The whole film to scale. Click a block to open that shot.">${p.shots.map((sh) => `<button style="flex:${Math.max(0.5, shotDuration(sh))};--c:${sceneColor(p.scenes.indexOf(sceneOf(p, sh)))}" data-goto="${sh.id}" title="${esc(sh.name)} · ${f1(shotDuration(sh))}s"></button>`).join('') || '<i>No shots yet</i>'}</div>
     ${p.settings.music || (p.settings.marks || []).length ? `<div id="track" title="Click to add a mark, or to take one away. Marks are moments to cut on: keyframes snap to them."><canvas></canvas><span>${p.settings.music ? `♪ ${esc(p.settings.music.file)}` : 'Marks'}</span></div>` : ''}
     ${p.scenes.map((sc, i) => {
@@ -1501,7 +1658,7 @@ function renderFilm() {
         <label class="onoff" title="When the film plays, the scene's name appears over its first shot"><input type="checkbox" data-scene-title="${sc.id}" ${sc.title ? 'checked' : ''}> Title</label>
         <span class="grow"></span>
         <button class="mini" data-b="play-scene" title="Play this scene">▶</button><button class="mini" data-b="scene-up" title="Move this scene earlier" ${i ? '' : 'disabled'}>↑</button><button class="mini" data-b="scene-down" title="Move this scene later" ${i < p.scenes.length - 1 ? '' : 'disabled'}>↓</button>
-        <button class="mini" data-b="open-scene" title="Open this scene to work on its shots">Open</button><button class="mini" data-b="del-scene" title="Delete this scene and its shots" ${p.scenes.length > 1 ? '' : 'disabled'}>✕</button></header>
+        <button class="mini" data-b="open-scene" title="Open this scene to work on its shots">Open</button><button class="mini" data-b="copy-scene" title="Make a copy of this scene and its shots">⧉</button><button class="mini" data-b="del-scene" title="Delete this scene and its shots" ${p.scenes.length > 1 ? '' : 'disabled'}>✕</button></header>
       <div class="reel">${list.map((sh) => {
       n++;
       return `${chip(sh.id, intoOf(p, sh), n === 1 ? 'start' : 'mid')}<div class="bshot ${sh.id === S.shotId ? 'on' : ''}" draggable="true" data-bshot="${sh.id}" title="Click to open. Drag to move it, here or into another scene.">
@@ -1586,6 +1743,8 @@ board.addEventListener('click', (e) => {
   if (b) {
     const act = b.dataset.b;
     if (act === 'music') return musicDialog();
+    if (act === 'titles') return titlesDialog();
+    if (act === 'copy-scene') { const c = copyScene(p, sid); if (!c) return; S.sceneId = c.id; S.shotId = (sceneShots(p, c.id)[0] || {}).id || null; fixSelection(); commit(); return toast(`${c.name} is next to the scene it came from.`); }
     if (act === 'sheet') return void makeSheet();
     if (act === 'video') return videoDialog();
     if (act === 'play-film') return $('#play-all').click();
@@ -1638,20 +1797,57 @@ board.addEventListener('drop', (e) => {
 board.addEventListener('dragend', () => { dragShot = null; clearDrop(); for (const el of board.querySelectorAll('.dragging')) el.classList.remove('dragging'); });
 
 // what lies over the picture while a film plays: dips to black or white, the ghost of a dissolve, a title card
-const CLEAR = { black: 0, white: 0, ghost: 0, title: 0 };
+const CLEAR = { black: 0, white: 0, ghost: 0, title: 0, credits: 0 };
+const creditFit = (lines) => Math.min(1, 9 / lines.length, 46 / Math.max(1, ...lines.map((l) => l.length))); // many lines, or long ones, are drawn smaller
 let shown = '';
+function videoCredits(x, w, h, level) { // to match `#credits` in styles.css
+  const lines = creditsOf(S.project), size = Math.min(w * 0.024, h * 0.05) * creditFit(lines), step = size * 1.55, top = h / 2 - ((lines.length - 1) * step) / 2;
+  x.save(); x.globalAlpha = level * 0.62; x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+  x.globalAlpha = level; x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `italic 400 ${size}px Georgia, "Iowan Old Style", "Palatino Linotype", serif`;
+  lines.forEach((l, i) => x.fillText(l, w / 2, top + i * step)); x.restore();
+}
+function titleWords(sc) { // the two boxes for a scene's own title words, in the Scene panel and in the Titles window
+  const w = sc.words || {}, first = S.project.shots.length && S.project.shots[0].scene === sc.id, i = S.project.scenes.indexOf(sc) + 1;
+  const big = first ? S.project.name : sc.name, small = w.big ? 'A second line, if you like' : first ? `${roman(i)} · ${sc.name}` : roman(i);
+  return `<input type="text" maxlength="90" data-words="${sc.id}" data-k="big" value="${esc(w.big || '')}" placeholder="${esc(big)}" aria-label="Title"><input type="text" maxlength="90" data-words="${sc.id}" data-k="small" value="${esc(w.small || '')}" placeholder="${esc(small)}" aria-label="Smaller line">`;
+}
+function titlesDialog() {
+  const p = S.project, c = p.settings.credits || {}, last = p.shots.at(-1), dur = last ? shotDuration(last) : 0;
+  openDialog(`<h1>Titles and credits</h1><p class="sub">Grey words are what Skycrew shows if you write nothing. Titles last about four seconds.</p>
+    ${p.scenes.map((sc, i) => `<div class="wordrow"><label class="onoff"><input type="checkbox" data-scene-title="${sc.id}" ${sc.title ? 'checked' : ''}> ${roman(i + 1)} · ${esc(sc.name)}</label><div>${titleWords(sc)}</div></div>`).join('')}
+    <h2>End credits</h2><textarea data-credits="text" rows="5" maxlength="1200" placeholder="One line each, for example&#10;Directed by …&#10;Thank you to …">${esc(c.text || '')}</textarea>
+    <div class="form">${row('Shown for the last', `<input type="number" data-credits="time" min="1" max="20" step="0.5" value="${c.time || 5}"><em>s</em>`)}</div>
+    <p class="hint">They appear over the end of the film’s last shot, which darkens behind them.${dur ? ` That shot is ${f1(dur)} seconds long${(c.time || 5) > dur ? ', so the credits last only that long; make it longer for more' : ''}.` : ''}</p>
+    <div class="buttons"><span class="grow"></span><button class="primary" data-close>Done</button></div>`);
+}
+document.addEventListener('change', (e) => { // these boxes live both in the Scene panel and in the Titles window
+  const d = e.target.dataset, p = S.project; if (!d) return;
+  if (d.words) {
+    const sc = p.scenes.find((q) => q.id === d.words), v = e.target.value.trim(); if (!sc) return;
+    sc.words = { ...sc.words, [d.k]: v }; if (!v) delete sc.words[d.k]; if (!Object.keys(sc.words).length) delete sc.words;
+    if (v) sc.title = true; // words are there to be seen
+  } else if (d.credits) {
+    const c = { time: 5, ...p.settings.credits }; if (d.credits === 'text') c.text = e.target.value; else if (Number(e.target.value)) c.time = clamp(Number(e.target.value), 1, 20);
+    if ((c.text || '').trim()) p.settings.credits = c; else delete p.settings.credits;
+  } else if (d.sceneTitle && dlg.contains(e.target)) p.scenes.find((q) => q.id === d.sceneTitle).title = e.target.checked;
+  else return;
+  commit();
+  if (dlg.open && dlg.contains(e.target)) { const box = d.words ? `[data-words="${d.words}"]` : ''; if (box) for (const el of dlg.querySelectorAll(`[data-scene-title="${d.words}"]`)) el.checked = !!p.scenes.find((q) => q.id === d.words).title; }
+});
 function showOverlay(o) {
-  const dip = Math.max(o.black, o.white), key = `${dip.toFixed(3)}|${o.white > o.black ? 1 : 0}|${o.ghost.toFixed(3)}|${o.title.toFixed(3)}|${o.title ? S.sceneId : ''}`;
+  const dip = Math.max(o.black, o.white), key = `${dip.toFixed(3)}|${o.white > o.black ? 1 : 0}|${o.ghost.toFixed(3)}|${o.title.toFixed(3)}|${o.title ? S.sceneId : ''}|${o.credits.toFixed(3)}`;
   if (key === shown) return;
   shown = key;
   const fade = $('#fade'), gh = $('#ghost'), card = $('#title-card');
   fade.style.opacity = dip; fade.style.background = o.white > o.black ? '#fff' : '#000';
   gh.style.opacity = melting && melting === S.shotId ? 0 : o.ghost;
   card.style.opacity = o.title;
+  const cr = $('#credits'); cr.style.opacity = o.credits;
+  if (o.credits) { const l = creditsOf(S.project), html = l.map((q) => `<span>${esc(q) || '&nbsp;'}</span>`).join(''); cr.style.setProperty('--fit', creditFit(l)); cr.style.setProperty('--size', Math.min(2.4, 5 / aspectOf(S.project))); if (cr.dataset.was !== html) { cr.dataset.was = html; cr.innerHTML = html; } }
   if (o.title) { // the film's first scene opens with the film's own name; every other scene gets a quiet chapter line in the corner
-    const i = S.project.scenes.indexOf(scene()), first = S.project.shots.length && S.project.shots[0].scene === scene().id;
-    card.className = first ? 'opening' : 'chapter';
-    card.innerHTML = first ? `${esc(S.project.name)}<small>${roman(i + 1)} · ${esc(scene().name)}</small>` : `<small>${roman(i + 1)}</small>${esc(scene().name)}`;
+    const T = titleOf(S.project, scene());
+    card.className = T.opening ? 'opening' : 'chapter'; card.style.setProperty('--fit', T.fit);
+    card.innerHTML = T.opening ? `${esc(T.big)}${T.small ? `<small>${esc(T.small)}</small>` : ''}` : `${T.small ? `<small>${esc(T.small)}</small>` : ''}${esc(T.big)}`;
   }
 }
 
@@ -1663,7 +1859,7 @@ let prev = performance.now();
 let melting = ''; // the shot whose people are being faded in by the stage itself, so no picture is laid over it
 function melt(pose) {
   const p = S.project, sh = shot(), tr = sh && intoOf(p, sh), i = p.shots.indexOf(sh), was = p.shots[i - 1];
-  if (!was || !was.keys.length || tr.kind !== 'dissolve' || S.t >= tr.time) { stage.fuse(null); melting = ''; return; }
+  if (!was || !was.keys.length || tr.kind !== 'dissolve' || S.t >= tr.time || (S.video && S.video.scope === 'scene' && was.scene !== sh.scene)) /* a scene on its own does not melt out of another */ { stage.fuse(null); melting = ''; return; }
   const dur = shotDuration(was), h = 0.05, one = joined(was, sh);
   // one unbroken move at one moment of the story, in one light: only the people change, which is far less to draw
   if (one && was.scene !== sh.scene && Math.abs(dur + clockOf(was) - clockOf(sh)) < 0.02 && Math.abs(hourAt(p, was, dur) - hourAt(p, sh, 0)) < 0.02) { melting = sh.id; stage.setScene(sh.scene); return stage.fuse(was.scene, S.t / tr.time); }
@@ -1698,12 +1894,14 @@ function frame(now) {
     const inp = fly.read();
     if (fly.step(S.flyPose, inp, dt, S.project.drone, groundAt(S.flyPose.x, S.flyPose.z)) || S.rec) S.poseDirty = true;
     if (inp.pad !== padSeen) { padSeen = inp.pad; $('#pad-status').textContent = inp.pad ? '🎮 Controller connected' : 'No controller found: keyboard works too'; renderChrome(); }
-    if (inp.pressed.key) { addKey(); if (PAD.rumble) rumble('key', PAD.rumbleLevel); }
+    if (inp.pressed.key && !FLY.prac) { addKey(); if (PAD.rumble) rumble('key', PAD.rumbleLevel); }
     if (inp.pad && PAD.rumble) feelEdges(inp);
     if (inp.pressed.rec) toggleRecord();
     if (inp.pressed.play) rehearse();
     if (inp.pressed.again) tryAgain();
-    if (FLY.count > 0) { const was = Math.ceil(FLY.count); FLY.count -= real; if (FLY.count <= 0) startTake(); else if (Math.ceil(FLY.count) !== was) { $('#count').textContent = Math.ceil(FLY.count); if (PAD.rumble && inp.pad) rumble('key', PAD.rumbleLevel); } }
+    if (inp.pressed.practise) practise();
+    if (FLY.count > 0) { const was = Math.ceil(FLY.count); FLY.count -= real; if (FLY.count <= 0) { if (FLY.prac) { FLY.count = 0; FLY.prac.live = true; if (PAD.rumble && inp.pad) rumble('rec', PAD.rumbleLevel); renderChrome(); } else startTake(); } else if (Math.ceil(FLY.count) !== was) { $('#count').textContent = Math.ceil(FLY.count); if (PAD.rumble && inp.pad) rumble('key', PAD.rumbleLevel); } }
+    if (FLY.prac && FLY.prac.live) practiceTick(dt); else if (FLY.prac) guideNow();
     if (FLY.on) { FLY.t += dt; S.poseDirty = true; $('#clock').textContent = fmtT(FLY.t); }
     FLY.look += dt; if (FLY.look > 0.1) { FLY.look = 0; if (S.mode === 'fly') lookOut(inp.pad); }
     if (S.rec) {
@@ -1744,7 +1942,7 @@ function frame(now) {
     lastT = S.t; S.poseDirty = true;
     const ph = $('#playhead');
     if (ph) ph.style.left = (S.t / tlDur()) * 100 + '%';
-    if (!S.rec) $('#clock').textContent = fmtT(S.mode === 'fly' ? FLY.t : S.t);
+    if (!S.rec) $('#clock').textContent = fmtT(S.mode === 'fly' ? Math.max(0, FLY.t) : S.t);
     if (S.playAll && !S.video) filmTick();
     if (S.video) { const v = S.video, at = Math.min(v.total, v.done + S.t); $('#video-text').textContent = `Recording the video  ${fmtT(at)} of ${fmtT(v.total)}`; $('#video-fill').style.width = (v.total ? (at / v.total) * 100 : 0) + '%'; }
   }
@@ -1768,7 +1966,7 @@ function frame(now) {
 
 const fly = createFly(() => PAD);
 const stage = createStage($('#stage'), {
-  onFrame(id) { if (S.mode !== 'fly' && !S.playAll) frameThing(id); },
+  onFrame(id) { if (S.mode !== 'fly' && !S.playAll && !S.draw) frameThing(id); },
   onPick(p) {
     if (S.mode === 'fly' || S.playAll) return; // in a film a click pauses
     if (p && p.key != null) return selectKey(p.key);
@@ -1789,6 +1987,13 @@ const stage = createStage($('#stage'), {
     const move = (q) => { q.x = r2(q.x + dx); q.z = r2(q.z + dz); if (air) q.y = r2(Math.max(0, (q.y || 0) + dy)); };
     move(t); if (at.dist > 0.01) for (const q of t.walk) move(q);
     light(true);
+  },
+  onShotMoved(dx, dy, dz) { wholeShot({ dx, dy, dz }); light(true); },
+  onGround(pos) { // while a route is being drawn, a click on the ground is the next place to go
+    const th = thing(S.selThing); if (!S.draw || !th) return false;
+    if (!pos) { toast('That is not the ground. Click somewhere on the set.'); return true; }
+    const q = (th.walk || []).at(-1) || th; if (Math.hypot(q.x - pos.x, q.z - pos.z) > 0.4) addWalk(pos); // the second click of a double click adds nothing
+    return true;
   },
   onMoveEnd: () => commit(),
 });
@@ -1819,9 +2024,10 @@ async function filmsDialog() {
     <div class="adapters films">${list.map((f) => `<div class="adapter film" data-film="${f.id}">${f.picture ? `<img src="${f.picture}" alt="">` : '<span class="nopic">🎬</span>'}<div><b>${esc(f.name)}</b>${f.id === here ? '<span class="tag here">open now</span>' : ''}
       <p>${n(f.scenes, 'scene')}, ${n(f.shots, 'shot')}, ${fmtT(f.secs)}</p><small>Changed ${ago(f.when)}</small></div>
       <button data-film-copy title="Make a copy, to try things without touching this one">⧉ Copy</button>${f.id === here ? '' : '<button data-film-drop title="Remove it from this browser">✕</button><button class="primary" data-film-open>Open</button>'}</div>`).join('') || '<p class="hint">Nothing here yet. A film appears as soon as you change something in it.</p>'}</div>
-    <div class="buttons"><button data-film-file>Open a file from this computer…</button><span class="grow"></span></div>`);
+    <div class="buttons"><button data-film-file>Open a file from this computer…</button><span class="grow"></span>${list.length ? `<button data-film-all title="One file with every film, its music and its 3D models. Open it here or on another computer to get them all back.">⬇ Back up all ${list.length > 1 ? list.length + ' films' : ''}</button>` : ''}</div>`);
 }
 dlg.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-film-all]')) return backUp();
   if (e.target.closest('[data-film-file]')) { dlg.close(); return $('#file').click(); }
   const row_ = e.target.closest('.film[data-film]'), b = e.target.closest('button');
   if (!row_ || !b) return;
@@ -2063,6 +2269,8 @@ $('#rewind').onclick = () => (S.playAll ? filmSeek(0) : seek(0));
 $('#add-key').onclick = addKey;
 $('#record').onclick = toggleRecord;
 $('#rehearse').onclick = (e) => { rehearse(); e.currentTarget.blur(); }; // so Space climbs instead of pressing the button again
+$('#practise').onclick = (e) => { practise(); e.currentTarget.blur(); };
+$('#draw-done').onclick = () => drawRoute(false);
 $('#again').onclick = (e) => { tryAgain(); e.currentTarget.blur(); };
 $('#pad-layout').innerHTML = Object.entries(LAYOUTS).map(([id, L]) => `<option value="${id}">${L.name}</option>`).join('');
 $('#pad-layout').onchange = (e) => { PAD.layout = e.target.value; PAD.overlay = true; savePad(); e.target.blur(); };
@@ -2154,6 +2362,12 @@ right.addEventListener('click', (e) => {
   if (act && act.dataset.act === 'split') splitShot();
   if (act && act.dataset.act === 'lens') { for (const q of shot().keys) q.focal = clamp(q.focal, S.project.drone.focalMin, S.project.drone.focalMax); commit(); return; }
   if (act && act.dataset.act === 'fly-again') { const q = sourceSamples(shot())[0]; seek(0); setMode('fly'); Object.assign(S.flyPose, q, { speed: 0 }); delete S.flyPose.t; FLY.home = { ...S.flyPose }; S.poseDirty = true; return toggleRecord(); }
+  const turn = e.target.closest('[data-turn]'), lift = e.target.closest('[data-lift]');
+  if (turn) { wholeShot({ turn: Number(turn.dataset.turn) }); return commit(); }
+  if (lift) { wholeShot({ dy: Number(lift.dataset.lift) }); return commit(); }
+  if (act && act.dataset.act === 'whole-shot') { S.selKey = null; S.selThing = null; S.selWalk = null; S.selPad = false; S.selShot = S.shotId; S.playing = false; if (S.view !== 'director') setView('director'); renderInspector(); renderThings(); right.querySelector('.ptbox')?.scrollIntoView({ block: 'nearest' }); return light(); }
+  if (act && act.dataset.act === 'shot-done') { S.selShot = null; renderInspector(); return light(); }
+  if (act && act.dataset.act === 'draw-walk') return drawRoute(!S.draw);
   if (act && act.dataset.act === 'dup-thing') return dupThing();
   if (act && act.dataset.act === 'relink') { S.relink = S.selThing; $('#modelfile').click(); }
   if (act && act.dataset.act === 'del-thing') delThing();
@@ -2168,6 +2382,9 @@ right.addEventListener('click', (e) => {
   if (color) { thing(S.selThing)[color.dataset.field || 'color'] = color.dataset.color; commit(); }
   const fix = e.target.closest('[data-fix]');
   if (fix) return repair(Number(fix.dataset.fix));
+  const ft = e.target.closest('[data-fixtrip]'), fv = e.target.closest('[data-fixview]');
+  if (ft) return repairTrip(ft.dataset.fixtrip);
+  if (fv) return repairView(Number(fv.dataset.fixview));
   if (e.target.closest('[data-fixall]')) return repair(null);
   if (issue) seek(Number(issue.dataset.seek));
 });
@@ -2214,13 +2431,14 @@ window.addEventListener('keydown', (e) => {
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.code === 'KeyZ') { e.preventDefault(); return travel(e.shiftKey ? 1 : -1); }
   if (ctrl && e.code === 'KeyY') { e.preventDefault(); return travel(1); }
+  if (ctrl && !e.altKey && /^Arrow/.test(e.code) && S.mode !== 'fly' && !S.board && nudge(e.code, e.shiftKey)) return e.preventDefault();
   if (ctrl && e.code === 'KeyD' && S.selThing && S.mode !== 'fly' && !S.board) { e.preventDefault(); return dupThing(); }
   if (ctrl || e.altKey) return;
   if (e.code === 'KeyB' && S.mode !== 'fly') return setBoard(!S.board);
   if (S.board) { if (e.code === 'Space') { e.preventDefault(); $('#play-all').click(); } return; }
   if (e.code === 'KeyF') return setMode(S.mode === 'fly' ? 'plan' : 'fly');
   if (e.code === 'KeyV') return setView(S.view === 'director' ? 'drone' : 'director');
-  if (e.code === 'KeyK') return addKey();
+  if (e.code === 'KeyK') return FLY.prac ? undefined : addKey();
   if (e.code === 'KeyN') return toggleNear();
   if (e.key === '?') return keysDialog();
   if (tourAt >= 0 && e.code === 'Escape') return tour(-1);
@@ -2229,9 +2447,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyP' && S.mode !== 'fly') return droneHere();
   if (e.code === 'KeyM' && S.mode !== 'fly') return addMark();
   if (e.code === 'KeyH' && S.mode === 'fly') { PAD.overlay = !PAD.overlay; return savePad(); }
-  if (S.mode === 'fly') { if (e.code === 'KeyR') toggleRecord(); else if (e.code === 'KeyT') rehearse(); else if (e.code === 'Backspace') { e.preventDefault(); tryAgain(); } return; }
+  if (S.mode === 'fly') { if (e.code === 'KeyR') toggleRecord(); else if (e.code === 'KeyT') rehearse(); else if (e.code === 'KeyG') practise(); else if (e.code === 'Escape' && FLY.prac) endPractice(); else if (e.code === 'Backspace') { e.preventDefault(); tryAgain(); } return; }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
-  else if (e.code === 'Escape') { if (S.selKey != null) S.selKey = null; else if (S.selWalk != null) S.selWalk = null; else if (S.selThing || S.selPad) { S.selThing = null; S.selPad = false; } else return; full(); } // one step back at a time
+  else if (e.code === 'Escape') { if (S.draw) return drawRoute(false); if (S.selShot) S.selShot = null; else if (S.selKey != null) S.selKey = null; else if (S.selWalk != null) S.selWalk = null; else if (S.selThing || S.selPad) { S.selThing = null; S.selPad = false; } else return; full(); } // one step back at a time
   else if (e.code === 'Delete' || e.code === 'Backspace') { if (S.selKey != null) delKey(); else if (S.selThing) delThing(); }
   else if (e.code === 'ArrowLeft') seek(S.t - (e.shiftKey ? 1 : 0.1));
   else if (e.code === 'ArrowRight') seek(S.t + (e.shiftKey ? 1 : 0.1));

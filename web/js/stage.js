@@ -16,7 +16,7 @@ import { TransformControls } from '../vendor/TransformControls.js';
 import { Sky } from '../vendor/Sky.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 import { KINDS, fovs, lookOf, inScene } from './model.js';
-import { thingAt, sizeAt, aimAt, groundAt, routeOf } from './path.js';
+import { thingAt, sizeAt, aimAt, groundAt, routeOf, middleOf } from './path.js';
 import { scenery, fbm, smooth, sunAt } from './terrain.js';
 import { outlineBuilder } from './outline.js';
 import { hairGeometry } from './hair.js';
@@ -298,6 +298,30 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   }
   helpers.add(pad);
 
+  // the handle that moves a whole shot
+  const grip = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
+  grip.userData.grip = true; grip.visible = false;
+  helpers.add(grip);
+
+  // practising a planned shot: its path, a dot for every second, and a pale drone flying it. Seen by the drone camera too.
+  const guide = new THREE.Group(), GUIDE = new THREE.Color(0x7ad7c4);
+  guide.visible = false; scene.add(guide);
+  const guideLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: GUIDE, toneMapped: false })), guideDots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: GUIDE, size: 0.28, toneMapped: false }));
+  const lead = drone.clone(), leadSkin = new THREE.MeshBasicMaterial({ color: GUIDE, transparent: true, opacity: 0.75, toneMapped: false });
+  lead.traverse((o) => { if (o.isMesh) o.material = leadSkin; });
+  guideLine.frustumCulled = guideDots.frustumCulled = false;
+  guide.add(guideLine, guideDots, lead);
+  function setGuide(samples) { // samples 0.1 s apart, or null to put it away
+    guide.visible = !!samples; dirty = true;
+    if (!samples) return;
+    guideLine.geometry.setAttribute('position', new THREE.Float32BufferAttribute(samples.flatMap((q) => [q.x, q.y, q.z]), 3));
+    guideDots.geometry.setAttribute('position', new THREE.Float32BufferAttribute(samples.filter((q, i) => i % 10 === 0).flatMap((q) => [q.x, q.y, q.z]), 3));
+  }
+  function moveGuide(p, me) { // the pale drone; it steps aside when it would fill the picture
+    lead.position.set(p.x, p.y, p.z); lead.rotation.y = -p.yaw * DEG;
+    lead.visible = Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) > 3; dirty = true;
+  }
+
   const thingGroup = new THREE.Group();
   const dustGroup = new THREE.Group();
   scene.add(thingGroup, dustGroup);
@@ -330,7 +354,8 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     const o = gizmo.object;
     if (!o) return;
     const g = groundAt(o.position.x, o.position.z);
-    if (o.userData.pad) { o.position.y = g + 0.06; hooks.onPadMoved(o.position); }
+    if (o.userData.grip) { const w = o.userData.was, d = [o.position.x - w.x, o.position.y - w.y, o.position.z - w.z]; w.copy(o.position); hooks.onShotMoved(...d); }
+    else if (o.userData.pad) { o.position.y = g + 0.06; hooks.onPadMoved(o.position); }
     else if (o.userData.keyIndex != null) { o.position.y = Math.max(g + 0.3, o.position.y); hooks.onKeyMoved(o.userData.keyIndex, o.position); }
     else if (o.userData.walk) { o.position.y = o.userData.walk.air ? Math.max(g + 0.1, o.position.y) : g + 0.1; hooks.onWalkMoved(o.userData.walk.id, o.userData.walk.i, o.position, o.position.y - g - 0.1); }
     else { const air = KINDS[o.userData.kind].air; o.position.y = air ? Math.max(g, o.position.y) : g; hooks.onThingMoved(o.userData.thingId, o.position, o.position.y - g); }
@@ -352,6 +377,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     const b = renderer.domElement.getBoundingClientRect();
     ptr.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
     ray.setFromCamera(ptr, dirCam);
+    if (hooks.onGround(groundHit())) return; // drawing a route
     const hit = ray.intersectObjects([...keyGroup.children, ...walkGroup.children, ...thingGroup.children.filter((g) => g.visible), pad], true)[0];
     if (!hit) return hooks.onPick(null);
     let o = hit.object;
@@ -360,6 +386,17 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     hooks.onPick(o.userData.pad ? { pad: true } : o.userData.keyIndex != null ? { key: o.userData.keyIndex } : o.userData.walk ? { thing: o.userData.walk.id, walk: o.userData.walk.i } : { thing: o.userData.thingId });
   });
 
+  // where the ray from the Director's eye meets the ground, or null (the sky, or a very distant hill)
+  function groundHit() {
+    const o = ray.ray.origin, d = ray.ray.direction, above = (t) => o.y + d.y * t - groundAt(o.x + d.x * t, o.z + d.z * t);
+    let a = 0;
+    for (let t = 0.5; t < 400; t *= 1.04) {
+      if (above(t) > 0) { a = t; continue; }
+      let b = t; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (above(m) > 0) a = m; else b = m; }
+      return { x: o.x + d.x * b, z: o.z + d.z * b };
+    }
+    return null;
+  }
   renderer.domElement.addEventListener('dblclick', (e) => {
     if (view !== 'director' || !hooks.onFrame) return;
     const b = renderer.domElement.getBoundingClientRect();
@@ -1133,17 +1170,22 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
     });
     stalks.geometry.setAttribute('position', new THREE.BufferAttribute(st, 3));
 
+    grip.visible = !!sel.shot && keys.length > 0;
+    if (grip.visible && !(dragging && gizmo.object === grip)) { const m = middleOf(shot); grip.position.set(m.x, m.y, m.z); grip.userData.was = grip.position.clone(); }
+
     // selection handle
     const th = sel.thing && thingMeshes.get(sel.thing);
     let want = null;
     if (view === 'director') {
-      if (sel.pad) want = pad;
+      if (sel.draw) want = null;
+      else if (sel.shot && keys.length) want = grip;
+      else if (sel.pad) want = pad;
       else if (sel.key != null && keyGroup.children[sel.key]) want = keyGroup.children[sel.key];
       else if (sel.thing && sel.walk != null) want = walkMarks.get(sel.thing + ':' + sel.walk) || null;
       else if (th && th.visible) want = th;
     }
     if (want !== gizmo.object && !dragging) {
-      if (want) { gizmo.attach(want); gizmo.showY = want.userData.keyIndex != null || !!(want.userData.walk ? want.userData.walk.air : KINDS[want.userData.kind] && KINDS[want.userData.kind].air); } else gizmo.detach();
+      if (want) { gizmo.attach(want); gizmo.showY = want.userData.grip || want.userData.keyIndex != null || !!(want.userData.walk ? want.userData.walk.air : KINDS[want.userData.kind] && KINDS[want.userData.kind].air); } else gizmo.detach();
     }
     // a selected 3D model shows the outline the flight check uses, as a coral cage
     const picked = th && th.userData.kind === 'model' ? project.things.find((q) => q.id === sel.thing) : null, shape = picked && picked.solid !== false ? picked.shape : null;
@@ -1260,13 +1302,14 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
     const pr = renderer.getPixelRatio(), cv = renderer.domElement;
     const w = Math.min(job.target.width, cv.width), h = Math.min(job.target.height, cv.height);
     aim(snapCam, job.pose, job.a);
+    const guided = guide.visible; guide.visible = false;
     const back = nowT;
     placeThings(job.t, false);
     helpers.visible = false; gizmoObj.visible = false;
     vp({ x: 0, y: 0, w: w / pr, h: h / pr });
     renderer.render(scene, snapCam);
     job.target.getContext('2d').drawImage(cv, 0, 0, w, h, 0, 0, job.target.width, job.target.height);
-    placeThings(back, false);
+    placeThings(back, false); guide.visible = guided;
     if (job.done) job.done();
   }
 
@@ -1444,5 +1487,5 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
 
   let windOn = false;
   const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
-  return { setScene, eye, measure, snapshot, grab, echo, setTick, turnBy, scroll, fuse, warm, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, viewpoint, goTo, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  return { setScene, eye, measure, snapshot, grab, echo, setTick, setGuide, moveGuide, turnBy, scroll, fuse, warm, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, viewpoint, goTo, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

@@ -47,8 +47,9 @@ web/
   js/gait.js        how people walk and run (knees, elbows, planted feet)
   js/films.js       "Your films": every film kept in the browser (IndexedDB)
   js/fixes.js       "Fix it" in the flight check: the smallest change that settles a complaint (pure)
+  js/practice.js    practising a planned shot by hand: where the plan is from here, and how close a flight came (pure)
   js/mp4.js         writes an MP4 file from compressed pictures and sound (pure)
-  js/exporters.js   drone adapters (Skycrew flight plan, MAVLink waypoints, CSV)
+  js/exporters.js   drone adapters (Skycrew flight plan, ArduPilot and PX4 missions, CSV)
   js/hair.js        hairstyles for the people on set, sculpted from a scalp, locks, buns, plaits and ribbons
   js/trees.js       trees grown from a recipe: bark-covered trunk and branches, foliage made of generated leaf and needle pictures
   js/stage.js       3D drawing with three.js: landscape, sky and light, the set, drone, path, both views
@@ -354,7 +355,7 @@ scouting; shared projects.
 
 ## Known limits in 0.3
 
-- Not flown on a real drone. The MAVLink export is checked for format only, not in a ground station or simulator.
+- Not flown on a real drone. The ArduPilot file has been flown in ArduPilot's simulator (see the end); the PX4 file nowhere.
 - Locations are invented landscapes, not real places. The building is one log cabin design. People are small stylised figures, simple on purpose, with nine sculpted hairstyles and a
   choice of hair colour, skin and glasses; their hair does not move as they walk. The cabin's evening glow is painted on (brighter materials and soft halos), not real light, so it does
   not light the people standing near it.
@@ -430,6 +431,40 @@ view skims along instead of stopping. The same movements work while a film plays
   into a table; `covered` turns time into a share of the way. `evenOut` writes the passing times back into the
   keyframes. A pause (two keyframes in one place) disappears when speed is even.
 - **Fix it.** `fixIssue` tries changes on a copy and accepts one only if the real flight check agrees and nothing else goes
-  wrong, apart from speed, which is settled last. It works on the shot, not on the way there and back.
+  wrong, apart from speed, which is settled last. The way there and back has its own (`findPad`), and so have the picture notes (`fixView`).
 - **Flying with the actors.** `FLY` (`app.js`): rehearse, a 3-2-1 before a take, try again. `lookOut` runs the flight check on
   the drone's present place ten times a second. The warnings are for the simulator only; they do not protect a real drone.
+
+### Second round (2026-12-25)
+
+- **Practise a shot.** `practise` (`app.js`) flies the plan (`wholeFlight`) as a pale drone one second ahead of where you should be
+  (`stage.setGuide`, `moveGuide`: the only helpers the drone's camera may see, and never in films or thumbnails). The ring
+  is where the plan's camera points right now, the little map where the plan is. `practice.js` does the sums.
+- **The whole shot.** `shiftShot` (`path.js`) moves, turns or raises every keyframe and the kept recording. `S.selShot` is the shot
+  with its handle showing. `nudge` is Ctrl and the arrow keys, for whatever is chosen; a run of presses is one Undo.
+- **Drawing a route.** `S.draw`; `groundHit` in `stage.js` finds the ground under the pointer.
+- **Words.** `scene.words = { big, small }`, `titleOf`; `settings.credits = { text, time }`, `creditsOf`, over the last shot. The screen
+  (`#title-card`, `#credits`) and the video (`videoTitle`, `videoCredits`) are drawn separately: change both.
+- **Music** has `fadeIn` and `fadeOut`; `loudness` (`music.js`) is the one place that decides the level.
+- **One scene as a video**: `v.scope` is 'film', 'scene' or 'shot'. A scene on its own does not melt out of the one before it.
+- **Back up all**: one file, `format: 'skycrew-films'`; `restore` never writes over a film that is already there.
+
+### The drone file in a simulator (2026-12-25)
+
+The mission file was flown in ArduPilot's own simulator (Copter 4.5.7, its standard settings, no wind): all 27 shots of the
+three examples. Before that it had only been checked for its format, and flying it found faults no format check could:
+
+- The heading was sent as an angle (command 115). At every waypoint ArduPilot first turns the nose to where it is going, so the
+  camera swung up to 80 degrees away once a second. Now each stretch has a far-off point to look at (201).
+- Straight waypoints a second apart made it brake at each one: 12.3 s for a 6.5 s shot. Now they are spline waypoints (82).
+- Points closer than about 1.5 m are rushed through, or take three times too long with a wait at each. Now a slow part is one
+  stretch, and the camera turns along it second by second (112).
+
+As it is now: every flight takes off, flies the shot and lands on its H. It stays within 1.3 m of the line (0.2 m on average),
+the tilt within 3 degrees, the heading within 25 (34 in the straight-down shot; 3 on average). Slow shots take 10 to 25% longer than planned and the fast
+chase up to 53%, because on its standard settings ArduPilot speeds up and brakes at about 1 m/s². **So people or cars moving
+on cue will not be in step with the drone in a fast shot**; the export window says so. A tuned drone could do better; a real one has wind.
+PX4 has no spline waypoints and gets straight ones, untested.
+
+To run it again after touching `exporters.js`: `tools/mission-export.mjs`, then `tools/mission-fly.py` (developers only; needs
+ArduPilot's source, built for its simulator, and pymavlink).

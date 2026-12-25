@@ -58,3 +58,9 @@ export function beatMarks(beats, music, filmLength, every = 1) {
   for (let t = beats.first; out.length < 1000; t += step) { const at = music.start + t - music.skip; if (at > end) break; if (at >= 0) out.push({ t: Math.round(at * 100) / 100 }); }
   return out;
 }
+// How loud the music is at moment T of the film: fades in from where it starts, and out towards the end of the film or of
+// the sound, whichever comes first.
+export function loudness(m, T, filmEnd) {
+  const end = Math.min(filmEnd, m.start + m.dur - m.skip), up = m.fadeIn > 0 ? (T - m.start) / m.fadeIn : 1, down = m.fadeOut > 0 ? (end - T) / m.fadeOut : 1;
+  return m.volume * Math.min(1, Math.max(0, up)) * Math.min(1, Math.max(0, down));
+}

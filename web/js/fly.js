@@ -73,6 +73,7 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
       inp.pressed.rec = b[3] > 0.5 && !(prevButtons[3] > 0.5);
       inp.pressed.again = b[1] > 0.5 && !(prevButtons[1] > 0.5);
       inp.pressed.play = b[2] > 0.5 && !(prevButtons[2] > 0.5);
+      inp.pressed.practise = b[12] > 0.5 && !(prevButtons[12] > 0.5);
       prevButtons = b;
     }
     for (const a of ['f', 'r', 'u', 'yaw', 'zoom']) inp[a] = clamp(inp[a], -2, 2);

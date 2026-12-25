@@ -2,7 +2,7 @@
 // Each fix works on a copy and is checked with the real flight check before it is offered as done.
 
 import { shotDuration, forScene } from './model.js';
-import { sampleShot, checkShot, retime, evenOut, clamp, groundAt } from './path.js';
+import { sampleShot, checkShot, checkView, tripOf, takeoffOf, retime, evenOut, clamp, groundAt } from './path.js';
 import { buildMove } from './presets.js';
 
 const r1 = (v) => (Math.round(v * 10) / 10).toString(), r2 = (v) => Math.round(v * 100) / 100;
@@ -47,6 +47,50 @@ export function fixIssue(project, shot, issue) {
     if (s.keys.some((k) => k.y > settings.ceiling)) break;
     evenOut(s);
     if (clean(s, issue.kind)) return { shot: s, say: `The drone now flies ${r1(up)} m higher ${which.length === shot.keys.length ? 'all through the shot' : 'there'}.`, hand: true };
+  }
+  return null;
+}
+
+// The way there and back. `about` is what tripOf says the trouble is about.
+export const canFixTrip = (q) => q.about === 'pad' || q.about === 'in' || q.about === 'out';
+export const tripLabel = (q) => (q.about === 'pad' ? 'Move the take-off spot' : q.about === 'in' ? 'Start from a standstill' : 'Stop at the end');
+// A better take-off spot: { x, z } from which this shot has no take-off or landing trouble and no other shot of the film
+// gets into more trouble than it had. The nearest such spot to the one in use; null if there is none.
+export function findPad(project, shot) {
+  const T = takeoffOf(project), path = new Map(project.shots.filter((s) => s.keys.length).map((s) => [s, sampleShot(s, project.things)]));
+  const trouble = (s, takeoff) => { const set = forScene(project, s.scene); return tripOf({ ...set, settings: { ...set.settings, takeoff } }, s, path.get(s)).issues.filter((q) => q.about === 'pad').length; };
+  const before = new Map([...path.keys()].map((s) => [s, trouble(s, { x: T.x, z: T.z })])), y0 = (x, z) => groundAt(x, z);
+  for (let d = 3; d <= 60; d += d < 18 ? 3 : 6) for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6, x = Math.round((T.x + Math.sin(a) * d) * 10) / 10, z = Math.round((T.z - Math.cos(a) * d) * 10) / 10;
+    if (Math.abs(y0(x + 2, z) - y0(x, z)) + Math.abs(y0(x, z + 2) - y0(x, z)) > 0.5) continue; // not level
+    if (!trouble(shot, { x, z }) && [...before].every(([s, n]) => s === shot || trouble(s, { x, z }) <= n)) return { x, z };
+  }
+  return null;
+}
+
+// The picture: someone who should be seen is outside it, or hidden. `note` is one of checkView's.
+export const viewLabel = (note, shot) => (note.kind === 'absent' ? 'Put them in this scene' : note.kind === 'hidden' ? 'Find a clear view' : shot.lookAt ? 'Bring them into the picture' : 'Keep the camera on them');
+export function fixView(project, shot, note) {
+  const set = forScene(project, shot.scene), id = shot.lookAt || shot.watch, who = project.things.find((t) => t.id === id);
+  if (!who) return null;
+  if (note.kind === 'absent') return who.scenes ? { scene: shot.scene, who: who.id, say: `${who.name} is on set in this scene now.` } : null;
+  const flight = (s) => new Set(checkShot(sampleShot(s, project.things), set).map((q) => q.kind)), had = flight(shot);
+  const over = (q) => !(q.to < note.from - 0.3 || q.from > note.to + 0.3), long = (list) => list.reduce((n, q) => n + q.to - q.from, 0), was = long(checkView(sampleShot(shot, project.things), set, shot));
+  const good = (s) => { const seen = checkView(sampleShot(s, project.things), set, s); return !seen.some(over) && long(seen) < was && [...flight(s)].every((k) => had.has(k)); };
+  if (note.kind === 'out') {
+    const s = copy(shot);
+    if (!s.lookAt) { s.lookAt = id; delete s.watch; if (good(s)) return { shot: s, say: `The camera now stays on ${who.name} all through the shot.` }; }
+    if (s.place) { delete s.place; if (good(s)) return { shot: s, say: `${who.name} is back in the centre of the picture.` }; }
+    for (let k = 0; k < 8; k++) { for (const q of s.keys) q.focal = Math.max(project.drone.focalMin, Math.round(q.focal * 0.85)); if (good(s)) return { shot: s, say: `The lens is wider, so ${who.name} stays in the picture.`, hand: true }; }
+    return null;
+  }
+  const all = shot.keys.map((k, i) => i), near = all.filter((i) => (shot.keys[i + 1] ? shot.keys[i + 1].t : Infinity) >= note.from - 0.05 && (i ? shot.keys[i - 1].t : -Infinity) <= note.to + 0.05);
+  for (const far of [1, 2, 3, 4, 6, 8, 11, 14]) for (const which of near.length === all.length ? [all] : [near, all]) for (const [side, up] of [[0, 1], [1, 0], [-1, 0], [0.7, 0.7], [-0.7, 0.7]]) {
+    const s = copy(shot);
+    for (const i of which) { const k = s.keys[i], a = (k.yaw * Math.PI) / 180; k.x = r2(k.x + Math.cos(a) * side * far); k.z = r2(k.z + Math.sin(a) * side * far); k.y = r2(k.y + up * far); }
+    if (s.keys.some((k) => k.y > project.settings.ceiling)) continue;
+    evenOut(s);
+    if (good(s)) return { shot: s, say: `The drone now flies ${[up ? `${r1(up * far)} m higher` : '', side ? `${r1(Math.abs(side) * far)} m further ${side > 0 ? 'right' : 'left'}` : ''].filter(Boolean).join(' and ')}, where nothing hides ${who.name}.`, hand: true };
   }
   return null;
 }

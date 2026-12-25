@@ -102,15 +102,21 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   open that shot.
 - **Save as video**: Export → Save as video (also under the picture and on the Film board) makes an MP4 file to share
   or drop into an edit. Where the browser can (Chrome and Edge), Skycrew draws the film one picture at a time, 30 for
-  every second, so a slow computer takes longer but the video does not stutter. Otherwise it records the film as it plays. The whole-film video keeps the
-  film's fades, dissolves and title cards; a single shot is the plain picture.
+  every second, so a slow computer takes longer but the video does not stutter. Otherwise it records the film as it plays. The film, or one
+  scene of it, keeps its fades, dissolves, titles, credits and music; a single shot is the plain picture.
+- **Titles and credits**: your own words over any scene, and credits at the end (Film board → Titles). Music can fade in
+  and out.
+- **Practise a shot**: in Fly, press **Practise shot** and chase a pale drone that flies your plan. Afterwards Skycrew says
+  how close you came. Meant for getting ready to fly a shot by hand.
 - **Flight check**: always in sight at the foot of the right-hand panel. Plain-language warnings when a move is too
   fast, speeds up too hard, tilts the camera too far, is too high, too low, too close to a person, or goes through a
   tree, a hillside or the forest, with the moment marked in red on the timeline. It also checks the take-off spot (the
   **H** on the set, which you can drag), the way there and back, and the time in the air. Amber notes say when the
-  person a shot is about leaves the picture or is hidden behind something.
-- **Export for a drone**: the open Skycrew flight plan (for your own drone software), a MAVLink waypoint file
-  (ArduPilot / PX4, experimental), or a spreadsheet.
+  person a shot is about leaves the picture or is hidden behind something. A 🔧 button beside most of these tries the
+  smallest change that settles it, and Undo takes it back.
+- **Export for a drone**: the open Skycrew flight plan (for your own drone software), a mission file for drones
+  that run ArduPilot or PX4 (experimental: the ArduPilot file has been flown in ArduPilot's simulator, neither on a real
+  drone), or a spreadsheet.
 
 ## Run it
 
@@ -122,7 +128,7 @@ Nothing to install.
 
 Your film is saved in the browser automatically. Use **Save** to keep a `.skycrew.json` file you can back up or share,
 and **Open** to load one. **Open** also lists **Your films**: every film you change is kept in this browser, so
-starting another never loses the last. Clearing the browser's data removes them, so save a file of anything you care about. A saved file includes any 3D models you imported, so it opens complete on another computer.
+starting another never loses the last. Clearing the browser's data removes them, so save a file of anything you care about; **Back up all** puts every film in one file. A saved file includes any 3D models you imported, so it opens complete on another computer.
 
 If Skycrew feels slow, **Measure drawing speed** in the Scene panel tells you how long your computer takes to draw
 the picture (under 16 ms is smooth).
@@ -144,6 +150,8 @@ the picture (under 16 ms is smooth).
 | While a film plays, watch from the Director's view and move about | `V`, then drag, scroll or `W A S D` | sticks and triggers |
 | Step through time | `←` `→` (with `Shift`: 1 second) | |
 | Delete the selected keyframe | `Delete` | |
+| Nudge what is selected half a metre | `Ctrl` + arrows (with `Shift`: up and down) | |
+| Practise the planned shot | | `G`, or D-pad up |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` | |
 | Move | | `W` `A` `S` `D` |
 | Up / down, turn | | `Space` / `Shift`, `Q` `E` |

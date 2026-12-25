@@ -29,6 +29,11 @@ import { wholeFlight } from './js/path.js';
 import { createFly } from './js/fly.js';
 import { evenOut } from './js/path.js';
 import { fixIssue } from './js/fixes.js';
+import { findPad, fixView } from './js/fixes.js';
+import { planAt, wayTo, sayWay, compareFlight } from './js/practice.js';
+import { shiftShot, middleOf } from './js/path.js';
+import { titleOf, creditsOf, copyScene } from './js/film.js';
+import { loudness } from './js/music.js';
 import { writeMp4 } from './js/mp4.js';
 import { ago } from './js/films.js';
 import { createTracker, solveClip, placeClip, boxRoute, pictureGap, findCuts } from './js/clip.js';
@@ -109,12 +114,12 @@ try {
   const s0 = plan.shots[0].samples[0], k0 = orbit.keys[0];
   ok('flight plan: east/north/up are right (north = -z)', plan.format === 'skycrew-flightplan' && near(s0.e, k0.x, 0.01) && near(s0.n, -k0.z, 0.01) && near(s0.u, k0.y, 0.01));
   ok('flight plan: 10 samples a second and a unit look direction', plan.shots[0].samples.length === 241 && near(Math.hypot(...s0.look), 1, 1e-3));
-  ok('MAVLink export is refused without a take-off point', !canRun(ADAPTERS[1], film));
+  ok('MAVLink export is refused without a take-off point', !canRun(ADAPTERS.find((a) => a.id === 'mavlink'), film));
   film.settings.home = { lat: 40, lon: -3 };
-  const wpl = ADAPTERS[1].run(film, film.shots[0]).text.trim().split('\n');
+  const wpl = ADAPTERS.find((a) => a.id === 'mavlink').run(film, film.shots[0]).text.trim().split('\n');
   const rows = wpl.slice(1).map((l) => l.split('\t'));
   ok('MAVLink file: header, 12 columns per row, numbered from 0', wpl[0] === 'QGC WPL 110' && rows.every((r, i) => r.length === 12 && Number(r[0]) === i));
-  ok('MAVLink file: home, take-off, look-at, waypoints, landing', rows[0][3] === '16' && rows[1][3] === '22' && rows[4][3] === '201' && rows[rows.length - 1][3] === '21' && rows.filter((r) => r[3] === '16').length === 29);
+  ok('MAVLink file: home, take-off, look-at, waypoints, landing', rows[0][3] === '16' && rows[1][3] === '22' && rows[4][3] === '201' && rows[rows.length - 1][3] === '21' && rows.filter((r) => r[3] === '16' || r[3] === '82').length === 29);
   const g = toLatLon({ lat: 40, lon: -3 }, 0, 111.32);
   ok('111.32 m north is one thousandth of a degree of latitude', near(g.lat, 40.001, 1e-9) && g.lon === -3);
   { // even speed: one speed between the easing at the ends, whatever the keyframes' spacing
@@ -150,7 +155,7 @@ try {
     ok('"Fix it" brings a shot under the ceiling', !!f4_ && !bad(f4_.shot).length, f4_ && f4_.say);
   }
   { // the spreadsheet of a shot on the move holds the whole flight, from a standstill to a standstill
-    const roll = { ...film.shots[0], roll: { in: true, out: true } }, rows = ADAPTERS[2].run(film, roll).text.trim().split('\n').map((l) => l.split(',')), W = wholeFlight(roll, film.things, film.drone.maxAccel);
+    const roll = { ...film.shots[0], roll: { in: true, out: true } }, rows = ADAPTERS.find((a) => a.id === 'csv').run(film, roll).text.trim().split('\n').map((l) => l.split(',')), W = wholeFlight(roll, film.things, film.drone.maxAccel);
     ok('CSV of a shot on the move includes the run-up and the slowing down, and says which is which', rows.length === W.samples.length + 1 && rows[1][8] === 'run-up' && rows.at(-1)[8] === 'slowing down' && Number(rows[1][7]) < 0.6 && rows.some((r) => r[8] === 'shot'));
   }
   { // the MP4 writer: every box adds up, and every picture is where the tables say
@@ -165,7 +170,7 @@ try {
     const now = new Date(2026, 5, 10, 12).getTime();
     ok('"Your films" says when in plain words', ago(now - 5000, now) === 'just now' && ago(now - 300000, now) === '5 minutes ago' && ago(now - 3 * 3600000, now) === '3 hours ago' && ago(now - 20 * 3600000, now) === 'yesterday' && ago(now - 3 * 86400000, now) === '3 days ago');
   }
-  const csv = ADAPTERS[2].run(film, film.shots[0]).text.trim().split('\n');
+  const csv = ADAPTERS.find((a) => a.id === 'csv').run(film, film.shots[0]).text.trim().split('\n');
   ok('CSV has a header and one row per sample', csv.length === 242 && csv[0].startsWith('time_s,east_m'));
   ok('drone profiles all have sane lens ranges', Object.values(DRONES).every((v) => v.focalMin <= v.focalMax && v.maxSpeed > 0));
 
@@ -339,9 +344,9 @@ try {
     A.settings.takeoff = { x: 1, z: 0 }; ok('taking off beside a person is caught', tripOf(A, push, list).issues.some((q) => /Taking off/.test(q.message))); delete A.settings.takeoff;
     A.drone.minutes = 1; ok('a flight longer than the battery is caught', tripOf(A, push, list).issues.some((q) => /Battery/.test(q.message))); A.drone.minutes = 25;
     A.settings.home = { lat: 40, lon: -3 };
-    const rows = ADAPTERS[1].run(A, { ...push, name: 'p' }).text.trim().split('\n').slice(1).map((l) => l.split('\t').map(Number)), t0 = takeoffOnMap(A);
+    const rows = ADAPTERS.find((a) => a.id === 'mavlink').run(A, { ...push, name: 'p' }).text.trim().split('\n').slice(1).map((l) => l.split('\t').map(Number)), t0 = takeoffOnMap(A);
     ok('MAVLink: takes off away from the actor, crosses high, lands where it began', near(rows[1][8], t0.lat, 1e-7) && rows[1][10] >= 10 && rows[3][10] >= 10 && near(rows.at(-1)[8], t0.lat, 1e-7) && Math.abs(t0.lat - 40) * 111320 >= 5.9);
-    ok('MAVLink: says when a zoom will be lost', /zooms between 24 and 70/.test(ADAPTERS[1].warn(A, move('dollyzoom'))));
+    ok('MAVLink: says when a zoom will be lost', /zooms between 24 and 70/.test(ADAPTERS.find((a) => a.id === 'mavlink').warn(A, move('dollyzoom'))));
     ok('a film saved before these limits existed is given them', upgrade({ ...emptyProject(), drone: { profile: 'compact', maxSpeed: 9 } }).drone.tiltUp === DRONES.compact.tiltUp && upgrade({ ...emptyProject(), drone: { profile: 'compact', maxSpeed: 9 } }).drone.maxSpeed === 9);
 
     // moves that keep up with people
@@ -502,6 +507,56 @@ try {
     ok('clip: a solve that does not hold up when repeated is called a rough sketch, not passed off as sound', !mixed.ok || mixed.mode !== 'path' || (mixed.report.weak && (mixed.report.steady == null || mixed.report.steady > 12)), mixed.ok ? `${mixed.mode}, ${mixed.report.steady}% apart` : 'refused');
   }
 } catch (e) { failed++; lines.push('FAIL  clip tests crashed: ' + (e.stack || e)); }
+
+try { // the second round of polishing
+  setWorld(null);
+  const at = (t, x, y, z, more) => ({ id: 'k' + t, t, x, y, z, yaw: 0, pitch: -10, focal: 24, ...more });
+  const line = Array.from({ length: 101 }, (_, i) => ({ t: i / 10, x: i / 10, y: 5, z: 0, yaw: 90, pitch: 0, focal: 24 }));
+  ok('practice: the plan between two samples', near(planAt(line, 3.05).x, 3.05, 1e-6) && planAt(line, 99).x === 10 && planAt(line, -1).x === 0);
+  const w = wayTo({ x: 0, y: 5, z: 0, yaw: 90, pitch: 0 }, { x: 4, y: 7, z: 3, yaw: 60, pitch: -5 });
+  ok('practice: ahead, right, up and the turn are as the pilot sees them', near(w.ahead, 4, 1e-6) && near(w.right, 3, 1e-6) && w.up === 2 && w.turn === -30 && w.tilt === -5, sayWay(w));
+  const same = compareFlight(line, line, 1, 9), late = compareFlight(line, line.map((q) => ({ ...q, x: Math.max(0, q.x - 2) })), 3, 9), high = compareFlight(line, line.map((q) => ({ ...q, y: 8 })), 1, 9);
+  ok('practice: a perfect flight scores zero', same.off < 1e-9 && same.aim < 1e-9 && same.tips.length === 0);
+  ok('practice: on the line but late is told apart from off the line', near(late.off, 2, 0.05) && late.path < 0.1 && near(late.late, 2, 0.1) && /2 s late/.test(late.tips[0]), late.tips[0]);
+  const loop = Array.from({ length: 101 }, (_, i) => { const w = i * Math.PI / 50; return { t: i / 10, x: 9 * Math.sin(w), y: 5, z: 9 * Math.cos(w), yaw: 0, pitch: 0, focal: 24 }; }), idle = compareFlight(loop, loop.map((q) => ({ ...loop[0], t: q.t })), 0, 10);
+  ok('practice: hovering at the start of a circle is not called a good line', idle.share < 0.1 && idle.tips.length && !idle.tips.some((q) => /line was good/.test(q)), idle.tips[0]);
+  ok('practice: flying too high is said', near(high.height, 3, 0.01) && high.tips.some((q) => /3 m too high/.test(q)));
+
+  const sh = { keys: [at(0, 0, 5, 10), at(5, 10, 7, 10)], source: { samples: [[0, 0, 5, 10, 0, 0, 24]] } }, was = middleOf(sh);
+  shiftShot(sh, { turn: 90 }); ok('whole shot: turning keeps its middle and its shape, and turns the camera', near(middleOf(sh).x, was.x, 0.01) && near(middleOf(sh).z, was.z, 0.01) && near(sh.keys[0].x, 5, 0.01) && near(sh.keys[0].z, 5, 0.01) && sh.keys[0].yaw === 90 && near(sh.source.samples[0][1], 5, 0.01));
+  shiftShot(sh, { dx: 2, dy: 1, dz: -3 }); ok('whole shot: moving takes every keyframe and the recording along', near(sh.keys[0].x, 7, 0.01) && sh.keys[1].y === 8 && near(sh.source.samples[0][3], 2, 0.01));
+
+  const p = tidyFilm(emptyProject()), A = p.scenes[0], H = newThing('person'); Object.assign(H, { x: 0, z: 0, scenes: [A.id] }); p.things = [H]; p.name = 'Film'; A.name = 'One'; A.title = true;
+  p.shots = [{ id: 'a', name: 'A', scene: A.id, lookAt: H.id, keys: [at(0, 0, 3, 12), at(6, 6, 3, 12)] }, { id: 'b', name: 'B', scene: A.id, lookAt: null, watch: H.id, keys: [at(0, 0, 3, 12, { yaw: 170 }), at(6, 6, 3, 12, { yaw: 170 })], into: { kind: 'dissolve', time: 1 } }]; tidyFilm(p);
+  ok('titles: the film\'s name first, then what the user writes', titleOf(p, A).big === 'Film' && titleOf(p, { ...A, words: { big: 'Hello' } }).big === 'Hello' && titleOf(p, { ...A, words: { big: 'Hello' } }).small === '');
+  p.settings.credits = { text: 'Directed by\n\nLola\n', time: 3 };
+  ok('credits: over the end of the last shot only', creditsOf(p).length === 3 && overlayAt(p, p.shots[1], 5).credits === 1 && overlayAt(p, p.shots[1], 2).credits === 0 && overlayAt(p, p.shots[0], 5.9).credits === 0);
+  ok('credits: none written, none shown', creditsOf({ settings: {} }).length === 0 && creditsOf({ settings: { credits: { text: ' \n ' } } }).length === 0);
+  const C = copyScene(p, A.id);
+  ok('copy of a scene: next to it, with new shots and the same people', p.scenes[1] === C && sceneShots(p, C.id).length === 2 && new Set(p.shots.map((q) => q.id)).size === 4 && H.scenes.includes(C.id) && sceneShots(p, C.id)[1].into.kind === 'dissolve');
+  const m = { start: 2, skip: 0, dur: 100, volume: 0.8, fadeIn: 2, fadeOut: 4 };
+  ok('music: fades in, holds, and is silent as the film ends', loudness(m, 2, 30) === 0 && near(loudness(m, 3, 30), 0.4, 1e-9) && loudness(m, 15, 30) === 0.8 && near(loudness(m, 28, 30), 0.4, 1e-9) && loudness(m, 30, 30) === 0);
+  ok('music: fades with the sound itself when that ends first; older films keep their level', near(loudness({ ...m, dur: 10 }, 10, 30), 0.4, 1e-9) && loudness({ start: 0, skip: 0, dur: 10, volume: 0.7 }, 9.9, 30) === 0.7);
+
+  { // the mission files (the numbers behind these rules are from ArduPilot's simulator; see DESIGN.md)
+    const q = JSON.parse(JSON.stringify(p)); q.settings.home = { lat: 51.5, lon: -1.5 }; const Q = q.shots.find((s) => s.id === 'b'), rows = (id) => ADAPTERS.find((a) => a.id === id).run(q, Q).text.trim().split('\n').slice(1).map((l) => l.split('\t').map(Number)), A_ = rows('mavlink'), X = rows('px4'), n = (l, c) => l.filter((r) => r[3] === c).length;
+    ok('mission: curves for ArduPilot, straight lines for PX4', n(A_, 82) >= 2 && n(X, 82) === 0 && n(X, 16) >= n(A_, 16) + n(A_, 82), `${n(A_, 82)} curved points`);
+    const turn = { id: 't', name: 'T', scene: A.id, lookAt: null, keys: [at(0, 0, 3, 12, { yaw: 0 }), at(8, 0.4, 3, 12, { yaw: 90 })] }; q.shots.push(turn);
+    const slow = ADAPTERS.find((a) => a.id === 'mavlink').run(q, turn).text.trim().split('\n').slice(1).map((l) => l.split('\t').map(Number)), leg = slow.find((r) => r[3] === 82);
+    ok('mission: a slow turn is one stretch, turned second by second, with the time that is left spent waiting', n(slow, 82) === 1 && n(slow, 112) === 7 && leg[4] >= 6 && leg[4] <= 8, `waits ${leg[4]} s`);
+    const i_ = A_.findIndex((r) => r[3] === 82), P1 = A_[i_], L = A_[i_ - 1], hd = Math.atan2((L[9] - P1[9]) * Math.cos(51.5 * Math.PI / 180), L[8] - P1[8]) * 180 / Math.PI;
+    ok('mission: before every point the drone gets something to look at, in the camera\'s direction', L[3] === 201 && !n(A_, 115) && Math.abs(angDiff(hd, 170)) < 3, `${hd.toFixed(1)}°`);
+  }
+
+  // fix buttons for the picture and for the way there and back
+  const see = (s) => checkView(sampleShot(s, p.things), forScene(p, s.scene), s), b = p.shots.find((q) => q.id === 'b'), n = see(b);
+  const f = n.length && fixView(p, b, n[0]); ok('fix: someone out of the picture is brought back, and the shot itself is untouched', n[0].kind === 'out' && f && f.shot.lookAt === H.id && !see(f.shot).length && !b.lookAt, f && f.say);
+  const wall = newThing('block'); Object.assign(wall, { x: 0, z: 11 }); p.things.push(wall); const hid = { id: 'h', name: 'H', scene: A.id, lookAt: H.id, keys: [at(0, -1, 2, 24), at(6, 1, 2, 24)] }; p.shots.push(hid); tidyFilm(p);
+  const nh = see(hid), fh = nh.length && fixView(p, hid, nh[0]); ok('fix: a clear view round something in the way', nh[0] && nh[0].kind === 'hidden' && fh && !see(fh.shot).length, fh && fh.say);
+  const trip = (s) => tripOf(forScene(p, s.scene), s, sampleShot(s, p.things)).issues; p.settings.takeoff = { x: 1, z: 0.5 };
+  const a = p.shots[0], bad = trip(a).filter((q) => q.about === 'pad').length, T = findPad(p, a); if (T) p.settings.takeoff = T;
+  ok('fix: a take-off spot with a clear way', bad > 0 && T && !trip(a).filter((q) => q.about === 'pad').length, T && `${T.x}, ${T.z}`);
+} catch (e) { failed++; lines.push('FAIL  polishing tests crashed: ' + (e.stack || e)); }
 
 lines.push('', failed ? `${failed} FAILED` : `ALL ${lines.length} PASSED`);
 document.getElementById('out').textContent = lines.join('\n');

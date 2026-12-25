@@ -38,7 +38,8 @@ won't do (for example, waypoint missions can't hold exact timing).
 | Adapter | State |
 |---|---|
 | Skycrew flight plan | The reference. See `FLIGHT-PLAN-FORMAT.md`. |
-| MAVLink waypoints (`QGC WPL 110`) | Experimental. File shape is tested; not yet loaded into a ground station or flown. Goes straight up from the take-off spot to a safe height (22), crosses to above the first point, comes down and holds three seconds (16), then flies the shot: region of interest (201) when the subject stands still in the middle of the picture, otherwise yaw (115) and gimbal (205), with waypoints (16) and speed changes (178). It climbs, crosses back and lands where it began (21). Zoom is not carried. |
+| ArduPilot mission (`QGC WPL 110`) | Experimental. Flown in ArduPilot's simulator, never on a real drone. Goes straight up from the take-off spot to a safe height (22), crosses to above the first point, comes down and holds three seconds (16), then flies the shot in spline waypoints (82), looking at the subject when it stands still in the middle of the picture, otherwise at a far point that moves with every stretch (201, with 112 for slow turns). Then up, back across and down on the H (21). |
+| PX4 mission (`QGC WPL 110`) | Experimental and not tried anywhere. The same, with one straight waypoint a second. |
 | CSV | For spreadsheets and other tools. |
 
 ## Wanted

@@ -77,14 +77,38 @@ export function transitionLabel(tr, where = 'mid') {
 export function overlayAt(p, shot, t, last = false) {
   const i = p.shots.indexOf(shot), dur = shotDuration(shot), next = last ? null : p.shots[i + 1];
   const a = intoOf(p, shot), b = next ? intoOf(p, next) : i === p.shots.length - 1 ? endingOf(p) : { kind: 'cut', time: 0 };
-  const out = { black: 0, white: 0, ghost: 0, title: 0 };
+  const out = { black: 0, white: 0, ghost: 0, title: 0, credits: 0 };
   const dip = (kind, level) => { const k = kind === 'white' ? 'white' : 'black'; out[k] = Math.max(out[k], ease(level)); };
   if (a.kind === 'dissolve') out.ghost = 1 - ease(t / Math.min(a.time, dur));
   else if (a.kind !== 'cut') { const len = Math.min(i === 0 ? a.time : a.time / 2, dur / 2); dip(a.kind, 1 - t / len); }
   if (b.kind === 'fade' || b.kind === 'white') { const len = Math.min(next ? b.time / 2 : b.time, dur / 2); dip(b.kind, 1 - (dur - t) / len); }
   const sc = sceneOf(p, shot);
   if (sc.title && sceneShots(p, sc.id)[0] === shot) out.title = Math.min(ease((t - 0.5) / 0.9), ease((Math.min(4.2, dur - 0.3) - t) / 0.9));
+  if (i === p.shots.length - 1 && creditsOf(p).length) out.credits = Math.min(ease(t - (dur - creditTime(p, dur))), b.kind === 'cut' ? 1 : ease((dur - t) / 0.7)); // still readable while the film goes dark behind them
   return out;
+}
+
+// The words of a scene's title card. `sc.words` = { big, small } are the user's own; without them the film's first scene
+// shows the film's name with the scene beneath, and every other scene is a quiet chapter line.
+export function titleOf(p, sc) {
+  const w = sc.words || {}, opening = !!p.shots.length && p.shots[0].scene === sc.id, no = roman(p.scenes.indexOf(sc) + 1);
+  const big = w.big || (opening ? p.name : sc.name), small = w.small || (w.big ? '' : opening ? `${no} · ${sc.name}` : no);
+  return { opening, big, small, fit: Math.min(1, (opening ? 38 : 70) / Math.max(1, big.length)) }; // `fit` shrinks a long line so it stays in the picture
+}
+// End credits: lines of text over the darkening end of the last shot.
+export const creditsOf = (p) => ((p.settings.credits && p.settings.credits.text) || '').split('\n').map((l) => l.trim()).join('\n').trim().split('\n').filter((l, i, all) => l || all.length > 1);
+export const creditTime = (p, dur) => Math.min(clamp(Number(p.settings.credits && p.settings.credits.time) || 5, 1, 20), dur);
+
+// A copy of a scene with its shots, placed right after it. Whoever is only on set in some scenes is on set in the copy too.
+export function copyScene(p, sceneId) {
+  const i = p.scenes.findIndex((s) => s.id === sceneId);
+  if (i < 0) return null;
+  const twin = (o) => ({ ...JSON.parse(JSON.stringify(o)), id: uid() }), sc = { ...twin(p.scenes[i]), name: `${p.scenes[i].name} copy` };
+  p.scenes.splice(i + 1, 0, sc);
+  for (const s of sceneShots(p, sceneId)) p.shots.push({ ...twin(s), scene: sc.id });
+  for (const th of p.things) if (th.scenes && th.scenes.includes(sceneId)) th.scenes.push(sc.id);
+  tidyFilm(p);
+  return sc;
 }
 
 // Move a shot to a scene, in front of another shot (or to the end of the scene when `beforeId` is not given).

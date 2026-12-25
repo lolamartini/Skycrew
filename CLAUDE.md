@@ -10,7 +10,7 @@ plainly what you couldn't test. Lola uses she/her.
 
 - `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
-- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `examples.js`, `gait.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js`, `fixes.js`, `mp4.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `examples.js`, `gait.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js`, `fixes.js`, `practice.js`, `mp4.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
 - `stage.js` does all the drawing; `trees.js` and `hair.js` make shapes for it and are the only other files that use three.js. For `stage.js`: Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
@@ -18,6 +18,7 @@ plainly what you couldn't test. Lola uses she/her.
 - `clipui.js` is the three screens of "Import a movie clip" (DOM only; the first has playback and the segment picker); `app.js` hands it the dialog and gets a finished move back in `addClipShot`.
 - `app.js` is the interface. `light()` is the cheap update used while dragging; `commit()` records undo, saves to
   localStorage (`skycrew-project`) and redraws everything.
+- `tools/` is for developers: `clip-truth.mjs` (the clip solver) and `mission-export.mjs` + `mission-fly.py` (the drone file in ArduPilot's simulator).
 - `serve.ps1` is a static server on localhost (default port 8780, tries the next nine if busy).
 
 ## Testing
@@ -37,7 +38,20 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-25, latest: thirteen polishing tasks)
+## Status (2026-12-25, latest: eleven more polishing tasks)
+
+Lola asked for a second list "following the same guidelines", then "do all of them". The how is at the end of DESIGN.md ("Second round",
+"The drone file in a simulator"). 193 lines pass.
+
+- New: Practise shot (Fly; G, D-pad up; `practice.js`), 🔧 for the way there and back and for picture notes, ✥ Move the whole shot, East/North/Up
+  boxes and Ctrl+arrows, ✎ Draw a route, music fades, own title words and end credits, one scene as a video, copy a scene, Back up all.
+- The MAVLink export was wrong in ways only flying showed (camera swinging at every waypoint, twice the time). Rewritten and flown in ArduPilot's
+  simulator: 27 of 27 shots. It is now two adapters, `mavlink` (ArduPilot) and `px4`; look them up by id, not by place in the list.
+- `rate` of `wholeFlight` matters: the run-up is rounded to whole steps, so a 1 s plan and a 0.1 s plan start in slightly different places.
+- **Not tested: Lola's computer, a real DualSense (D-pad up), practising at real speed with real hands, a real drone, PX4, wind, Mission
+  Planner or QGroundControl themselves.** The Ruko's exact model is still not known; it probably cannot read these files.
+
+## Earlier (2026-12-25: thirteen polishing tasks)
 
 Lola asked for gaps in what Skycrew already does, a list first, then "do them all". The how is at the end of DESIGN.md
 ("Polishing"). 173 lines pass.

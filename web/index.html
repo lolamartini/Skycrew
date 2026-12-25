@@ -58,7 +58,7 @@
   <section id="stage">
     <div id="frame">
       <i class="third v1"></i><i class="third v2"></i><i class="third h1"></i><i class="third h2"></i>
-      <canvas id="ghost"></canvas><div id="fade"></div><div id="title-card"></div>
+      <canvas id="ghost"></canvas><div id="fade"></div><div id="title-card"></div><div id="credits"></div><div id="aim-mark" hidden></div>
       <div id="hud-top"><span id="rec">● REC</span><span id="hud-name"></span></div>
       <div id="hud"></div>
     </div>
@@ -69,6 +69,8 @@
     <div id="roam-hint" title="Move the Director's view: W A S D across the set, Q E turn, R up, C down, hold Shift to go faster. A game controller works too: left stick moves, right stick looks round, R1 / L1 up and down, the triggers come closer and back off.">W A S D · Q E · R C move this view</div>
     <div id="viewbar"><button id="frame-it" title="Bring the Director's view to whatever is chosen: a person, a prop or a keyframe. With nothing chosen, to the person this shot is about. (G, or double-click the thing)">⌖ Frame this</button><button id="here" title="The drone goes where this view is, looking the same way: it moves the chosen keyframe, or makes one at the playhead. (P)">⬇ Put the drone here</button><span id="spots" role="group" aria-label="Saved viewpoints"></span></div>
     <div id="fly-help"></div>
+    <div id="practice" hidden><svg viewBox="0 0 118 100" aria-hidden="true"><circle class="rim" cx="50" cy="50" r="46"/><circle class="rim in" cx="50" cy="50" r="21"/><path class="me" d="M50 42 L56 57 L50 53 L44 57 Z"/><circle id="pr-dot" cx="50" cy="50" r="6"/><line class="rim" x1="109" x2="109" y1="8" y2="92"/><line class="me-up" x1="103" x2="115" y1="50" y2="50"/><circle id="pr-up" cx="109" cy="50" r="5"/></svg><div><b id="pr-say"></b><span>Map: you are the arrow, the dot is where the plan is. The bar is higher or lower. Keep the ring in the middle of the picture.</span></div></div>
+    <div id="draw-bar" hidden><span id="draw-say"></span><button id="draw-done">Done</button></div>
     <div id="fly-warn" role="status" hidden></div>
     <div id="count" hidden></div>
     <div id="toast" role="status" aria-live="polite"></div>
@@ -101,6 +103,7 @@
     <button id="board-toggle" title="Show or hide the storyboard: a picture of every shot">▦ Storyboard</button>
     <button id="video" title="Save the film as a video file (MP4 where the browser can)">🎞 Save as video</button>
     <button id="rehearse" hidden title="The actors move while you fly, and nothing is recorded (T)">▶ Rehearse</button>
+    <button id="practise" hidden title="Fly the chosen shot by hand, chasing a pale drone that flies the plan (G)">◎ Practise shot</button>
     <button id="record" class="rec" hidden title="Record your flight as a new shot, with everyone starting from their marks (R)">● Record flight</button>
     <button id="again" hidden title="Put the drone and the actors back where the take or rehearsal began. A take still running is dropped and started again. (Backspace)">↺ Try again</button>
     <span id="pad-tools" hidden>
