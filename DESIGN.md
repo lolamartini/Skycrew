@@ -284,7 +284,7 @@ Licences were read from the projects' own pages in December 2026 and should be r
   that changes tempo needs marks tapped by hand. The file sits in the browser's storage, like models.
 - **DualSense.** `dualsense.js` sends the trigger settings by WebHID over USB only: over Bluetooth a controller would
   have to be switched to a different kind of report, which could upset the browser's own reading of it. The report layout
-  is from public descriptions; the trigger bytes have not been confirmed on a real controller.
+  is from public descriptions; Lola felt it working on a real DualSense in Fly mode.
 
 ## Roadmap
 

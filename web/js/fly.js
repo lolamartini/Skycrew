@@ -46,7 +46,7 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
   window.addEventListener('blur', () => held.clear());
 
   const vel = { f: 0, r: 0, u: 0, yaw: 0 };
-  let prevButtons = [];
+  let prevButtons = [], padKnown = false;
   const k = (a, b) => (held.has(a) ? 1 : 0) - (held.has(b) ? 1 : 0);
 
   function pad() {
@@ -61,6 +61,7 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
     const inp = { f: k('KeyW', 'KeyS'), r: k('KeyD', 'KeyA'), u: k('Space', 'ShiftLeft'), yaw: k('KeyE', 'KeyQ'),
       tilt: k('ArrowUp', 'ArrowDown'), zoom: k('KeyX', 'KeyZ'), pressed: {}, pad: p ? p.id : null };
     if (p) {
+      padKnown = true;
       const b = p.buttons.map((x) => x.value || (x.pressed ? 1 : 0));
       const cfg = settings(), lx = dead(p.axes[0]), ly = dead(p.axes[1]), rx = dead(p.axes[2]), ry = dead(p.axes[3]);
       const bumpers = (b[5] || 0) - (b[4] || 0);
@@ -100,7 +101,6 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
   // otherwise eased amounts from -1 to 1: forward, right, up, turn, tilt, closer; `fast` with Shift held.
   // The controller is only asked once one has shown itself, and always uses the game-style sticks: this is a view, not a drone.
   const rv = { f: 0, r: 0, u: 0, yaw: 0, tilt: 0, zoom: 0, fast: false };
-  let padKnown = false;
   window.addEventListener('gamepadconnected', () => { padKnown = true; });
   function roam(dt) {
     let f = k('KeyW', 'KeyS'), r = k('KeyD', 'KeyA'), u = k('KeyR', 'KeyC'), yaw = k('KeyE', 'KeyQ'), tilt = 0, zoom = 0;

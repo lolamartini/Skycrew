@@ -73,10 +73,11 @@ export function createFeel() {
 }
 
 // A short rumble through the browser's own gamepad support: works for most controllers, by cable or Bluetooth.
-export function rumble(kind) {
+// `level` from 0 to 1 scales how strong it is.
+export function rumble(kind, level = 0.5) {
   const R = { key: [60, 0.1, 0.5], rec: [180, 0.6, 0.4], stop: [90, 0.5, 0.2], ground: [110, 0.8, 0.1] }[kind];
   for (const p of navigator.getGamepads ? navigator.getGamepads() : []) {
     const m = p && p.connected && p.vibrationActuator;
-    if (m && m.playEffect) Promise.resolve(m.playEffect('dual-rumble', { duration: R[0], strongMagnitude: R[1], weakMagnitude: R[2] })).catch(() => {});
+    if (m && m.playEffect) Promise.resolve(m.playEffect('dual-rumble', { duration: R[0], strongMagnitude: R[1] * level, weakMagnitude: R[2] * level })).catch(() => {});
   }
 }

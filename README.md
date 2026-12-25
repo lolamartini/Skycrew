@@ -158,12 +158,12 @@ pick a layout in the bar under the picture (button names are PlayStation / Xbox)
 | ✕ / A | Drop a keyframe | Drop a keyframe |
 | △ / Y | Start / stop recording | Start / stop recording |
 
-**⚙ Settings** in the same bar has sensitivity for moving, looking and zooming (100% is the standard feel), "Invert
-look", small rumbles, and a live picture of the sticks and triggers. These are remembered on your computer, not in the film.
+**⚙ Controller settings** in the same bar (in Plan mode too) has sensitivity for moving, looking and zooming (100% is the standard feel), "Invert
+look", small rumbles with their own strength, and a live picture of the sticks and triggers. These are remembered on your computer, not in the film.
 
 **DualSense triggers:** with the controller on a USB cable, in Chrome or Edge, "Connect the triggers" makes L2 and R2
 push back like a spring and rattle when the lens can go no further. Over Bluetooth everything else works, but not
-that. This was written from public descriptions of the controller and **has not been tried on a real one yet**.
+that. Tried on one real DualSense, in Fly mode.
 
 ## For developers
 

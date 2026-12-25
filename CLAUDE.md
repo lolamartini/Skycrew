@@ -54,9 +54,12 @@ triggers, with a free hand on design. 145 lines on `tests.html` pass.
   other; selecting a walker moving the playhead (dragging one mid-route now moves the whole route).
 - Tested headless at 1440 and 800 px, with real mouse drags of the H and of a walker, a made-up click track, a video
   with sound, and a made-up controller.
-- **Not tested: a real drone; the MAVLink file in a simulator or ground station; the DualSense triggers and rumble on a
-  real controller (trigger bytes come from unconfirmed public descriptions); real music; printing on paper; whether
+- **Not tested: a real drone; the MAVLink file in a simulator or ground station; real music; printing on paper; whether
   picture and sound stay together in a video on a normal computer; speed on Lola's computer.**
+
+- Then Lola tried it on her computer: triggers and rumble work on her real DualSense in Fly mode ("so extra. I love it").
+  Fixed: leaving Fly kept the drone's view big, so the sticks seemed dead in Plan (`viewBefore`; a push of a stick or
+  key now also brings the Director's view up). Rumble was too strong: `PAD.rumbleLevel`, a slider, 50% by default.
 
 ## Earlier: Near the hero (2026-12-24)
 

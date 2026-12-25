@@ -31,7 +31,8 @@ const S = { project: null, sceneId: null, board: false, shotId: null, t: 0, selK
 const derived = new Map();
 let history = [], hi = -1, drag = null, lastT = -1, lastLook = '', padSeen = null;
 // Controller choices belong to this computer, not to the film, so they live in the browser's own storage.
-const PAD = { layout: 'game', invertY: false, overlay: true, move: 1, look: 1, zoom: 1, rumble: true, triggers: true };
+const PAD = { layout: 'game', invertY: false, overlay: true, move: 1, look: 1, zoom: 1, rumble: true, rumbleLevel: 0.5, triggers: true };
+let viewBefore = 'director'; // the big picture before Fly mode took it over
 try { Object.assign(PAD, JSON.parse(localStorage.getItem('skycrew-pad')) || {}); } catch { /* keep the defaults */ }
 if (!LAYOUTS[PAD.layout]) PAD.layout = 'game';
 // Wind is also a per-computer choice: it makes Skycrew redraw continuously, which slower computers may not like.
@@ -534,21 +535,22 @@ function setMode(m) {
   if (m === S.mode) return;
   if (S.rec) stopRecording();
   S.mode = m; S.playing = false;
-  if (m === 'fly') { S.flyPose = { ...currentPose(), speed: 0 }; setView('drone'); }
+  if (m === 'fly') { viewBefore = S.view; S.flyPose = { ...currentPose(), speed: 0 }; setView('drone'); }
+  else setView(viewBefore); // back to the view it was, so the sticks and keys move the Director's view again
   fly.setActive(m === 'fly');
   renderChrome(); S.poseDirty = true;
 }
 function setView(v) { S.view = v; stage.setView(v); syncStage(); renderChrome(); }
 function toggleRecord() {
   if (S.rec) return stopRecording();
-  if (PAD.rumble) rumble('rec');
+  if (PAD.rumble) rumble('rec', PAD.rumbleLevel);
   S.rec = { t: 0, acc: 0, clock: S.t + clockOf(shot()), samples: /* the story carries on from the moment on screen */ [{ t: 0, ...S.flyPose }] };
   renderChrome(); toast('Recording your flight. Press Record again to stop.');
 }
 function stopRecording() {
   const rec = S.rec;
   S.rec = null;
-  if (PAD.rumble) rumble('rec');
+  if (PAD.rumble) rumble('rec', PAD.rumbleLevel);
   if (!rec || rec.t < 1.5) { renderChrome(); return toast('That take was too short to keep.'); }
   rec.samples.push({ t: rec.t, ...S.flyPose });
   const n = S.project.shots.filter((s) => s.name.startsWith('Flown take')).length + 1;
@@ -1119,8 +1121,8 @@ window.addEventListener('pagehide', () => feel.release());
 const EDGE = { lens: 0, low: false };
 function feelEdges(inp) { // a small knock when the lens reaches its end or the drone comes down to the ground
   const q = S.flyPose, d = S.project.drone, lens = inp.zoom > 0 && q.focal >= d.focalMax ? 1 : inp.zoom < 0 && q.focal <= d.focalMin ? -1 : 0, low = q.y <= groundAt(q.x, q.z) + 0.31;
-  if (lens && lens !== EDGE.lens) rumble('stop');
-  if (low && !EDGE.low) rumble('ground');
+  if (lens && lens !== EDGE.lens) rumble('stop', PAD.rumbleLevel);
+  if (low && !EDGE.low) rumble('ground', PAD.rumbleLevel);
   EDGE.lens = lens; EDGE.low = low;
 }
 let padLive = false;
@@ -1135,11 +1137,12 @@ function padLiveTick() {
 const FEEL_WORDS = { on: 'Connected. The triggers push back now.', off: 'Not connected yet.', bluetooth: 'The controller is on Bluetooth. Everything else works, but the triggers can only push back over a USB cable: plug it in and connect again.', busy: 'Another program is using the controller (Steam, for example). Close it and try again.', none: 'This browser cannot do this. Chrome and Edge can.' };
 function padDialog() {
   const s = (k, label, hint) => row(label, `<input type="range" data-pad="${k}" min="0.3" max="2" step="0.05" value="${PAD[k]}" title="${hint}"><output>${Math.round(PAD[k] * 100)}%</output>`);
-  openDialog(`<h1>Controller settings</h1><p class="sub">Kept on this computer. 100% is the standard feel.</p>
+  openDialog(`<h1>Controller settings</h1><p class="sub">Kept on this computer. Back to standard puts every slider where it began.</p>
     <div class="form">${s('move', 'Moving', 'The stick that moves the drone, and up and down')}${s('look', 'Looking round', 'Turning and tilting the camera')}${s('zoom', 'Zoom triggers', 'L2 and R2')}
       ${row('Sticks', `<select data-pad="layout">${Object.entries(LAYOUTS).map(([id, L]) => `<option value="${id}" ${id === PAD.layout ? 'selected' : ''}>${L.name}</option>`).join('')}</select>`)}</div>
     <label class="onoff"><input type="checkbox" data-pad="invertY" ${PAD.invertY ? 'checked' : ''}> Invert look (Game style)</label>
     <label class="onoff"><input type="checkbox" data-pad="rumble" ${PAD.rumble ? 'checked' : ''}> Small rumbles: a keyframe, recording, the end of the lens, touching the ground</label>
+    <div class="form">${row('Rumble strength', `<input type="range" data-pad="rumbleLevel" min="0.1" max="1" step="0.05" value="${PAD.rumbleLevel}" title="Let go of the slider to feel it"><output>${Math.round(PAD.rumbleLevel * 100)}%</output>`)}</div>
     <h2>DualSense triggers</h2><p class="hint">L2 and R2 already zoom faster the further you squeeze. With a USB cable they can push back too: a spring that stiffens as you squeeze, and a rattle when the lens can go no further.</p>
     <label class="onoff"><input type="checkbox" data-pad="triggers" ${PAD.triggers ? 'checked' : ''}> Triggers push back</label>
     <div class="buttons"><button data-feel ${feel.can ? '' : 'disabled'}>Connect the triggers…</button></div><p class="hint" id="feel-say">${FEEL_WORDS[feel.can ? feel.state : 'none']}</p>
@@ -1148,10 +1151,10 @@ function padDialog() {
   padLive = true;
 }
 dlg.addEventListener('input', (e) => { const k = e.target.dataset.pad; if (k && e.target.type === 'range') { PAD[k] = Number(e.target.value); e.target.nextElementSibling.textContent = `${Math.round(PAD[k] * 100)}%`; } });
-dlg.addEventListener('change', (e) => { const k = e.target.dataset.pad; if (!k) return; PAD[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? Number(e.target.value) : e.target.value; savePad(); });
+dlg.addEventListener('change', (e) => { const k = e.target.dataset.pad; if (!k) return; PAD[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? Number(e.target.value) : e.target.value; savePad(); if (/^rumble/.test(k) && PAD.rumble) rumble('rec', PAD.rumbleLevel); });
 dlg.addEventListener('click', async (e) => {
   if (e.target.closest('[data-pad-settings]')) return padDialog();
-  if (e.target.closest('[data-pad-reset]')) { Object.assign(PAD, { move: 1, look: 1, zoom: 1 }); savePad(); return padDialog(); }
+  if (e.target.closest('[data-pad-reset]')) { Object.assign(PAD, { move: 1, look: 1, zoom: 1, rumbleLevel: 0.5 }); savePad(); return padDialog(); }
   if (e.target.closest('[data-feel]')) { let s = 'off'; try { s = await feel.connect(); } catch { /* the person closed the browser's list */ } if ($('#feel-say')) $('#feel-say').textContent = FEEL_WORDS[s]; }
 });
 
@@ -1410,16 +1413,18 @@ function frame(now) {
     const inp = fly.read();
     if (fly.step(S.flyPose, inp, dt, S.project.drone, groundAt(S.flyPose.x, S.flyPose.z)) || S.rec) S.poseDirty = true;
     if (inp.pad !== padSeen) { padSeen = inp.pad; $('#pad-status').textContent = inp.pad ? '🎮 Controller connected' : 'No controller found: keyboard works too'; renderChrome(); }
-    if (inp.pressed.key) { addKey(); if (PAD.rumble) rumble('key'); }
+    if (inp.pressed.key) { addKey(); if (PAD.rumble) rumble('key', PAD.rumbleLevel); }
     if (inp.pad && PAD.rumble) feelEdges(inp);
     if (inp.pressed.rec) toggleRecord();
     if (S.rec) {
       S.rec.t += dt; S.rec.acc += dt;
       if (S.rec.acc >= 0.1) { S.rec.acc = 0; S.rec.samples.push({ t: S.rec.t, ...S.flyPose }); $('#clock').textContent = fmtT(S.rec.t); }
     }
-  } else if (S.view === 'director' && !S.playAll && !S.board && !S.video && !dlg.open) { // planning: the keys and the controller move the Director's view
+  } else if (!S.playAll && !S.board && !S.video && !dlg.open) { // planning: the keys and the controller move the Director's view
     const r = fly.roam(dt);
-    if (r) {
+    if (r && S.view !== 'director') { // it is the small picture just now: a real push, not a nudge, brings it up
+      if (Math.abs(r.f) + Math.abs(r.r) + Math.abs(r.u) + Math.abs(r.yaw) + Math.abs(r.tilt) + Math.abs(r.zoom) > 0.35) setView('director');
+    } else if (r) {
       if (NEAR.on && (r.f || r.r || r.u)) { NEAR.on = false; try { localStorage.setItem('skycrew-near', 'off'); } catch { /* still works */ } renderChrome(); } // walking away lets go of the hero
       stage.roam(r, dt, groundAt);
     }
