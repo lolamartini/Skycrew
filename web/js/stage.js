@@ -9,13 +9,14 @@
 //  - The landscape is rebuilt only when the location changes; the sky reflection only when the time settles.
 //  - Storyboard pictures are taken one per frame, and only for shots that changed.
 
+import { gait, newPose } from './gait.js';
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { TransformControls } from '../vendor/TransformControls.js';
 import { Sky } from '../vendor/Sky.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 import { KINDS, fovs, lookOf, inScene } from './model.js';
-import { thingAt, aimAt, groundAt, routeOf } from './path.js';
+import { thingAt, sizeAt, aimAt, groundAt, routeOf } from './path.js';
 import { scenery, fbm, smooth, sunAt } from './terrain.js';
 import { outlineBuilder } from './outline.js';
 import { hairGeometry } from './hair.js';
@@ -23,6 +24,31 @@ import { treeGeometry, treeMaterials, rockGeometry, rockMaterial, wind, VARIANTS
 
 const DEG = Math.PI / 180;
 const ACCENT = 0xff8a5c, AMBER = 0xffc978, BAD = 0xff3d6e;
+
+// The shapes of the little car, drawn as side views and given a width with rounded edges. It faces -z.
+function carShapes() {
+  const side = (pts, width, soft) => { // pts are [along (front is negative), up]
+    const s = new THREE.Shape(new THREE.SplineCurve(pts.map(([a, b]) => new THREE.Vector2(a, b))).getPoints(60));
+    const g = new THREE.ExtrudeGeometry(s, { depth: width - 2 * soft, bevelEnabled: true, bevelThickness: soft, bevelSize: soft * 0.7, bevelSegments: 4, steps: 1, curveSegments: 12 });
+    return g.translate(0, 0, soft - width / 2).rotateY(-Math.PI / 2);
+  };
+  return {
+    carBody: side([[-1.95, 0.42], [-2.02, 0.62], [-1.85, 0.84], [-1.2, 0.95], [-0.5, 0.99], [0.5, 0.97], [1.3, 0.96], [1.85, 0.86], [2.0, 0.62], [1.92, 0.42], [1, 0.36], [-1, 0.36], [-1.95, 0.42]], 1.76, 0.2),
+    carTrim: mergeGeometries([side([[-2.1, 0.4], [-2.12, 0.46], [-2.0, 0.5], [-1.8, 0.45], [-2.1, 0.4]], 1.62, 0.05), side([[2.1, 0.4], [2.12, 0.46], [2.0, 0.5], [1.8, 0.45], [2.1, 0.4]], 1.62, 0.05)]),
+    carTop: side([[-0.75, 0.9], [-0.3, 1.32], [0.2, 1.42], [0.9, 1.38], [1.5, 0.95], [0.4, 0.9], [-0.75, 0.9]], 1.46, 0.12),
+    carRoof: side([[-0.32, 1.38], [0.2, 1.46], [0.95, 1.4], [0.9, 1.34], [0.2, 1.38], [-0.32, 1.38]], 1.42, 0.08),
+    hub: new THREE.CylinderGeometry(0.17, 0.17, 0.26, 12).rotateZ(Math.PI / 2),
+  };
+}
+let puffMap = null;
+function puffPicture() { // one soft, round puff
+  if (!puffMap) {
+    const c = document.createElement('canvas'), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); c.width = c.height = 64;
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    puffMap = new THREE.CanvasTexture(c);
+  }
+  return puffMap;
+}
 const SIZE = 3400, SEG = 300; // the landscape: 3.4 km across
 
 export function createStage(el, hooks) {
@@ -41,9 +67,9 @@ export function createStage(el, hooks) {
   const sky = new Sky();
   sky.scale.setScalar(5000);
   scene.add(sky);
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x666666, 1);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x666666, 1); hemi.layers.enableAll(); // lights shine on every layer (see fuse)
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffffff, 3);
+  const sun = new THREE.DirectionalLight(0xffffff, 3); sun.layers.enableAll();
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 1, far: 500 });
@@ -89,15 +115,17 @@ export function createStage(el, hooks) {
     pale: new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.9 }),
     wing: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
     feather: new THREE.MeshStandardMaterial({ color: 0x4a4650, roughness: 0.9, side: THREE.DoubleSide }),
+    screen: new THREE.MeshStandardMaterial({ color: 0xcfe6ee, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.22 }),
+    lamp: new THREE.MeshStandardMaterial({ color: 0xfff3d0, emissive: 0xffe2a0, emissiveIntensity: 1.4, roughness: 0.3 }), brake: new THREE.MeshStandardMaterial({ color: 0xc22a2a, emissive: 0xff2a1a, emissiveIntensity: 0.7, roughness: 0.4 }), seat: new THREE.MeshStandardMaterial({ color: 0x6b4030, roughness: 0.8 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x1c2733, roughness: 0.15, metalness: 0.4 }),
   };
   const geo = {
     key: new THREE.SphereGeometry(0.32, 16, 10),
 head: new THREE.SphereGeometry(0.2, 18, 14),
-    torso: new THREE.CapsuleGeometry(0.2, 0.3, 4, 14).scale(1, 1, 0.78), leg: new THREE.CapsuleGeometry(0.085, 0.6, 3, 10), arm: new THREE.CapsuleGeometry(0.062, 0.38, 3, 8),
+    torso: new THREE.CapsuleGeometry(0.2, 0.3, 4, 14).scale(1, 1, 0.78), leg: new THREE.CapsuleGeometry(0.085, 0.36, 4, 12), arm: new THREE.CapsuleGeometry(0.062, 0.2, 4, 10), // half a limb each, joined at the knee or the elbow
     hand: new THREE.SphereGeometry(0.068, 10, 8), shoe: new THREE.SphereGeometry(0.085, 10, 8).scale(0.95, 0.6, 1.55), blush: new THREE.SphereGeometry(0.036, 8, 6).scale(1, 0.7, 0.4),
     dress: new THREE.LatheGeometry([[0.0, 0.7], [0.29, 0.7], [0.31, 0.74], [0.215, 0.95], [0.145, 1.12], [0.17, 1.24], [0.165, 1.33], [0.1, 1.4], [0.055, 1.43], [0, 1.43]].map(([r, y]) => new THREE.Vector2(r, y)), 20).scale(1, 1, 0.82),
-    legSlim: new THREE.CapsuleGeometry(0.066, 0.62, 3, 10), armSlim: new THREE.CapsuleGeometry(0.048, 0.4, 3, 8),
+    legSlim: new THREE.CapsuleGeometry(0.066, 0.37, 4, 12), armSlim: new THREE.CapsuleGeometry(0.048, 0.21, 4, 10),
     rim: new THREE.TorusGeometry(0.05, 0.0075, 6, 20), bridge: new THREE.BoxGeometry(0.045, 0.012, 0.012), eye: new THREE.SphereGeometry(0.026, 8, 6),
     walk: new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2),
     // props
@@ -113,7 +141,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     cheek: new THREE.SphereGeometry(1.008, 14, 4, 0, Math.PI * 2, 0, 0.185).rotateX(-Math.PI / 2), cheekBig: new THREE.SphereGeometry(1.012, 14, 4, 0, Math.PI * 2, 0, 0.3).rotateX(-Math.PI / 2), rimBold: new THREE.TorusGeometry(0.062, 0.0105, 8, 26), box: new THREE.BoxGeometry(1, 1, 1), hoop: new THREE.TorusGeometry(1, 0.06, 6, 28).rotateX(Math.PI / 2), feeler: new THREE.CapsuleGeometry(0.004, 0.07, 2, 5),
     ball: new THREE.SphereGeometry(1, 16, 12), band: new THREE.TorusGeometry(1, 0.3, 8, 18), disc: new THREE.CircleGeometry(1, 16),
     wingB: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.16, 0.75, 0.1, 0.02, 0, 0, 0.14, 0, 0, -0.16, 0, 0, 0.14, -0.75, 0.1, 0.02, 0, 0, 0.1, 0.13, 0, 0.42, -0.13, 0, 0.42], 3)),
-    carBody: new THREE.BoxGeometry(1.8, 0.62, 4.2), carTop: new THREE.BoxGeometry(1.6, 0.56, 2.1), wheel: new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14).rotateZ(Math.PI / 2),
+    ...carShapes(), wheel: new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14).rotateZ(Math.PI / 2),
   };
   geo.wingB.computeVertexNormals();
   geo.collarRound = geo.collar(0.5); geo.collarOpen = geo.collar(1.1); delete geo.collar;
@@ -197,18 +225,24 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     night = 1 - day; cabinLight(); // windows, lantern and fairy lights come up as the daylight goes
     renderer.toneMappingExposure = 1.05 - 0.27 * day - 0.2 * (1 - warm) * day; // blue hour is exposed up, like a camera would
     renderer.shadowMap.needsUpdate = true;
+    envKey = L.name + '|' + hours;
     if (settled) envDirty = true;
     dirty = true;
   }
   // A blurred copy of the sky for the water to reflect.
+  // The last few are kept, so a cut from one hour to another in a playing film costs nothing the second time.
+  const envs = new Map();
+  let envKey = '';
   function bakeEnv() {
     envDirty = false;
+    const have = envs.get(envKey);
+    if (have) { envs.delete(envKey); envs.set(envKey, have); envRT = have; mat.water.envMap = have.texture; return; }
     sky.material.uniforms.showSunDisc.value = 0;
     envScene.add(sky);
     const rt = pmrem.fromScene(envScene);
     scene.add(sky);
     sky.material.uniforms.showSunDisc.value = 1;
-    if (envRT) envRT.dispose();
+    envs.set(envKey, rt); if (envs.size > 8) { const [old, q] = envs.entries().next().value; envs.delete(old); q.dispose(); }
     envRT = rt;
     mat.water.envMap = rt.texture; mat.water.needsUpdate = true;
   }
@@ -265,7 +299,8 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   helpers.add(pad);
 
   const thingGroup = new THREE.Group();
-  scene.add(thingGroup);
+  const dustGroup = new THREE.Group();
+  scene.add(thingGroup, dustGroup);
   const thingMeshes = new Map();
 
   // ---- cameras and controls
@@ -275,10 +310,11 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   droneCam.rotation.order = 'YXZ';
   const snapCam = new THREE.PerspectiveCamera(40, 1, 0.3, 6000); // takes the storyboard pictures
   snapCam.rotation.order = 'YXZ';
+  const LOW = 0.03, HIGH = 1.95; // how far the Director's view tips: from straight down to well above the horizon
   const orbit = new OrbitControls(dirCam, renderer.domElement);
   orbit.target.set(0, 1.5, 0);
   orbit.enableDamping = true; orbit.dampingFactor = 0.12;
-  orbit.maxPolarAngle = Math.PI / 2 - 0.03; orbit.minDistance = 3; orbit.maxDistance = 900;
+  orbit.minPolarAngle = LOW; orbit.maxPolarAngle = HIGH; orbit.minDistance = 0.5; orbit.maxDistance = 900;
   orbit.addEventListener('change', () => { dirty = true; });
   const gizmo = new TransformControls(dirCam, renderer.domElement);
   gizmo.setSize(0.75);
@@ -614,13 +650,13 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     return cabinParts;
   }
   // a thing's shape is rebuilt when this changes (a person's clothes are only re-tinted, see sync)
-  const sigOf = (th) => th.kind + '|' + (th.kind === 'person' ? JSON.stringify(lookOf(th)) : th.color) + '|' + (th.kind === 'model' ? models.has(th.model) : '');
+  const sigOf = (th) => th.kind + '|' + (th.kind === 'person' ? JSON.stringify(lookOf(th)) : th.kind === 'tree' ? (th.style || '') + (th.variant ?? '') : th.kind === 'car' ? JSON.stringify([th.color, th.open, th.rider, th.cat]) : th.color) + '|' + (th.kind === 'model' ? models.has(th.model) : '');
 
   function buildThing(th) {
     const g = new THREE.Group();
     const add = (geometry, material, y, ry = 0) => { const m = new THREE.Mesh(geometry, material); m.position.y = y; m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
     const put = (geometry, material, x, y, z, sx = 1, sy = sx, sz = sx) => { const m = add(geometry, material, y); m.position.x = x; m.position.z = z; m.scale.set(sx, sy, sz); return m; };
-    if (th.kind === 'tree') add(treeGeometry('pine', '#4a7a50', [...th.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % VARIANTS, true), treeMaterials('pine', true), 0);
+    if (th.kind === 'tree') { const style = th.style === 'round' ? 'round' : 'pine', v = Number.isFinite(th.variant) ? th.variant : [...th.id].reduce((n, ch) => n + ch.charCodeAt(0), 0); add(treeGeometry(style, style === 'round' ? '#5d9a4c' : '#4a7a50', v % VARIANTS, true), treeMaterials(style, true), 0); }
     else if (th.kind === 'model') { // an imported file, or a coral outline of its size until the file has loaded
       const m = models.get(th.model), d = th.dims || KINDS.model;
       g.userData.model = th.model;
@@ -630,13 +666,30 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       for (const [geometry, material, solid] of C) { const m = add(geometry, material, 0); m.castShadow = m.receiveShadow = solid; }
       hinge.position.set(C.hinge[0], 0, C.hinge[1]); leaf.castShadow = true; hinge.add(leaf); g.add(hinge);
       g.userData.door = hinge; g.userData.doorway = C.doorway;
-      const lamp = new THREE.PointLight(0xffc48a, 7, 6, 1.6); lamp.position.set(-0.1, 2.2, 0.4); g.add(lamp); // the one real light: the room's lamp, so people indoors (and on the porch) are lit by it. No shadows.
+      const lamp = new THREE.PointLight(0xffc48a, 7, 6, 1.6); lamp.position.set(-0.1, 2.2, 0.4); lamp.layers.enableAll(); g.add(lamp); // the one real light: the room's lamp, so people indoors (and on the porch) are lit by it. No shadows.
       g.userData.porchCat = new THREE.Mesh(C.cat, woodMat); g.userData.porchCat.castShadow = true; g.add(g.userData.porchCat);
     }
     else if (th.kind === 'car') {
-      const paint = skin(th.color);
-      put(geo.carBody, paint, 0, 0.66, 0); put(geo.carTop, mat.glass, 0, 1.24, 0.25); put(geo.carTop, paint, 0, 1.5, 0.25, 0.98, 0.1, 0.96);
-      for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) put(geo.wheel, mat.dark, x * 0.86, 0.34, z * 1.35);
+      // A small rounded car; `open` takes the roof off. `rider` (a person's look) drives it, and `cat` rides beside them.
+      const paint = skin(th.color), body = new THREE.Group(); g.add(body);
+      const on = (geometry, material, x, y, z, sx = 1, sy = sx, sz = sx) => { const m = put(geometry, material, x, y, z, sx, sy, sz); body.add(m); return m; };
+      on(geo.carBody, paint, 0, 0, 0); on(geo.carTrim, mat.cream, 0, 0, 0); on(geo.box, mat.dark, 0, 0.36, 0, 1.5, 0.2, 3.3);
+      for (const sd of [-1, 1]) {
+        on(geo.ball, mat.cream, sd * 0.55, 0.74, -2.06, 0.19, 0.19, 0.1); on(geo.ball, mat.lamp, sd * 0.55, 0.74, -2.12, 0.145, 0.145, 0.08); // headlamps
+        on(geo.ball, mat.brake, sd * 0.55, 0.72, 2.09, 0.11, 0.11, 0.08); on(geo.ball, paint, sd * 0.98, 1.0, -0.5, 0.11, 0.08, 0.06); // tail lamps, mirrors
+      }
+      if (th.open) {
+        on(geo.box, mat.seat, 0, 0.93, 0.3, 1.32, 0.05, 1.5); on(geo.box, mat.seat, 0, 1.02, 1.02, 1.3, 0.36, 0.16); // the open cockpit and its seat back
+        const w = on(geo.box, mat.screen, 0, 1.17, -0.56, 1.36, 0.42, 0.03); w.rotation.x = 0.45; on(geo.box, mat.cream, 0, 1.37, -0.46, 1.42, 0.035, 0.05);
+      } else { on(geo.carTop, mat.glass, 0, 0, 0); on(geo.carRoof, paint, 0, 0, 0); }
+      if (th.rider) {
+        const who = buildThing({ ...th.rider, kind: 'person', id: th.id + 'r' }), R = who.userData.rig; who.userData = {}; who.position.set(-0.34, 0.12, 0.42); who.scale.setScalar(0.9);
+        for (const l of R.legs) l.visible = false;
+        for (const a of R.arms) a.rotation.x = 0.8; for (const a of R.fores) a.rotation.x = 0.5;
+        body.add(who); g.userData.rider = R;
+      }
+      if (th.cat) { const c = buildThing({ kind: 'cat', id: th.id + 'c' }), C = c.userData.cat; c.userData = {}; C.trot.visible = false; c.position.set(0.36, 0.93, 0.3); c.scale.setScalar(1.25); body.add(c); g.userData.catHead = C.head; }
+      g.userData.car = { body, wheels: [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, z]) => { const w = put(geo.wheel, mat.dark, x * 0.84, 0.34, z * 1.32), hub = new THREE.Mesh(geo.hub, mat.cream); w.add(hub); return w; }) };
     } else if (th.kind === 'cat') { // a ginger cat with two poses, sitting and trotting (see placeThings); she faces -z
       const bit = (parent, geometry, material, x, y, z, sx = 1, sy = sx, sz = sx) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; parent.add(m); return m; };
       const grp = (parent, x, y, z) => { const q = new THREE.Group(); q.position.set(x, y, z); parent.add(q); return q; };
@@ -693,10 +746,13 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       part(head, NECK, geo.head, tone, 0, 1.55, 0);
       for (const ex of [-0.075, 0.075]) { part(head, NECK, geo.eye, mat.shine, ex, 1.56, -0.183, false); part(head, NECK, geo.ball, mat.glint, ex + 0.009, 1.57, -0.2035, false).scale.setScalar(0.0062); }
       const grin = part(head, NECK, geo.grin, mat.lip, 0, 1.55, 0, false); grin.scale.setScalar(0.2); grin.rotation.x = -0.3; // a small smile, drawn on the face
-      const legs = [-1, 1].map((sx) => limb(fig, 0, woman ? geo.legSlim : geo.leg, dark, sx * (woman ? 0.085 : 0.105), HIP, 0.4, 0));
-      const arms = [-1, 1].map((sx) => limb(top, HIP, woman ? geo.armSlim : geo.arm, shirt, sx * (woman ? 0.215 : 0.255), woman ? 1.34 : 1.33, 0.24, sx * (woman ? 0.2 : 0.16)));
-      for (const a of arms) { const h = new THREE.Mesh(geo.hand, tone); h.position.y = -0.52; h.scale.setScalar(woman ? 0.85 : 1); a.add(h); }
-      for (const l of legs) { const sh = new THREE.Mesh(geo.shoe, skin(woman ? '#8a5a44' : '#2e2a2a')); sh.position.set(0, -0.76, -0.04); sh.castShadow = true; l.add(sh); }
+      const legs = [-1, 1].map((sx) => limb(fig, 0, woman ? geo.legSlim : geo.leg, dark, sx * (woman ? 0.085 : 0.105), HIP, 0.19, 0));
+      const arms = [-1, 1].map((sx) => limb(top, HIP, woman ? geo.armSlim : geo.arm, shirt, sx * (woman ? 0.215 : 0.255), woman ? 1.34 : 1.33, 0.115, sx * (woman ? 0.2 : 0.16)));
+      // the lower half of each limb hangs from the upper, and a foot from each shin
+      const half = (upper, geometry, material, at, drop) => { const pivot = new THREE.Group(), m = new THREE.Mesh(geometry, material); pivot.position.y = -at; m.position.y = -drop; m.castShadow = m.receiveShadow = true; pivot.add(m); upper.add(pivot); return pivot; };
+      const fores = arms.map((a) => half(a, woman ? geo.armSlim : geo.arm, shirt, 0.25, 0.12)), shins = legs.map((l) => half(l, woman ? geo.legSlim : geo.leg, dark, 0.38, 0.19));
+      for (const a of fores) { const h = new THREE.Mesh(geo.hand, tone); h.position.y = -0.27; h.scale.setScalar(woman ? 0.85 : 1); a.add(h); }
+      const feet = shins.map((l) => { const p = new THREE.Group(), sh = new THREE.Mesh(geo.shoe, skin(woman ? '#8a5a44' : '#2e2a2a')); p.position.y = -0.38; sh.position.z = -0.04; sh.castShadow = true; p.add(sh); l.add(p); return p; });
       if (woman) for (const sd of [-1, 1]) { const ch = part(head, NECK, geo.cheek, mat.blush, 0, 1.55, 0, false); ch.scale.setScalar(0.2); ch.rotation.order = 'YXZ'; ch.rotation.set(-0.26, -sd * 0.65, 0); }
       // hair: sculpted in hair.js, in the person's hair colour; ribbons and flowers match their clothes
       const H = hairGeometry(L.hair), trims = H.trim ? [part(head, NECK, H.trim, shirt, 0, 1.55, 0)] : [];
@@ -738,9 +794,9 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
           wear(geo.hoop, mat.denim, 0, 1.12, 0, 0.15, 0.32, 0.124);
         }
       }
-      g.userData.tint = [torso, arms[0].children[0], arms[1].children[0], ...trims];
+      g.userData.tint = [torso, arms[0].children[0], arms[1].children[0], fores[0].children[0], fores[1].children[0], ...trims];
       let ph = 0; for (const ch of String(th.id)) ph = (ph * 31 + ch.charCodeAt(0)) % 628; // so two people never sway in step
-      g.userData.rig = { fig, top, head, legs, arms, loose, lx: 0, lz: 0, reach: woman ? 0.52 : 1, // a skirt hides only so long a stride
+      g.userData.rig = { fig, top, head, legs, shins, feet, arms, fores, loose, lx: 0, lz: 0,
         ph: ph / 100, lean: [arms[0].rotation.z, arms[1].rotation.z] };
     }
     g.userData.thingId = th.id; g.userData.kind = th.kind; g.userData.sig = sigOf(th);
@@ -748,6 +804,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   }
   // Stand everything where it is at time t (walkers move), on the ground.
   let lastThings = [], nowT = 0;
+  const stride = newPose();
   // Put everything where it is at time t, and give the living things their small movements. All of it is worked
   // out from t alone (nothing is remembered between frames), so scrubbing backwards looks the same as playing.
   const ease = (v) => v * v * (3 - 2 * v);
@@ -758,6 +815,25 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     const w = wind.time.value, a = windOn ? 1 : 0, ph = R.ph;
     R.loose.rotation.set(R.lx + a * (0.05 * Math.sin(w * 1.9 + ph) + 0.03 * Math.sin(w * 4.3 + ph * 2) + 0.03), 0, R.lz + a * (0.06 * Math.sin(w * 1.3 + ph * 2) + 0.025 * Math.sin(w * 3.7 + ph)));
   };
+  // The dust a car throws up in the desert. Worked out from the time alone, like every pose: puff k was left behind at
+  // a moment in the past, and stays there, growing and thinning. The puffs' materials are shared by all cars.
+  const PUFFS = 22, PUFF_EVERY = 0.075, puffMats = [];
+  function dust(th, ud, t) {
+    if (!ud.dust) {
+      if (!puffMats.length) for (let k = 0; k < PUFFS; k++) puffMats.push(new THREE.SpriteMaterial({ map: puffPicture(), color: 0xd9a878, transparent: true, depthWrite: false, opacity: 0 }));
+      ud.dust = puffMats.map((m) => { const q = new THREE.Sprite(m); q.raycast = () => {}; q.visible = false; dustGroup.add(q); return q; });
+    }
+    const now = Math.floor(t / PUFF_EVERY), life = PUFFS * PUFF_EVERY;
+    for (let k = 0; k < PUFFS; k++) {
+      const n = now - k, at = n * PUFF_EVERY, age = t - at, q = ud.dust[k], p = thingAt(th, at);
+      q.visible = at > 0 && p.moving && p.speed > 3;
+      puffMats[k].opacity = 0.8 * Math.min(1, age / 0.12) * (1 - age / life) * (1 - 0.6 * night);
+      if (!q.visible) continue;
+      const h = (p.heading ?? 0) * DEG, side = (n % 2 ? 0.8 : -0.8) + 0.5 * Math.sin(n * 12.9), x = p.x - Math.sin(h) * 1.9 + Math.cos(h) * side, z = p.z + Math.cos(h) * 1.9 + Math.sin(h) * side, r = 0.6 + age * 1.9 + 0.25 * Math.sin(n * 7.7);
+      q.position.set(x, groundAt(x, z) + 0.15 + r * 0.32, z); q.scale.set(r, r * 0.8, 1);
+    }
+  }
+  const hush = (ud) => { if (ud.dust) for (const q of ud.dust) q.visible = false; };
   function placeThings(t, remember = true) {
     if (remember) nowT = t;
     let moved = false;
@@ -766,7 +842,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       if (!g) continue;
       const ud = g.userData, p = ud.at = thingAt(th, t);
       if (dragging && gizmo.object === g) continue;
-      const s = th.size || 1;
+      const s = sizeAt(th, t);
       let y = groundAt(p.x, p.z) + p.y;
       // movers face the way they are going; a model's own "front" is unknown, so its Turn is added on top
       let ry = -(th.kind === 'model' ? (p.heading || 0) + (th.turn || 0) : p.heading ?? (th.turn || 0)) * DEG;
@@ -791,6 +867,14 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
         b.position.y = 0.045 * Math.sin(t * 2.3) + 0.018 * Math.sin(t * 5.3); b.rotation.z = 0.14 * Math.sin(t * 1.7); b.rotation.x = -0.28 * go + 0.06 * Math.sin(t * 1.3);
         b.rotation.y = 0.12 * Math.sin(t * 0.9);
         if (ud.lastT !== t) { ud.lastT = t; moved = true; }
+      } else if (ud.car) { // a car: wheels turn with the distance covered, and it jiggles a little over the ground
+        const go = p.moving ? Math.min(1, p.speed / 8) : 0, r = -p.dist / (0.34 * s), B = ud.car.body, bump = go * (0.02 * Math.sin(p.dist * 1.9) + 0.012 * Math.sin(p.dist * 4.3));
+        if (ud.lastT !== t && (p.moving || ud.rider)) { ud.lastT = t; moved = true; }
+        for (const w of ud.car.wheels) w.rotation.x = r;
+        B.position.y = bump; B.rotation.x = 0.012 * go * Math.sin(p.dist * 1.3); B.rotation.z = 0.014 * go * Math.sin(p.dist * 0.9);
+        if (ud.rider) { ud.rider.head.rotation.set(-0.05 + bump * 3, 0.12 * Math.sin(t * 0.7), bump * 2); if (ud.rider.loose) ud.rider.loose.rotation.x = -0.12 * go; }
+        if (ud.catHead) ud.catHead.rotation.set(0, 0.5 * Math.sin(t * 0.8), 0.06 * Math.sin(t * 1.7));
+        if (cur.L.mesas) dust(th, ud, t);
       } else if (ud.flap) { // a bird: slow wingbeats, then a glide
         const k = Math.sin(t * 5.2), up = Math.sin(t * 0.7) > 0.55 ? 0.6 : k * 3.2;
         if (ud.flap.scale.y !== up) { ud.flap.scale.y = up; moved = true; }
@@ -821,17 +905,20 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       } else if (ud.rig) {
         const R = ud.rig, ph = R.ph;
         if (ud.lastT !== t) { ud.lastT = t; moved = true; }
-        if (p.moving) { // walking or jogging: the faster, the longer the stride, the more bounce and lean
-          const c = p.dist * 2.6, jog = Math.min(1, Math.max(0, (p.speed - 1.6) / 1.4)), st = Math.sin(c) * Math.min(R.reach, 0.5 + 0.3 * jog), arm = Math.sin(c) * (0.5 + 0.3 * jog) * (0.75 + 0.6 * jog);
-          R.legs[0].rotation.x = st; R.legs[1].rotation.x = -st; R.arms[0].rotation.x = -arm + 0.3 * jog; R.arms[1].rotation.x = arm + 0.3 * jog;
-          R.arms[0].rotation.z = R.lean[0]; R.arms[1].rotation.z = R.lean[1];
-          R.fig.position.y = Math.abs(Math.sin(c)) * (0.022 + 0.045 * jog); R.fig.rotation.z = Math.cos(c) * 0.018;
-          R.top.rotation.set(-(0.035 + 0.15 * jog), Math.sin(c) * (0.07 + 0.06 * jog), 0);
-          R.head.rotation.set(0.02 + 0.1 * jog, 0, 0);
-          if (R.loose) { R.lx = 0.05 * Math.sin(c * 2 + 0.9) - 0.07 * jog; R.lz = 0.055 * Math.sin(c + 0.9); } // loose hair bounces a beat behind each step, and trails when she runs
+        if (p.moving) { // walking or running (gait.js); the first and last moments blend with standing still
+          const v = p.speed / s, G = gait(p.step, v, stride), q = thingAt(th, t + 0.05), w = ease(Math.min(1, Math.hypot(q.x - p.x, q.z - p.z) / 0.05 / Math.min(1, p.speed * 0.7))), run = G.run, tw = Math.cos(p.step);
+          for (let i = 0; i < 2; i++) {
+            R.legs[i].rotation.x = G.thigh[i] * w; R.shins[i].rotation.x = -G.knee[i] * w; R.feet[i].rotation.x = G.ankle[i] * w;
+            R.arms[i].rotation.x = G.shoulder[i] * w; R.fores[i].rotation.x = 0.1 + (G.elbow[i] - 0.1) * w;
+R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R.fores[i].rotation.z = 0; // arms swing beside the skirt, not through it
+          }
+          R.fig.position.y = G.hips * w; R.fig.rotation.z = Math.sin(p.step) * 0.02 * w;
+          R.top.rotation.set(-(0.03 + 0.12 * run) * w, -tw * (0.06 + 0.1 * run) * w, 0); // shoulders turn against the hips
+          R.head.rotation.set((0.02 + 0.1 * run) * w, tw * (0.05 + 0.09 * run) * w, 0); // ...and the head stays looking ahead
+          if (R.loose) { R.lx = 0.05 * Math.sin(p.step * 2 + 0.9) - 0.07 * run; R.lz = 0.055 * Math.sin(p.step + 0.9); } // loose hair bounces a beat behind each step, and trails when she runs
         } else { // standing: breathing, shifting weight, arms that are never quite still, a look around now and then
           const br = Math.sin(t * 1.25 + ph);
-          R.legs[0].rotation.x = R.legs[1].rotation.x = 0;
+          for (let i = 0; i < 2; i++) { R.legs[i].rotation.x = R.shins[i].rotation.x = R.feet[i].rotation.x = R.fores[i].rotation.z = 0; R.fores[i].rotation.x = 0.1; }
           R.arms[0].rotation.x = 0.05 * Math.sin(t * 0.8 + ph); R.arms[1].rotation.x = 0.05 * Math.sin(t * 0.7 + ph + 2);
           R.arms[0].rotation.z = R.lean[0] - 0.03 * br; R.arms[1].rotation.z = R.lean[1] + 0.03 * br;
           R.fig.position.y = 0; R.fig.rotation.z = 0.022 * Math.sin(t * 0.43 + ph);
@@ -891,7 +978,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
         const L = 0.52, fx = (d / 2) * Math.sin(rel * DEG), fz = (d / 2) * Math.cos(rel * DEG);
         R.arms.forEach((arm, i) => {
           const sx = i ? 1 : -1, rz = Math.asin(Math.max(-0.9, Math.min(0.9, (fx - sx * 0.095) / L))), rx = Math.asin(Math.max(0, Math.min(0.99, fz / (L * Math.cos(rz)))));
-          arm.rotation.x += (rx + 0.05 * Math.sin(t * 1.1) - arm.rotation.x) * h; arm.rotation.z += (rz - arm.rotation.z) * h; // held hands swing a little, together
+          arm.rotation.x += (rx + 0.05 * Math.sin(t * 1.1) - arm.rotation.x) * h; arm.rotation.z += (rz - arm.rotation.z) * h; R.fores[i].rotation.x *= 1 - h; // held hands swing a little, together
         });
         R.top.rotation.x *= 1 - h; R.top.rotation.y *= 1 - h; R.top.rotation.z *= 1 - h;
       }
@@ -903,9 +990,75 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   let allThings = [], sceneNow = null;
   function cast() {
     lastThings = allThings.every((t) => inScene(t, sceneNow)) ? allThings : allThings.filter((t) => inScene(t, sceneNow));
-    for (const th of allThings) { const g = thingMeshes.get(th.id), on = inScene(th, sceneNow); if (g && g.visible !== on) { g.visible = on; renderer.shadowMap.needsUpdate = true; dirty = true; } }
+    for (const th of allThings) { const g = thingMeshes.get(th.id), on = inScene(th, sceneNow) || !!(fused && inScene(th, fused.from)); if (g && g.visible !== on) { g.visible = on; if (!on) hush(g.userData); renderer.shadowMap.needsUpdate = true; dirty = true; } }
   }
-  function setScene(id) { sceneNow = id; cast(); }
+  function setScene(id) { if (id === sceneNow && !allThings.length) return; sceneNow = id; cast(); }
+
+  // Two scenes melting into each other during one unbroken move: same place, same light, same camera. Only the people
+  // and props that differ need to change, so the set is drawn once and just those are faded, instead of drawing the
+  // whole picture twice. `from` is the scene being left, `k` runs from 0 to 1; fuse(null) ends it.
+  let fused = null;
+  const FADE = { out: 1, in: 0, mode: '' }, shade = { out: new THREE.MeshDepthMaterial({ alphaHash: true }), in: new THREE.MeshDepthMaterial({ alphaHash: true }) }, keep = {};
+  function fadeBefore(side) {
+    return (r, sc, cam, g, m) => {
+      if (!FADE.mode) return;
+      keep.c = m.colorWrite; keep.d = m.depthWrite; keep.f = m.depthFunc; keep.b = m.blending; keep.o = m.opacity; keep.s = m.blendSrc; keep.e = m.blendDst;
+      if (FADE.mode === 'hide') { m.colorWrite = false; m.depthWrite = false; } // there for its shadow only
+      else if (FADE.mode === 'depth') { m.colorWrite = false; m.depthWrite = !m.transparent; } // so that nobody shows through themselves
+      else if (FADE.mode === 'clear') { m.colorWrite = false; m.depthWrite = !m.transparent; m.depthFunc = THREE.AlwaysDepth; }
+      else if (m.transparent) m.opacity *= FADE[side];
+      else { m.blending = THREE.CustomBlending; m.blendSrc = THREE.ConstantAlphaFactor; m.blendDst = THREE.OneMinusConstantAlphaFactor; m.blendAlpha = Math.max(0.002, FADE[side]); } // never exactly 0: three.js takes that for "not set" and draws them solid
+    };
+  }
+  const fadeAfter = (r, sc, cam, g, m) => { if (FADE.mode) { m.colorWrite = keep.c; m.depthWrite = keep.d; m.depthFunc = keep.f; m.blending = keep.b; m.opacity = keep.o; m.blendSrc = keep.s; m.blendDst = keep.e; } };
+  const before = { out: fadeBefore('out'), in: fadeBefore('in') };
+  function fuse(from, k = 0) {
+    if (fused && (from === null || fused.from !== from || fused.to !== sceneNow)) {
+      for (const [side, list] of [['out', fused.out], ['in', fused.in]]) for (const g of list) g.traverse((m) => {
+        if (!m.isMesh) return;
+        m.layers.disable(side === 'out' ? 1 : 2); delete m.onBeforeRender; delete m.onAfterRender; if (m.customDepthMaterial === shade[side]) m.customDepthMaterial = undefined;
+      });
+      fused = null; cast(); renderer.shadowMap.needsUpdate = true; dirty = true;
+    }
+    if (from === null) return;
+    if (!fused) {
+      const was = allThings.filter((t) => inScene(t, from)), f = { from, to: sceneNow, was, out: [], in: [] };
+      for (const th of allThings) { const a = inScene(th, from), b = inScene(th, sceneNow), g = thingMeshes.get(th.id); if (g && a !== b) f[a ? 'out' : 'in'].push(g); }
+      for (const [side, list] of [['out', f.out], ['in', f.in]]) for (const g of list) g.traverse((m) => {
+        if (!m.isMesh) return;
+        m.layers.enable(side === 'out' ? 1 : 2); m.onBeforeRender = before[side]; m.onAfterRender = fadeAfter; if (m.castShadow && g.userData.kind !== 'tree') m.customDepthMaterial = shade[side];
+      });
+      fused = f; cast();
+    }
+    // the new faces come up over the old, and only then do the old ones go: nobody turns to glass on the way
+    FADE.in = ease(Math.min(1, k / 0.6)); FADE.out = 1 - ease(Math.max(0, (k - 0.4) / 0.6));
+    shade.in.opacity = FADE.in; shade.out.opacity = FADE.out;
+  }
+  // What the drone's camera sees, into the current frame.
+  function shoot() {
+    if (!fused) return renderer.render(scene, droneCam);
+    const gl = renderer.getContext(), auto = renderer.autoClear, pass = (layer, mode) => { FADE.mode = mode; droneCam.layers.set(layer); renderer.render(scene, droneCam); };
+    try {
+      FADE.mode = 'hide'; renderer.render(scene, droneCam);
+      renderer.autoClear = false;
+      pass(1, 'depth'); pass(1, 'fade');
+      gl.depthRange(1, 1); pass(1, 'clear'); gl.depthRange(0, 1); // forget where the old ones stood, so the new can be drawn over them
+      pass(2, 'depth'); pass(2, 'fade');
+    } finally { gl.depthRange(0, 1); FADE.mode = ''; droneCam.layers.set(0); renderer.autoClear = auto; }
+  }
+  // Before a film starts: draw everything in it once, out of sight, and prepare the sky's reflections for each hour, so
+  // that nothing has to be made at the moment of a cut.
+  function warm(hours) {
+    if (!cur) return;
+    for (const h of hours) { setTime(h, true); bakeEnv(); }
+    const seen = [], shown_ = [];
+    for (const g of thingMeshes.values()) { shown_.push([g, g.visible]); g.visible = true; g.traverse((m) => { if (m.isMesh && m.frustumCulled) { seen.push(m); m.frustumCulled = false; } }); }
+    renderer.shadowMap.needsUpdate = true;
+    vp({ x: 0, y: 0, w: 2, h: 2 }); renderer.render(scene, droneCam);
+    for (const m of seen) m.frustumCulled = true;
+    for (const [g, on] of shown_) g.visible = on;
+    renderer.shadowMap.needsUpdate = true; dirty = true;
+  }
 
   // Bring the 3D set in line with the project. Cheap to call often: it only touches what changed.
   function sync(project, shot, samples, issues, selection, t) {
@@ -920,7 +1073,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       if (!g) { g = buildThing(th); thingMeshes.set(th.id, g); thingGroup.add(g); renderer.shadowMap.needsUpdate = true; }
       if (g.userData.tint && g.userData.tint[0].material !== skin(th.color)) for (const m of g.userData.tint) m.material = skin(th.color);
     }
-    for (const [id, g] of thingMeshes) if (!seen.has(id)) { thingGroup.remove(g); thingMeshes.delete(id); renderer.shadowMap.needsUpdate = true; }
+    for (const [id, g] of thingMeshes) if (!seen.has(id)) { thingGroup.remove(g); if (g.userData.dust) dustGroup.remove(...g.userData.dust); thingMeshes.delete(id); renderer.shadowMap.needsUpdate = true; }
     cast(); placeThings(t);
     if (selection.at && !(dragging && gizmo.object === pad)) pad.position.set(selection.at.x, selection.at.y + 0.06, selection.at.z);
 
@@ -1026,6 +1179,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   // Put the drone and its camera where the flight says they are at time t.
   function setPose(pose, project, shot, a, t) {
     aspect = a;
+    if (fused) { const now = lastThings; lastThings = fused.was; placeThings(t, false); lastThings = now; } // the ones who are leaving carry on with what they were doing
     placeThings(t);
     drone.position.set(pose.x, pose.y, pose.z);
     drone.rotation.y = -pose.yaw * DEG;
@@ -1064,7 +1218,9 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   function drawDirector(r) {
     helpers.visible = true; gizmoObj.visible = !!gizmo.object;
     dirCam.aspect = r.w / r.h; dirCam.updateProjectionMatrix();
+    if (fused) for (const g of fused.out) g.visible = false; // from outside, only the new scene
     vp(r); renderer.render(scene, dirCam);
+    if (fused) for (const g of fused.out) g.visible = true;
   }
   function drawDrone(r) {
     vp(r); renderer.clear();
@@ -1072,7 +1228,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     if (h > r.h) { h = r.h; w = r.h * aspect; }
     const f = { x: Math.round(r.x + (r.w - w) / 2), y: Math.round(r.y + (r.h - h) / 2), w: Math.round(w), h: Math.round(h) };
     helpers.visible = false; gizmoObj.visible = false;
-    vp(f); renderer.render(scene, droneCam);
+    vp(f); shoot();
     lastDrone = f;
     const css = `${f.x},${f.y},${f.w},${f.h}`;
     if (frameEl && css !== lastFrame) {
@@ -1127,14 +1283,15 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
 
   // Called every animation frame; does nothing unless something changed.
   function render() {
-    orbit.update();
+    if (wheelLeft) glide();
+    if (orbit.update()) aboveGround();
     if (windOn) { wind.time.value = performance.now() / 1000; dirty = true; thingMeshes.forEach(breeze); } // wind is the one thing that redraws all the time
     if (!dirty || !cur) return false;
     dirty = false;
     if (envDirty) bakeEnv();
     if (capture) {
       helpers.visible = false; gizmoObj.visible = false;
-      vp({ x: 0, y: 0, w: capture.w, h: capture.h }); renderer.render(scene, droneCam);
+      vp({ x: 0, y: 0, w: capture.w, h: capture.h }); shoot();
       return true;
     }
     if (snaps.length) { takeSnap(snaps.shift()); if (snaps.length) dirty = true; }
@@ -1146,6 +1303,23 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   // Copy the drone camera's picture, as it is right now, onto a small canvas: for storyboard thumbnails and for
   // the outgoing picture of a dissolve. It draws one frame to do it, so it is only for moments, never every frame.
   let lastDrone = null;
+  // Draws the drone's picture for another moment (set up with setScene and setPose just before) into a canvas, without
+  // showing it. The next render() draws the real one over it. For dissolves, where both shots keep moving.
+  function echo(cv) {
+    if (!cur) return;
+    const x = cv.getContext('2d'), src = renderer.domElement;
+    if (capture) {
+      helpers.visible = false; gizmoObj.visible = false;
+      vp({ x: 0, y: 0, w: capture.w, h: capture.h }); renderer.render(scene, droneCam);
+      x.drawImage(src, 0, 0, cv.width, cv.height);
+    } else {
+      drawDrone({ x: 0, y: 0, w: W, h: H });
+      const k = src.width / W, w = Math.round(lastDrone.w * k), h = Math.round(lastDrone.h * k);
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+      x.drawImage(src, lastDrone.x * k, lastDrone.y * k, w, h, 0, 0, w, h);
+    }
+    dirty = true;
+  }
   function grab(cv) {
     dirty = true;
     if (!render() || !lastDrone) return false;
@@ -1204,10 +1378,58 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     T.y = Math.max(groundAt(T.x, T.z) + 0.3, T.y + groundAt(T.x, T.z) - g0 + v.u * sp * 0.6);
     roamBall.setFromVector3(nearOff);
     roamBall.theta -= v.yaw * 1.5 * dt;
-    roamBall.phi = Math.min(orbit.maxPolarAngle, Math.max(0.12, roamBall.phi + v.tilt * 1.1 * dt));
-    roamBall.radius = Math.min(orbit.maxDistance, Math.max(orbit.minDistance, dist * Math.exp(-v.zoom * 1.3 * dt)));
+    roamBall.phi = Math.min(HIGH, Math.max(LOW, roamBall.phi + v.tilt * 1.1 * dt));
     nearOff.setFromSpherical(roamBall);
     C.set(T.x + nearOff.x, T.y + nearOff.y, T.z + nearOff.z);
+    if (v.zoom) push(v.zoom * 1.5 * dt, groundAt);
+    aboveGround(groundAt);
+    dirty = true;
+  }
+  // Moves the Director's view along its line of sight; `f` is a share of the distance to what it looks at (over 0 is
+  // closer). There is no wall to run into: the point it turns about is carried along ahead, and near the ground the
+  // drop eases off while the rest of the movement goes on, so it skims along instead of stopping.
+  const CLOSE = 2, FLOOR = 0.7;
+  function push(f, groundAt = groundHere) {
+    const T = orbit.target, C = dirCam.position;
+    nearOff.copy(T).sub(C);
+    const r = nearOff.length() || 1; nearOff.divideScalar(r);
+    const s = f * Math.max(4, r);
+    if (s < 0) { const k = Math.max(s, r - orbit.maxDistance); C.addScaledVector(nearOff, Math.min(0, k)); aboveGround(groundAt); dirty = true; return; }
+    let dy = nearOff.y * s;
+    const room = Math.max(0, C.y - groundAt(C.x, C.z) - FLOOR);
+    if (dy < 0) dy = -room * (1 - Math.exp(dy / Math.max(0.01, room)));
+    C.x += nearOff.x * s; C.z += nearOff.z * s; C.y += dy;
+    C.y = Math.max(C.y, groundAt(C.x, C.z) + FLOOR);
+    // the point stays where it was until it is close, then moves on ahead; never below the ground
+    let d = Math.max(CLOSE, r - s);
+    if (nearOff.y < -0.02) d = Math.min(d, Math.max(0.35, (C.y - groundAt(C.x, C.z) - 0.3) / -nearOff.y));
+    T.copy(C).addScaledVector(nearOff, d);
+    dirty = true;
+  }
+  const groundHere = (x, z) => groundAt(x, z);
+  function aboveGround(ground = groundHere) { // lifts the whole view rather than letting it dip into a hill
+    const C = dirCam.position, up = ground(C.x, C.z) + FLOOR - C.y;
+    if (up > 1e-4) { C.y += up; orbit.target.y += up; dirty = true; }
+  }
+  // Dragging and scrolling on the small Director's view: the same movements as on the big one.
+  function turnBy(dx, dy) {
+    nearOff.copy(dirCam.position).sub(orbit.target); roamBall.setFromVector3(nearOff);
+    roamBall.theta -= dx; roamBall.phi = Math.min(HIGH, Math.max(LOW, roamBall.phi - dy));
+    nearOff.setFromSpherical(roamBall); dirCam.position.copy(orbit.target).add(nearOff); aboveGround(); dirty = true;
+  }
+  // The wheel asks for a movement; render() spreads it over the next moments so that it glides.
+  let wheelLeft = 0, wheelAt = 0;
+  function scroll(e) { wheelLeft = Math.min(1.5, Math.max(-1.5, wheelLeft - e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) * 0.0016)); wheelAt = performance.now(); dirty = true; }
+  el.addEventListener('wheel', (e) => {
+    if (e.target !== renderer.domElement || view !== 'director') return;
+    e.preventDefault(); e.stopPropagation(); // instead of OrbitControls' own zoom, which stops at the point it turns about
+    if (!dragging) scroll(e);
+  }, { capture: true, passive: false });
+  function glide() {
+    const now = performance.now(), k = 1 - Math.exp(-(now - wheelAt) / 70);
+    wheelAt = now;
+    push(wheelLeft * k); wheelLeft *= 1 - k;
+    if (Math.abs(wheelLeft) < 0.002) wheelLeft = 0;
     dirty = true;
   }
   const nearOff = new THREE.Vector3();
@@ -1220,5 +1442,5 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
 
   let windOn = false;
   const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
-  return { setScene, eye, measure, snapshot, grab, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, viewpoint, goTo, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  return { setScene, eye, measure, snapshot, grab, echo, turnBy, scroll, fuse, warm, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, viewpoint, goTo, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

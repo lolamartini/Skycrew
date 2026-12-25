@@ -102,18 +102,19 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
   // The controller is only asked once one has shown itself, and always uses the game-style sticks: this is a view, not a drone.
   const rv = { f: 0, r: 0, u: 0, yaw: 0, tilt: 0, zoom: 0, fast: false };
   window.addEventListener('gamepadconnected', () => { padKnown = true; });
-  function roam(dt) {
-    let f = k('KeyW', 'KeyS'), r = k('KeyD', 'KeyA'), u = k('KeyR', 'KeyC'), yaw = k('KeyE', 'KeyQ'), tilt = 0, zoom = 0;
+  function roam(dt, padOnly) { // padOnly: the letters are busy with something else
+    const on = padOnly ? 0 : 1;
+    let f = on * k('KeyW', 'KeyS'), r = on * k('KeyD', 'KeyA'), u = on * k('KeyR', 'KeyC'), yaw = on * k('KeyE', 'KeyQ'), tilt = 0, zoom = 0;
     const p = padKnown ? pad() : null;
     if (p) {
       const b = p.buttons.map((x) => x.value || (x.pressed ? 1 : 0));
       const c = settings(), m = sens(c.move), l = sens(c.look);
       r += dead(p.axes[0]) * m; f -= dead(p.axes[1]) * m; yaw += dead(p.axes[2]) * l; tilt += (c.invertY ? 1 : -1) * dead(p.axes[3]) * l;
-      u += (b[5] || 0) - (b[4] || 0); zoom += (squeeze(b[7]) - squeeze(b[6])) * sens(c.zoom);
+      u += (b[5] || 0) - (b[4] || 0); zoom += ((b[7] || 0) - (b[6] || 0)) * sens(c.zoom); // evenly, from the first touch: this is travelling, not a lens
     }
-    const ease = Math.min(1, dt * 7), want = [f, r, u, yaw, tilt, zoom], keys = ['f', 'r', 'u', 'yaw', 'tilt', 'zoom'];
+    const ease = Math.min(1, dt * 7), glide = Math.min(1, dt * 4.5), want = [f, r, u, yaw, tilt, zoom], keys = ['f', 'r', 'u', 'yaw', 'tilt', 'zoom'];
     let any = 0;
-    for (let i = 0; i < 6; i++) { const w = clamp(want[i], -2, 2); rv[keys[i]] += (w - rv[keys[i]]) * ease; if (Math.abs(rv[keys[i]]) < 0.004 && !w) rv[keys[i]] = 0; any += Math.abs(rv[keys[i]]); }
+    for (let i = 0; i < 6; i++) { const w = clamp(want[i], -2, 2); rv[keys[i]] += (w - rv[keys[i]]) * (i === 5 ? glide : ease); if (Math.abs(rv[keys[i]]) < 0.004 && !w) rv[keys[i]] = 0; any += Math.abs(rv[keys[i]]); }
     rv.fast = held.has('ShiftLeft') || held.has('ShiftRight');
     return any ? rv : null;
   }

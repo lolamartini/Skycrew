@@ -25,7 +25,8 @@ Three promises shape every decision:
 - The **set** is made of things: people, trees, buildings. Positions are in metres from the take-off point.
 - A **shot** is a list of **keyframes**. A keyframe says: at this time, the drone is here, facing this way, camera
   tilted this much, zoomed this far. A shot can also **lock the camera** onto one thing on the set.
-- Between keyframes Skycrew flies a smooth curve (cubic Hermite with Catmull-Rom tangents) that starts and ends at rest,
+- Between keyframes Skycrew flies a smooth curve (cubic Hermite with Catmull-Rom tangents) that starts and ends at rest
+  (unless the shot's `roll` says it is already moving at its start or end),
   because real aircraft can't start or stop instantly.
 
 Coordinates: `x` east, `y` up, `z` south, in metres. Heading is compass degrees (0 = north). Tilt is 0 level,
@@ -42,6 +43,8 @@ web/
   js/presets.js     ready-made camera moves
   js/film.js        scenes, the order of shots, transitions and what lies over the picture while a film plays
   js/demo.js        the example film, "Home before dark"
+  js/examples.js    the example gallery, and "The Shade Tree"
+  js/gait.js        how people walk and run (knees, elbows, planted feet)
   js/exporters.js   drone adapters (Skycrew flight plan, MAVLink waypoints, CSV)
   js/hair.js        hairstyles for the people on set, sculpted from a scalp, locks, buns, plaits and ribbons
   js/trees.js       trees grown from a recipe: bark-covered trunk and branches, foliage made of generated leaf and needle pictures
@@ -76,7 +79,7 @@ Speed is a design goal, not a later optimisation.
 - **Shared shapes and materials.** Ten trees are ten positions, not ten copies of a tree.
 - **Reused buffers.** The path line updates in place and only reallocates when a shot gets longer.
 - **Shadows on demand.** The shadow map is redrawn only when something on the set moves.
-- **Pictures only when asked.** The film board's thumbnails and the outgoing picture of a dissolve are single
+- **Pictures only when asked.** The film board's thumbnails are single
   frames copied from the drone view, one at a time, and kept until the shot changes. Fades and title cards are
   plain page elements over the picture, touched only while a film plays.
 - **Cheap edits.** While you drag, only the current shot is recomputed and no lists are rebuilt; everything else
@@ -302,7 +305,7 @@ Follow move; whole-film playback; recorded flights keep their original recording
 transitions; title cards; planned routes for people, cars, birds, bees and models (pauses, speeds, heights, loops);
 the story clock; people with hair, skin and glasses; a cabin with lit windows; and a story as the example film.
 
-Honest limits of 0.4: a dissolve melts from a still of the outgoing shot rather than playing both shots at once;
+Honest limits of 0.4: a dissolve melted from a still of the outgoing shot (since 2026-12-25 both shots play);
 people move by simple rules (a walk, a jog, an idle sway, a turn of the head, joined hands), not by animation you
 can edit, and they have no elbows or knees; the cabin door opens by itself for anyone near it (it cannot be set by hand); the cabin has a furnished room, but the flight check still treats the cabin as one solid box, so a shot from indoors is flagged; transitions and title cards are for the preview and are not part
 of any drone file; a scene changes the light and who is on set, but not the location.
@@ -369,3 +372,45 @@ scouting; shared projects.
 - Cutting a shot makes the drone ease to a stop at the cut, and walking subjects restart in the second part.
 - Wind moves the trees but not their shadows.
 - A desktop tool. It opens on a phone but is not designed for one yet.
+
+## Shots that begin or end on the move, and "The Shade Tree" (2026-12-25)
+
+`shot.roll = { in, out }` lets a shot begin or end at speed (Starts and Ends in the shot panel); absent means at rest,
+as before. `wholeFlight` in `path.js` adds what a real drone then needs: a straight run-up from a standstill and a
+straight run-out, both gentle for the chosen drone. The flight check looks at them and every export includes them. The
+flight-plan file says which part is for the film (`film`); the CSV and MAVLink files do not, so the extra seconds are
+simply trimmed in the edit. "Cut into two shots here" now flies straight through the cut.
+
+"The Shade Tree" is one continuous path (`FLIGHT` in `examples.js`) divided over six scenes. The first version cut hard
+between the years, and Lola's recording of it (a steady 30 frames a second, no hitch over 61 ms) showed why it felt
+jerky: the camera was continuous but the picture was not. The tree doubled in size, the light jumped by hours and people
+changed places, all in one frame. So now:
+
+- One tree grows through the film: `thing.grow = { to, start, time }` on the story clock, read with `sizeAt` (`path.js`).
+- The sun travels: a scene may have `until`, the hour at its end; `hourAt` (`film.js`) gives the hour at any moment.
+- People keep their places by the tree and melt from one age to the next.
+- Dissolves are live: `melt` (`app.js`) draws the outgoing shot a moment past its end into the ghost layer
+  (`stage.echo`). When two shots are `joined` (same place, both moving) both are drawn from the very same camera. This
+  costs a second drawing for as long as the dissolve lasts, and applies to every film and to saved videos.
+- Lola's second recording showed the price: the picture fell from about 30 to about 20 a second in every blend. So when
+  two joined shots also share the moment of the story and the light, `stage.fuse(from, k)` does it instead: the set is
+  drawn once and only the people and props that differ are drawn over it, faded (`shoot`; `FADE`, `shade` for their
+  shadows). In the headless browser such a frame now takes as long as an ordinary one (it was 2.5 to 3 times). The old way
+  remains for other dissolves ("Home before dark" has some). `quickCut` updates the panels one a frame, and `warm` draws
+  everything once before a film starts, so nothing is built at a cut.
+- People have knees, elbows and ankles, and a stride of their own (`gait.js`, pure): a planted foot stays where it was put,
+  the hips ride at a set height and the knee bends to fit. `thingAt().step` is how far through the stride they are, so
+  the rhythm carries on evenly when the pace changes.
+
+"The Getaway" is the opposite of "The Shade Tree": nine short shots of one continuous chase, all on one story clock, so
+both cars carry on across every cut. The flight check passes for the generic cinema drone, but filming real moving cars
+this close is a job for a closed set and a professional crew; nobody has flown it. Cars can have an open top
+(`thing.open`), a driver (`thing.rider`, a person's look) and a cat beside them (`thing.cat`); only the roof has a
+control in the app so far. In the desert, cars throw up dust: at most 22 soft puffs a car, worked out from the time
+alone like every other pose, so scrubbing and recording show the same dust.
+
+### Moving the Director's view
+
+Every way of moving in (wheel, triggers) goes through `push` in `stage.js`. The point the view turns about is carried
+along ahead, so there is no distance at which moving in stops. Near the ground only the downward part eases off, so the
+view skims along instead of stopping. The same movements work while a film plays, on the big or the small Director's view.

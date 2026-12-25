@@ -1,7 +1,7 @@
 // Drone adapters: each one turns a Skycrew shot into a file some drone software understands.
 // To support another drone, add an object to ADAPTERS with the same shape. See docs/ADAPTERS.md.
 
-import { sampleShot, toENU, toLatLon, dirFromYawPitch, aimAt, takeoffOf, tripOf } from './path.js';
+import { sampleShot, wholeFlight, toENU, toLatLon, dirFromYawPitch, aimAt, takeoffOf, tripOf } from './path.js';
 import { aspectOf, shotDuration, forScene } from './model.js';
 
 const r = (v, d = 2) => Number(v.toFixed(d));
@@ -20,13 +20,15 @@ export function takeoffOnMap(project, T = takeoffOf(project)) {
 // One shot in the open Skycrew flight plan form (docs/FLIGHT-PLAN-FORMAT.md).
 export function planShot(project, shot, rate = 10) {
   const T = takeoffOf(project), map = fromTakeoff(T);
-  const target = shot.lookAt && project.things.find((t) => t.id === shot.lookAt), list = sampleShot(shot, project.things, 1 / rate);
-  const aim = target ? aimAt(target, shot.clock || 0) : null, moving = !!(target && target.walk && target.walk.length);
+  const target = shot.lookAt && project.things.find((t) => t.id === shot.lookAt), { samples: list, pre, post } = wholeFlight(shot, project.things, project.drone.maxAccel, 1 / rate);
+  const aim = target ? aimAt(target, (shot.clock || 0) - pre) : null, moving = !!(target && target.walk && target.walk.length);
   return {
-    name: shot.name, scene: (project.scenes || []).find((q) => q.id === shot.scene)?.name ?? null, duration: r(shotDuration(shot)), sampleRate: rate,
+    name: shot.name, scene: (project.scenes || []).find((q) => q.id === shot.scene)?.name ?? null, duration: r(list[list.length - 1]?.t || 0), sampleRate: rate,
+    ...(pre || post ? { film: { from: r(pre), to: r(pre + shotDuration(shot)) } } : {}), // the drone gets up to speed before, and slows down after
+   
     travelHeight: r(tripOf(forScene(project, shot.scene), shot, list).height - T.y, 1),
     lookAt: aim ? { name: target.name, moving, centred: !shot.place, ...map(aim) } : null,
-    keyframes: shot.keys.map((k) => ({ t: k.t, ...map(k), focal35: k.focal })),
+    keyframes: shot.keys.map((k) => ({ t: r(k.t + pre), ...map(k), focal35: k.focal })),
     samples: list.map((s) => {
       const d = dirFromYawPitch(s.yaw, s.pitch);
       return { t: r(s.t), ...map(s), heading: r(s.yaw, 1), gimbalPitch: r(s.pitch, 1), focal35: r(s.focal, 1),
@@ -64,7 +66,7 @@ export const ADAPTERS = [
     run(project, shot) {
       const home = project.settings.home, T = takeoffOf(project), pad = takeoffOnMap(project, T);
       const target = shot.lookAt && project.things.find((t) => t.id === shot.lookAt);
-      const samples = sampleShot(shot, project.things, 1), high = tripOf(forScene(project, shot.scene), shot, sampleShot(shot, project.things)).height;
+      const { samples } = wholeFlight(shot, project.things, project.drone.maxAccel, 1), high = tripOf(forScene(project, shot.scene), shot, sampleShot(shot, project.things)).height;
       const cruise = Math.min(5, project.drone.maxSpeed);
       const rows = [];
       // index, current, frame (0 = absolute, 3 = height above home), command, p1..p4, lat, lon, alt, autocontinue

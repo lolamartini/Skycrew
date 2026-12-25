@@ -51,7 +51,7 @@ export function demoFilm() {
   cat.walk[0].wait = r2(HOME + 7.5 - cat.delay - routeOf(cat).arrive[0]); // she sets off at Mira's heels, so the door is still open for her
   add('block', 'Cabin', -56, -14, { turn: 270 }); // its porch and door face east, across the meadow
   add('tree', 'Pine by the cabin', -65, -5, { size: 1.5 }); add('tree', 'Pine behind the cabin', -63, -25, { size: 1.2 });
-  add('tree', 'Lone pine', 16, -11, { size: 0.8 }); add('tree', 'Young pine', 3.5, -17.5, { size: 0.9 }); add('tree', 'South pine', -24, 16, { size: 1.1 });
+  add('tree', 'Lone pine', 16, -11, { size: 0.55 }); add('tree', 'Young pine', 3.5, -17.5, { size: 0.9 }); add('tree', 'South pine', -24, 16, { size: 1.1 });
 
   // ---- scenes
   const scene = (name, time, title = false) => { const s = { id: uid(), name, time, title }; p.scenes.push(s); return s.id; };
@@ -74,29 +74,32 @@ export function demoFilm() {
     return K(t, x, z, up, focal, yaw, pitch);
   });
 
+  // Most shots begin and end with the drone already moving, so each cut lands mid-move and nothing hangs.
+  const both = { in: true, out: true }, out = { in: false, out: true }, into = { in: true, out: false }, rolling = (sh, roll) => { sh.roll = roll; return sh; };
+
   // I. The last of the light
-  shot(light, 'A bumblebee', 0, along(bee, 0, 9, 3, (q) => [q.x - 1.4, q.z - 3.6, 1.35, 70]), bee, { kind: 'fade', time: 2 });
-  shot(light, 'Mira', 9, [K(0, 59.6, 17.6, 1.45, 50), K(3.5, 58.4, 19.2, 1.55, 55), K(7, 58, 20.7, 1.65, 60)], mira);
-  shot(light, 'How far it is', 16, [K(0, 68.6, 23.6, 2.3, 24, 287, -3), K(3.8, 70.3, 24.2, 5.5, 24, 287, -14), K(10.5, 70.9, 24.4, 26, 24, 287, -13)]);
+  rolling(shot(light, 'A bumblebee', 2.5, along(bee, 2.5, 5.5, 3, (q) => [q.x - 1.4, q.z - 3.6, 1.35, 70]), bee, { kind: 'fade', time: 1.2 }), out);
+  rolling(shot(light, 'Mira', 10, [K(0, 59.9, 17.4, 1.45, 48), K(2, 59, 18.9, 1.55, 54), K(4, 58.6, 20.4, 1.65, 60)], mira), both);
+  rolling(shot(light, 'How far it is', 16, [K(0, 68.6, 23.6, 2.3, 24, 287, -4), K(2.5, 69.6, 24, 7, 24, 287, -13), K(6.5, 70.9, 24.4, 23, 24, 287, -13)]), both);
 
   // II. Run
   const pass = thingAt(mira, 35.4); // low in the grass beside her path: she comes towards us, breaks into a run, and is gone
-  shot(run, 'Setting off', 30, [K(0, pass.x + 1.3, pass.z + 4.1, 1.05, 28), K(8, pass.x + 0.3, pass.z + 3.8, 1.3, 28)], mira, { kind: 'dissolve', time: 1.6 });
-  shot(run, 'Into the sun', 38, along(mira, 38, 7, 4, (q, d, s) => [q.x - d.x * 6.2, q.z - d.z * 6.2, 1.3 + 0.9 * s, 24]), mira);
-  shot(run, 'Between the pines', 45, along(mira, 45, 7, 2, (q, d) => [q.x - d.z * 23, q.z + d.x * 23, 1.7, 70]), mira);
-  shot(run, 'Nearly there', 52, along(mira, 52, 7, 4, (q, d, s) => [q.x + d.x * (16 - 9 * s), q.z + d.z * (16 - 9 * s), 1.6 + 1.6 * s, 35 + 15 * s]), mira);
+  rolling(shot(run, 'Setting off', 32.6, [K(0, pass.x + 1.3, pass.z + 4.1, 1.05, 28), K(4.8, pass.x + 0.3, pass.z + 3.8, 1.3, 28)], mira, { kind: 'dissolve', time: 0.8 }), both);
+  rolling(shot(run, 'Into the sun', 38, along(mira, 38, 4.5, 3, (q, d, s) => [q.x - d.x * 6.2, q.z - d.z * 6.2, 1.3 + 0.9 * s, 24]), mira), both);
+  rolling(shot(run, 'Between the pines', 46.6, along(mira, 46.6, 4.5, 2, (q, d) => [q.x - d.z * 23, q.z + d.x * 23, 1.7, 70]), mira), both);
+  rolling(shot(run, 'Nearly there', 53.5, along(mira, 53.5, 4.5, 3, (q, d, s) => [q.x + d.x * (15 - 8 * s), q.z + d.z * (15 - 8 * s), 1.6 + 1.4 * s, 35 + 15 * s]), mira), both);
 
   // III. Someone waiting
   const from = (c, bearing, dist) => [c.x + Math.sin(bearing * DEG) * dist, c.z - Math.cos(bearing * DEG) * dist];
-  shot(waiting, 'Sam', 54, [0, 1, 2, 3, 4].map((i) => K(1.5 * i, ...from(sam, 98, 5 + 2.4 * i), 1.75, 24 + 11.5 * i)), sam);
-  shot(waiting, 'The last steps', 62, [K(0, -53.6, -5.4, 2.0, 40), K(5, -53.1, -5.2, 1.95, 40), K(10, -52.6, -5.0, 1.9, 42)], mira);
+  rolling(shot(waiting, 'Sam', 56, [0, 1, 2, 3, 4].map((i) => K(1.15 * i, ...from(sam, 98, 5 + 2.4 * i), 1.75, 24 + 11.5 * i)), sam), both);
+  rolling(shot(waiting, 'The last steps', 66, [K(0, -52.6, -2.2, 1.9, 38), K(3, -51.8, -2.5, 1.85, 40), K(6, -50.9, -2.8, 1.8, 43)], mira), both);
   const m1 = thingAt(mira, 74), s1 = thingAt(sam, 74), met = { x: (m1.x + s1.x) / 2, z: (m1.z + s1.z) / 2 }, mid = (k) => { const yp = yawPitchTo(k, { x: met.x, y: ground(met.x, met.z) + 1.25, z: met.z }); k.yaw = r2(yp.yaw); k.pitch = r2(yp.pitch); return k; };
-  shot(waiting, 'Home', 74, [0, 1, 2, 3, 4].map((i) => mid(K(3.5 * i, ...from(met, 222 - 19 * i, 5.6 - 0.25 * i), 1.5 + 0.08 * i, 50))), null, { kind: 'dissolve', time: 1.2 });
+  rolling(shot(waiting, 'Home', 75, [0, 1, 2, 3, 4].map((i) => mid(K(2 * i, ...from(met, 218 - 17 * i, 5.6 - 0.25 * i), 1.5 + 0.08 * i, 50))), null, { kind: 'dissolve', time: 0.8 }), both).watch = mira.id;
 
   // IV. Before dark
-  shot(dark, 'Home, too', 91, along(bee, 91, 8.5, 4, (q, d, s) => [q.x - 1.5 - 0.4 * s, q.z + 3.4, 0.9 + q.y * 0.7, 70]), bee, { kind: 'fade', time: 2 });
-  shot(dark, 'Before dark', 104, [K(0, -41, -6, 1.9, 24, 288, -3), K(9.5, -37.4, -4.8, 2.7, 24, 288, -3.5), K(16, -21, 0.5, 11, 24, 288, -6), K(24, 36, 19, 32, 24, 288, -9)], null, { kind: 'dissolve', time: 1.5 });
-  p.settings.ending = { kind: 'fade', time: 3 };
+  rolling(shot(dark, 'Home, too', 93, along(bee, 93, 5.5, 3, (q, d, s) => [q.x - 1.5 - 0.4 * s, q.z + 3.4, 0.9 + q.y * 0.7, 70]), bee, { kind: 'fade', time: 1 }), both);
+  rolling(shot(dark, 'Before dark', 106, [K(0, -41, -6, 1.9, 24, 288, -3), K(6.5, -37.6, -4.9, 2.7, 24, 288, -3.5), K(11.5, -21, 0.5, 10, 24, 288, -6), K(17, 15, 12, 24, 24, 288, -9)], null, { kind: 'dissolve', time: 1 }), into);
+  p.settings.ending = { kind: 'fade', time: 2.2 };
   return p;
 }
 

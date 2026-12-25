@@ -21,10 +21,11 @@
   <button id="undo" class="icon" title="Undo (Ctrl+Z)">↶</button>
   <button id="redo" class="icon" title="Redo (Ctrl+Y)">↷</button>
   <button id="keys" class="icon" title="The keyboard and controller, at a glance (?)">?</button>
-  <button id="new">New</button>
+  <button id="examples" title="Example films to watch or take apart">Examples</button>
+  <button id="new" title="Start a new film, or open an example">New</button>
   <button id="open">Open</button>
   <button id="save">Save</button>
-  <button id="export" class="primary" title="Export for drone">Export<span class="wide"> for drone</span></button>
+  <button id="export" class="primary" title="Save the film as a video, or make files for the drone">Export</button>
   <input id="file" type="file" accept=".json,application/json" hidden>
   <input id="logfile" type="file" accept=".csv,.txt,text/csv" hidden>
   <input id="modelfile" type="file" accept=".glb,.gltf,model/gltf-binary" hidden>
@@ -76,9 +77,10 @@
       <span id="fb-time">0:00 / 0:00</span>
       <div id="fb-track" title="Click or drag to move through the film"><div id="fb-scenes"></div><i id="fb-fill"></i></div>
       <button data-fb="pip" title="Show or hide the small Director's view while the film plays (D)">◰</button>
+      <button data-fb="swap" title="Swap the pictures: watch from the Director's view, with the film in the small one. Drag, scroll or W A S D to move about (V)">⇄</button>
       <button data-fb="near" title="Keep the Director's view close to the person each shot is about (N)">◎</button>
       <button data-fb="full" title="Full screen on and off (the film keeps its place)">⛶</button>
-      <button data-fb="close" title="Back to planning (Esc)">✕</button>
+      <button data-fb="close" title="Stop the film and go back to editing (Esc)">✎ <span class="wide">Edit</span></button>
     </div>
   </section>
 
@@ -95,7 +97,7 @@
     <button id="fullscreen" title="Play the film filling the screen, from where you are. Leaving full screen keeps your place.">⛶ Full screen</button>
     <button id="add-key" title="Add a keyframe at this moment (K)">＋ Keyframe</button>
     <button id="board-toggle" title="Show or hide the storyboard: a picture of every shot">▦ Storyboard</button>
-    <button id="video" title="Save the film preview as a video file">🎞 Video</button>
+    <button id="video" title="Save the film as a video file (MP4 where the browser can)">🎞 Save as video</button>
     <button id="record" class="rec" hidden>● Record flight</button>
     <span id="pad-tools" hidden>
       <label class="padpick">Controller <select id="pad-layout" title="How the sticks work"></select></label>

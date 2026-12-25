@@ -34,6 +34,21 @@ export function tidyFilm(p) {
 export const sceneShots = (p, sceneId) => p.shots.filter((s) => s.scene === sceneId);
 export const sceneOf = (p, shot) => p.scenes.find((s) => s.id === (shot && shot.scene)) || p.scenes[0];
 export const sceneDuration = (p, sceneId) => sceneShots(p, sceneId).reduce((n, s) => n + shotDuration(s), 0);
+// The hour at a moment of a shot. A scene has one light, unless `until` says where it has moved to by the scene's end:
+// then the sun travels evenly through the scene, across its cuts.
+export function hourAt(p, shot, t = 0) {
+  const sc = sceneOf(p, shot);
+  if (!Number.isFinite(sc.until) || !shot) return sc.time;
+  let before = 0, total = 0;
+  for (const s of p.shots) if (s.scene === sc.id) { if (s === shot) before = total; total += shotDuration(s); }
+  return sc.time + (sc.until - sc.time) * clamp((before + t) / (total || 1), 0, 1);
+}
+// Does a shot pick up exactly where the one before left off, with the drone still moving? Then the two are one move.
+export function joined(a, b) {
+  if (!a || !b || !(a.roll && a.roll.out && b.roll && b.roll.in) || !a.keys.length || !b.keys.length) return false;
+  const p = a.keys[a.keys.length - 1], q = b.keys[0];
+  return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < 0.05 && Math.abs(p.pitch - q.pitch) < 0.5 && Math.abs(((p.yaw - q.yaw + 540) % 360) - 180) < 0.5;
+}
 export const filmDuration = (p) => p.shots.reduce((n, s) => n + shotDuration(s), 0);
 
 // The transition into a shot, with sensible limits. Nothing can dissolve into the very first shot of a film,

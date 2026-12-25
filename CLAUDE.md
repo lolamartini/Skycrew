@@ -10,7 +10,7 @@ plainly what you couldn't test. Lola uses she/her.
 
 - `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
-- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `examples.js`, `gait.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
 - `stage.js` does all the drawing; `trees.js` and `hair.js` make shapes for it and are the only other files that use three.js. For `stage.js`: Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
@@ -37,7 +37,42 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-25, latest: everything from the audit, and the controller settings)
+## Status (2026-12-25, latest: looser Plan triggers, shots on the move, the example gallery)
+
+Lola found L2/R2 stiff and limited in Plan, and asked for example films, starting with one new cinematic 30 s film.
+
+- Plan triggers: no resistance (`feelFor` is for Fly only), even response, and `stage.roam` carries the point along
+  within 9 m instead of stopping at 3 m.
+- `shot.roll = { in, out }` and `wholeFlight` (`path.js`): see the end of DESIGN.md. Use `wholeFlight`, not
+  `sampleShot`, for anything a real drone will fly. `splitAt` keeps the drone moving through the cut.
+- `examples.js` (pure): `EXAMPLES` (the gallery in New: Open and Watch) and `shadeTree()`. Change `FLIGHT` or the cast,
+  then rerun the tests: they check every shot of every example, and the joins.
+- Set trees have `style` ('round' is Leafy) and `variant`; the sky's reflections are kept for eight hours of the day
+  (`envs` in `stage.js`), so a second pass through a film's cuts does not rebuild them.
+- Lola then asked for "Home before dark" to be updated and a third example. The first is recut from 118 to 75 s: every
+  shot trimmed, most with `roll` so nothing stops at a cut; "The last steps" moved so Sam no longer hides Mira; the Lone
+  pine is smaller (the wipe must stay under 0.4 s or the view check complains). The film saved in her browser is the old
+  cut until she opens it again from New.
+- "The Getaway" (`getaway()` in `examples.js`): desert, two cars, a cat. New car shape (`carShapes` in `stage.js`), with
+  `thing.open` / `rider` / `cat`, and dust in the desert (`dust`, `PUFFS`).
+- Lola recorded "The Shade Tree" and found it "not as smooth as you described it" (she loves the chase, and the couples
+  holding hands in every example: keep both). Now: `thing.grow`/`sizeAt`, `scene.until`/`hourAt`, live dissolves (`melt`,
+  `stage.echo`, `joined`), a calmer orbit, people who keep their places. See the end of DESIGN.md. Controls: "The light
+  moves during the scene" in the Scene panel; `grow` has no control yet.
+- She could not find MP4 export or the examples: video is now first in Export, on the Film board and under the picture
+  ("Save as video"); an Examples button in the top bar (hidden under 1000 px, where New has them).
+- Second round (two recordings from her computer): blends fell from ~30 to ~20 pictures a second, and "Mira looks really
+  silly while running" (stiff legs, slow steps). Now `stage.fuse` (one drawing in a blend), `quickCut`, `warm`, and
+  `gait.js` with knees, elbows and ankles (`rig.shins`, `fores`, `feet`). three.js ignores `blendAlpha` 0: keep it above 0.
+- Third round (Lola: "Overall loving it!", four bugs): the Director's view can be moved during a film, big (V, `swapFilm`)
+  or small (drag and scroll on `#pip`, `stage.turnBy`/`scroll`; the controller too). `filmFrom` brings the view from before
+  the film back however it is left; Plan, Fly, "✎ Edit" and Esc all leave it. Letters walk the view only when it is the big
+  one (`roam(dt, padOnly)`). `G.wide` in `gait.js` holds the arms clear of the dress (a test measures it). `push` in
+  `stage.js` replaces OrbitControls' wheel zoom: no wall at the turning point, and near the ground it skims along.
+- 160 lines pass. Looked at as stills, and blend frames timed in the headless browser only. **Not tested: motion at real speed, the triggers in Plan on her DualSense,
+  a real drone, drawing speed with the dust, the hitch at each cut on her computer the first time the film plays.**
+
+## Earlier: everything from the audit, and the controller settings (2026-12-25)
 
 Lola asked for an audit, then for all of its suggestions, plus controller sensitivity and better use of the DualSense
 triggers, with a free hand on design. 145 lines on `tests.html` pass.
@@ -243,7 +278,7 @@ video, cabin, people and hair work; Lola then asked for main to be merged in. Th
 - Not tested: on Lola's computer or any real GPU (speed with the new people and props is unknown), dragging shots
   with a real mouse (done with the test driver's drag), dragging a flying point's height arrow, wind with the new
   props, 9:16 frames on the board, a real controller, a real controller.
-- Known limits, also in DESIGN.md: dissolves melt from a still; a scene cannot change location; the bee is drawn about fifteen times life size on purpose.
+- Known limits, also in DESIGN.md: a scene cannot change location; the bee is drawn about fifteen times life size on purpose.
 
 ## Earlier status (2026-12-23, after 0.3; built in a cloud session, not on Lola's PC)
 

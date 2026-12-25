@@ -30,9 +30,9 @@ export function triggerReport(left, right, size = 47) {
 
 // What the triggers should feel like now. Flying: a spring that stiffens the further you squeeze, so a slow zoom is
 // easy to hold, and a rattle when the lens has reached its end. A lens that cannot zoom gives a hard stop.
-const SPRING = { zones: [0, 1, 1, 2, 2, 3, 4, 5, 6, 7] }, STOP = { zones: [0, 0, 5, 5, 5, 5, 5, 5, 5, 5], shake: 28 }, WALL = { zones: [0, 8, 8, 8, 8, 8, 8, 8, 8, 8] }, SOFT = { zones: [0, 1, 1, 1, 1, 2, 2, 2, 3, 3] };
+const SPRING = { zones: [0, 1, 1, 2, 2, 3, 4, 5, 6, 7] }, STOP = { zones: [0, 0, 5, 5, 5, 5, 5, 5, 5, 5], shake: 28 }, WALL = { zones: [0, 8, 8, 8, 8, 8, 8, 8, 8, 8] };
 export function feelFor(mode, focal, drone) {
-  if (mode === 'plan') return { left: SOFT, right: SOFT, id: 'plan' };
+  // Planning: nothing to push against. The triggers carry the Director's view along, and that should flow.
   if (mode !== 'fly') return { left: null, right: null, id: 'off' };
   if (drone.focalMin >= drone.focalMax) return { left: WALL, right: WALL, id: 'fixed' };
   const wide = focal <= drone.focalMin + 0.05, long = focal >= drone.focalMax - 0.05;

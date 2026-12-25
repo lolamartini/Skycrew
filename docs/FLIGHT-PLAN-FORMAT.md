@@ -65,6 +65,9 @@ tilted and zoomed, ten times a second. A player's job is to follow that path aga
 ## Advice for players
 
 - Interpolate linearly between samples; at 10 Hz the error is millimetres at film speeds.
-- Fly to the first sample and hover before starting the clock. Shots start and end at rest.
+- Fly to the first sample and hover before starting the clock. The samples start and end at rest.
+- A shot marked as already moving at its start or end has a `film` field, `{ "from", "to" }` in seconds: the part meant
+  for the film. The samples before it are a straight run-up, and those after it a straight run-out. `duration` and the
+  keyframe times count from the start of the run-up. Without `film`, the whole flight is the shot.
 - Refuse a plan that breaks your own limits, whatever `drone` says.
 - Each shot is independent. Getting from the end of one shot to the start of the next is the player's (or pilot's) job; `travelHeight` is there to help.

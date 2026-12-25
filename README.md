@@ -14,9 +14,11 @@ the drone's camera will see, fly it yourself with a game controller if you like,
 - **Choose a location and a light**: an alpine valley with a lake and snowy peaks, a red desert canyon, or an island
   coast, each under a real sky with clouds. Slide the time of day from dawn through golden hour to dusk and the
   sun, shadows and colours follow.
-- **Start from a story**: Skycrew opens with a two-minute example film, "Home before dark": four scenes and twelve
+- **Start from a story**: Skycrew opens with a 75-second example film, "Home before dark": four scenes and twelve
   shots about getting home before the light goes, told only with the camera. Take it apart to see how it is made.
-  (New → "The example film" brings it back.)
+  (New → "Home before dark" brings it back.) New also has "The Shade Tree": thirty seconds, sixty years, and one camera
+  move that never breaks, though every cut jumps years ahead. And "The Getaway": a 42-second car chase across the desert,
+  cut fast from every angle, with a good reason behind it.
 - **Work in scenes**: a film is a row of scene tabs. Each scene is a bundle of shots with its own name and its own
   light, so one scene can be golden hour and the next blue hour.
 - **See the whole film**: the Film tab is a board with every scene and a small picture of every shot. Drag shots to
@@ -98,7 +100,7 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   ▶ Scene plays only the scene you are in. Esc stops.
 - **Storyboard**: a strip of pictures above the timeline, one per shot of the scene you are in. Click a picture to
   open that shot.
-- **Save a preview video**: the Video button plays the film once and records it as an MP4 (or WebM) file to share
+- **Save as video**: Export → Save as video (also under the picture and on the Film board) plays the film once and records it as an MP4 (or WebM) file to share
   or drop into an edit. It records as it plays, so a one-minute film takes one minute. The whole-film video keeps the
   film's fades, dissolves and title cards; a single shot is the plain picture.
 - **Flight check**: always in sight at the foot of the right-hand panel. Plain-language warnings when a move is too
@@ -134,7 +136,8 @@ the picture (under 16 ms is smooth).
 | Open or close the Film board | `B` | |
 | Put the drone where the Director's view is | `P` | |
 | Mark this moment | `M` | |
-| Stop a playing film | `Esc` | |
+| Stop a playing film and go back to editing | `Esc` (or **✎ Edit** on the film's bar, or **Plan**) | |
+| While a film plays, watch from the Director's view and move about | `V`, then drag, scroll or `W A S D` | sticks and triggers |
 | Step through time | `←` `→` (with `Shift`: 1 second) | |
 | Delete the selected keyframe | `Delete` | |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` | |

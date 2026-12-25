@@ -72,6 +72,7 @@ export function splitAt(shot, T, pose) {
   const copy = JSON.parse(JSON.stringify(shot)), a = { ...copy, name: `${shot.name} · part 1` }, b = { ...JSON.parse(JSON.stringify(shot)), name: `${shot.name} · part 2` };
   a.keys = [...copy.keys.filter((k) => k.t < T - 0.05), at(r2(T))];
   b.keys = [at(0), ...b.keys.filter((k) => k.t > T + 0.05).map((k) => ({ ...k, t: r2(k.t - T) }))];
+  a.roll = { ...copy.roll, out: true }; b.roll = { ...copy.roll, in: true }; // the drone flies straight through the cut
   if (shot.source) {
     a.source = { ...copy.source, samples: copy.source.samples.filter((s) => s[0] <= T) };
     b.source = { ...b.source, samples: b.source.samples.filter((s) => s[0] >= T).map((s) => [r2(s[0] - T), ...s.slice(1)]) };

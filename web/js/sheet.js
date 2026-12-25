@@ -28,7 +28,7 @@ export function shotFacts(project, shot, samples, height) {
   const count = Math.min(7, Math.max(2, Math.round(dur / 3) + 1)), rows = [];
   for (let i = 0; i < count; i++) { const s = samples[Math.round(((samples.length - 1) * i) / (count - 1))]; rows.push({ t: s.t, place: place(s), up: s.y - T.y, face: s.yaw, tilt: s.pitch, focal: s.focal, speed: s.speed }); }
   const first = words.join(', ');
-  return { name, dur, top, rows, travel: height - T.y, start: `Start ${place(a)}, ${n1(a.y - T.y)} m up.`, move: `${first[0].toUpperCase()}${first.slice(1)}, in ${n1(dur)} seconds.`,
+  return { name, dur, top, rows, travel: height - T.y, start: `Start ${place(a)}, ${n1(a.y - T.y)} m up${shot.roll && shot.roll.in ? `, already moving at ${n1(a.speed)} m/s: begin further back` : ''}.`, move: `${first[0].toUpperCase()}${first.slice(1)}, in ${n1(dur)} seconds${shot.roll && shot.roll.out ? ', and keep going past the end' : ''}.`,
     camera: who && shot.lookAt ? `Keep ${name} ${shot.place && (shot.place.x || shot.place.y) ? `on the ${[shot.place.y > 0 ? 'upper' : shot.place.y < 0 ? 'lower' : '', shot.place.x < 0 ? 'left' : shot.place.x > 0 ? 'right' : ''].filter(Boolean).join(' ')} third` : 'in the middle'} of the picture.` : 'Aim by the table below.' };
 }
 // The set from above, north up, with the drone's path.
