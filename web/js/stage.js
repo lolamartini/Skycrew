@@ -1271,6 +1271,8 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
   }
 
   // ---- recording a video: the canvas becomes exactly the video's size and shows only the drone camera
+  let tick = null; // the moment the wind is drawn for, while a video is made picture by picture
+  function setTick(t) { tick = t; }
   function setCapture(size) {
     capture = size || null;
     const st = renderer.domElement.style;
@@ -1285,7 +1287,7 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
   function render() {
     if (wheelLeft) glide();
     if (orbit.update()) aboveGround();
-    if (windOn) { wind.time.value = performance.now() / 1000; dirty = true; thingMeshes.forEach(breeze); } // wind is the one thing that redraws all the time
+    if (windOn) { wind.time.value = tick ?? performance.now() / 1000; dirty = true; thingMeshes.forEach(breeze); } // wind is the one thing that redraws all the time
     if (!dirty || !cur) return false;
     dirty = false;
     if (envDirty) bakeEnv();
@@ -1442,5 +1444,5 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
 
   let windOn = false;
   const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
-  return { setScene, eye, measure, snapshot, grab, echo, turnBy, scroll, fuse, warm, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, viewpoint, goTo, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  return { setScene, eye, measure, snapshot, grab, echo, setTick, turnBy, scroll, fuse, warm, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, viewpoint, goTo, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

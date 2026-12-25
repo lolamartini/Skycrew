@@ -27,6 +27,10 @@ import { triggerReport, feelFor } from './js/dualsense.js';
 import { EXAMPLES, shadeTree } from './js/examples.js';
 import { wholeFlight } from './js/path.js';
 import { createFly } from './js/fly.js';
+import { evenOut } from './js/path.js';
+import { fixIssue } from './js/fixes.js';
+import { writeMp4 } from './js/mp4.js';
+import { ago } from './js/films.js';
 import { createTracker, solveClip, placeClip, boxRoute, pictureGap, findCuts } from './js/clip.js';
 
 const lines = []; let failed = 0;
@@ -113,6 +117,54 @@ try {
   ok('MAVLink file: home, take-off, look-at, waypoints, landing', rows[0][3] === '16' && rows[1][3] === '22' && rows[4][3] === '201' && rows[rows.length - 1][3] === '21' && rows.filter((r) => r[3] === '16').length === 29);
   const g = toLatLon({ lat: 40, lon: -3 }, 0, 111.32);
   ok('111.32 m north is one thousandth of a degree of latitude', near(g.lat, 40.001, 1e-9) && g.lon === -3);
+  { // even speed: one speed between the easing at the ends, whatever the keyframes' spacing
+    const K = (t, x, y, z) => ({ t, x, y, z, yaw: 90, pitch: 0, focal: 24 }), sh = { lookAt: null, flow: { in: 2, out: 3 }, keys: [K(0, 0, 5, 0), K(3, 8, 5, 2), K(5, 20, 7, 5), K(9, 24, 9, 14), K(12, 40, 9, 16)] };
+    evenOut(sh);
+    const q = sampleShot(sh, [], 0.05), mid = q.filter((v) => v.t > 2.1 && v.t < 8.9).map((v) => v.speed), lo = Math.min(...mid), hi = Math.max(...mid);
+    ok('even speed: the drone keeps one speed between gathering it and slowing down', hi / lo < 1.03 && q[0].speed < 0.1 && q.at(-1).speed < 0.1, `${lo.toFixed(2)}..${hi.toFixed(2)} m/s`);
+    ok('even speed: the keyframes tell when the drone passes them, and the length is kept', shotDuration(sh) === 12 && sh.keys.every((k) => { const p = poseAt(sh, k.t, []); return Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z) < 0.03; }), sh.keys.map((k) => k.t.toFixed(2)).join(' '));
+    const moving = { ...sh, keys: sh.keys.map((k) => ({ ...k })), roll: { in: true, out: true } }, m = sampleShot(moving, [], 0.05).map((v) => v.speed);
+    ok('even speed: a shot on the move has that speed from its first picture to its last', Math.max(...m) / Math.min(...m) < 1.03);
+    const cut = splitAt(moving, 5, poseAt(moving, 5, [])).map((s) => sampleShot(evenOut(s), [], 0.05).map((v) => v.speed)), all = cut.flat();
+    ok('even speed: cutting the shot in two keeps the speed', Math.max(...all) / Math.min(...all) < 1.05, `${Math.min(...all).toFixed(2)}..${Math.max(...all).toFixed(2)}`);
+    const spot = { lookAt: null, flow: { in: 1, out: 1 }, keys: [{ ...K(0, 0, 5, 0), yaw: 0 }, { ...K(6, 0, 5, 0), yaw: 90 }] }, turn = poseAt(spot, 3, []);
+    ok('even speed: a turn on the spot turns evenly', near(turn.yaw, 45, 0.5) && sampleShot(spot, []).every((v) => Number.isFinite(v.yaw)), turn.yaw.toFixed(1));
+  }
+  { // facing a chosen way after a route
+    const w = { ...newThing('person', 0, 0, 1), walk: [{ x: 5, z: 0 }], pace: 1.4, face: 180 }, R = routeOf(w);
+    ok('someone who has arrived turns to the direction chosen for them', near(thingAt(w, R.total + 3).heading, 180, 0.5) && near(thingAt(w, R.total / 2).heading, 90, 1));
+  }
+  { // "Fix it" in the flight check
+    const set = emptyProject(); setWorld(null); const H = newThing('person', 0, 0, 1); set.things.push(H);
+    const say = (s) => checkShot(sampleShot(s, set.things), set), bad = (s) => say(s).map((q) => q.kind), K = (t, x, y, z, more) => ({ t, x, y, z, yaw: 90, pitch: 0, focal: 24, ...more });
+    const live = { id: 'orbit', P: { ...defaults(P('orbit')), time: 1 }, target: H.id }, o = { id: 'o', ...buildMove(set, live), live }, f1_ = fixIssue(set, o, say(o)[0]), T = shotDuration(f1_.shot);
+    const shorter = buildMove(set, { ...live, P: { ...live.P, time: T - 0.3 } });
+    ok('"Fix it" finds the shortest length the drone can fly, and the move stays a live one', bad(o).length === 3 && !bad(f1_.shot).length && f1_.shot.live.P.time === T && bad({ ...o, ...shorter }).length > 0, `${T} s`);
+    const house = newThing('block', 20, 0, 1); set.things.push(house);
+    const wall = { id: 'w', lookAt: null, keys: [K(0, 0, 5, -20), K(6, 20, 3, 0), K(14, 40, 5, 20)] }, f2_ = fixIssue(set, wall, say(wall).find((q) => q.kind === 'hit'));
+    ok('"Fix it" lifts the path over a building', bad(wall).includes('hit') && !!f2_ && !bad(f2_.shot).includes('hit'), f2_ && f2_.say);
+    Object.assign(set.drone, DRONES.compact);
+    const zoom = { id: 'z', lookAt: null, keys: [K(0, 0, 5, 40, { focal: 24 }), K(8, 20, 5, 40, { focal: 70 })] }, f3_ = fixIssue(set, zoom, say(zoom)[0]);
+    ok('"Fix it" keeps a zoom to what the drone has', bad(zoom).join() === 'zoom' && !bad(f3_.shot).length);
+    const tall = { id: 't', lookAt: null, keys: [K(0, 0, 100, 40), K(40, 0, 150, 40)] }, f4_ = fixIssue(set, tall, say(tall).find((q) => q.kind === 'high'));
+    ok('"Fix it" brings a shot under the ceiling', !!f4_ && !bad(f4_.shot).length, f4_ && f4_.say);
+  }
+  { // the spreadsheet of a shot on the move holds the whole flight, from a standstill to a standstill
+    const roll = { ...film.shots[0], roll: { in: true, out: true } }, rows = ADAPTERS[2].run(film, roll).text.trim().split('\n').map((l) => l.split(',')), W = wholeFlight(roll, film.things, film.drone.maxAccel);
+    ok('CSV of a shot on the move includes the run-up and the slowing down, and says which is which', rows.length === W.samples.length + 1 && rows[1][8] === 'run-up' && rows.at(-1)[8] === 'slowing down' && Number(rows[1][7]) < 0.6 && rows.some((r) => r[8] === 'shot'));
+  }
+  { // the MP4 writer: every box adds up, and every picture is where the tables say
+    const pics = Array.from({ length: 75 }, (_, i) => ({ data: new Uint8Array(20 + (i % 7)).fill(i), key: i % 30 === 0, at: i })), snd = Array.from({ length: 118 }, (_, i) => ({ data: new Uint8Array(9).fill(200 + (i % 5)), frames: 1024 }));
+    const parts = writeMp4({ width: 1280, height: 536, fps: 30, description: new Uint8Array([1, 100, 0, 40]), chunks: pics }, { codec: 'aac', rate: 48000, channels: 2, description: new Uint8Array([17, 144]), chunks: snd });
+    const all = new Uint8Array(await new Blob(parts).arrayBuffer()), D = new DataView(all.buffer), name = (o) => String.fromCharCode(...all.subarray(o + 4, o + 8)), tables = [];
+    let sound_ = true; const HOLD = { moov: 0, trak: 0, mdia: 0, minf: 0, stbl: 0 };
+    const walk = (o, end) => { while (o < end) { const n = D.getUint32(o); if (n < 8 || o + n > end) { sound_ = false; return; } if (name(o) in HOLD) walk(o + 8, o + n); if (['stco', 'stsz', 'stsc'].includes(name(o))) tables.push([name(o), o + 12]); o += n; } }; walk(0, all.length);
+    const get = (t) => { const o = (n) => tables.filter((q) => q[0] === n)[t][1], list = (p, n) => Array.from({ length: n }, (_, i) => D.getUint32(p + i * 4)); return { off: list(o('stco') + 4, D.getUint32(o('stco'))), size: list(o('stsz') + 8, D.getUint32(o('stsz') + 4)), per: list(o('stsc') + 4, D.getUint32(o('stsc')) * 3) }; };
+    const right = [pics, snd].every((src, t) => { const T = get(t); let i = 0; return T.off.every((at, c) => { let n = 0; for (let q = 0; q < T.per.length; q += 3) if (T.per[q] <= c + 1) n = T.per[q + 1]; for (; n > 0; n--, i++) { if (T.size[i] !== src[i].data.length || all[at] !== src[i].data[0]) return false; at += T.size[i]; } return true; }) && i === src.length; });
+    ok('the MP4 writer: boxes add up and every picture and sound is where the tables say', sound_ && right, `${all.length} bytes`);
+    const now = new Date(2026, 5, 10, 12).getTime();
+    ok('"Your films" says when in plain words', ago(now - 5000, now) === 'just now' && ago(now - 300000, now) === '5 minutes ago' && ago(now - 3 * 3600000, now) === '3 hours ago' && ago(now - 20 * 3600000, now) === 'yesterday' && ago(now - 3 * 86400000, now) === '3 days ago');
+  }
   const csv = ADAPTERS[2].run(film, film.shots[0]).text.trim().split('\n');
   ok('CSV has a header and one row per sample', csv.length === 242 && csv[0].startsWith('time_s,east_m'));
   ok('drone profiles all have sane lens ranges', Object.values(DRONES).every((v) => v.focalMin <= v.focalMax && v.maxSpeed > 0));

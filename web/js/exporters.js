@@ -100,13 +100,14 @@ export const ADAPTERS = [
   },
   {
     id: 'csv', name: 'Spreadsheet (CSV)', ext: '.csv', scope: 'shot',
-    blurb: 'The path as a table: time, position, heading, tilt, zoom and speed. Handy for checking numbers or feeding other tools.',
+    blurb: 'The path as a table: time, position, heading, tilt, zoom and speed, with the run-up and the slowing down of a shot that starts or ends on the move. Handy for checking numbers or feeding other tools.',
     run(project, shot) {
-      const head = 'time_s,east_m,north_m,up_m,heading_deg,gimbal_pitch_deg,focal35_mm,speed_m_s';
+      const head = 'time_s,east_m,north_m,up_m,heading_deg,gimbal_pitch_deg,focal35_mm,speed_m_s,part';
       const map = fromTakeoff(takeoffOf(project));
-      const lines = sampleShot(shot, project.things, 0.1).map((s) => {
+      const { samples, pre } = wholeFlight(shot, project.things, project.drone.maxAccel, 0.1), end = pre + shotDuration(shot);
+      const lines = samples.map((s) => {
         const q = map(s);
-        return [r(s.t), q.e, q.n, q.u, r(s.yaw, 1), r(s.pitch, 1), r(s.focal, 1), r(s.speed)].join(',');
+        return [r(s.t), q.e, q.n, q.u, r(s.yaw, 1), r(s.pitch, 1), r(s.focal, 1), r(s.speed), s.t < pre - 1e-6 ? 'run-up' : s.t > end + 1e-6 ? 'slowing down' : 'shot'].join(',');
       });
       return { filename: safeName(shot.name) + this.ext, text: [head, ...lines].join('\n') + '\n' };
     },

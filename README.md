@@ -100,8 +100,9 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   ▶ Scene plays only the scene you are in. Esc stops.
 - **Storyboard**: a strip of pictures above the timeline, one per shot of the scene you are in. Click a picture to
   open that shot.
-- **Save as video**: Export → Save as video (also under the picture and on the Film board) plays the film once and records it as an MP4 (or WebM) file to share
-  or drop into an edit. It records as it plays, so a one-minute film takes one minute. The whole-film video keeps the
+- **Save as video**: Export → Save as video (also under the picture and on the Film board) makes an MP4 file to share
+  or drop into an edit. Where the browser can (Chrome and Edge), Skycrew draws the film one picture at a time, 30 for
+  every second, so a slow computer takes longer but the video does not stutter. Otherwise it records the film as it plays. The whole-film video keeps the
   film's fades, dissolves and title cards; a single shot is the plain picture.
 - **Flight check**: always in sight at the foot of the right-hand panel. Plain-language warnings when a move is too
   fast, speeds up too hard, tilts the camera too far, is too high, too low, too close to a person, or goes through a
@@ -120,7 +121,8 @@ Nothing to install.
 `python -m http.server --directory web 8780`.
 
 Your film is saved in the browser automatically. Use **Save** to keep a `.skycrew.json` file you can back up or share,
-and **Open** to load one. A saved file includes any 3D models you imported, so it opens complete on another computer.
+and **Open** to load one. **Open** also lists **Your films**: every film you change is kept in this browser, so
+starting another never loses the last. Clearing the browser's data removes them, so save a file of anything you care about. A saved file includes any 3D models you imported, so it opens complete on another computer.
 
 If Skycrew feels slow, **Measure drawing speed** in the Scene panel tells you how long your computer takes to draw
 the picture (under 16 ms is smooth).
@@ -136,6 +138,8 @@ the picture (under 16 ms is smooth).
 | Open or close the Film board | `B` | |
 | Put the drone where the Director's view is | `P` | |
 | Mark this moment | `M` | |
+| Let go of whatever is chosen | `Esc` | |
+| Duplicate the chosen person or prop | `Ctrl+D` | |
 | Stop a playing film and go back to editing | `Esc` (or **✎ Edit** on the film's bar, or **Plan**) | |
 | While a film plays, watch from the Director's view and move about | `V`, then drag, scroll or `W A S D` | sticks and triggers |
 | Step through time | `←` `→` (with `Shift`: 1 second) | |

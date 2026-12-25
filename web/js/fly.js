@@ -71,6 +71,8 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
       inp.zoom += (squeeze(b[7]) - squeeze(b[6])) * sens(cfg.zoom);
       inp.pressed.key = b[0] > 0.5 && !(prevButtons[0] > 0.5);
       inp.pressed.rec = b[3] > 0.5 && !(prevButtons[3] > 0.5);
+      inp.pressed.again = b[1] > 0.5 && !(prevButtons[1] > 0.5);
+      inp.pressed.play = b[2] > 0.5 && !(prevButtons[2] > 0.5);
       prevButtons = b;
     }
     for (const a of ['f', 'r', 'u', 'yaw', 'zoom']) inp[a] = clamp(inp[a], -2, 2);
@@ -123,5 +125,5 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
   // How far the sticks and triggers are pushed right now, for the settings screen.
   function raw() { const p = pad(); return p ? { id: p.id, axes: [...p.axes].slice(0, 4), l2: p.buttons[6]?.value || 0, r2: p.buttons[7]?.value || 0 } : null; }
 
-  return { raw, read, step, roam, still, setActive(v) { active = v; held.clear(); vel.f = vel.r = vel.u = vel.yaw = 0; } };
+  return { halt() { vel.f = vel.r = vel.u = vel.yaw = 0; }, raw, read, step, roam, still, setActive(v) { active = v; held.clear(); vel.f = vel.r = vel.u = vel.yaw = 0; } };
 }

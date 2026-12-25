@@ -45,6 +45,9 @@ web/
   js/demo.js        the example film, "Home before dark"
   js/examples.js    the example gallery, and "The Shade Tree"
   js/gait.js        how people walk and run (knees, elbows, planted feet)
+  js/films.js       "Your films": every film kept in the browser (IndexedDB)
+  js/fixes.js       "Fix it" in the flight check: the smallest change that settles a complaint (pure)
+  js/mp4.js         writes an MP4 file from compressed pictures and sound (pure)
   js/exporters.js   drone adapters (Skycrew flight plan, MAVLink waypoints, CSV)
   js/hair.js        hairstyles for the people on set, sculpted from a scalp, locks, buns, plaits and ribbons
   js/trees.js       trees grown from a recipe: bark-covered trunk and branches, foliage made of generated leaf and needle pictures
@@ -307,7 +310,7 @@ the story clock; people with hair, skin and glasses; a cabin with lit windows; a
 
 Honest limits of 0.4: a dissolve melted from a still of the outgoing shot (since 2026-12-25 both shots play);
 people move by simple rules (a walk, a jog, an idle sway, a turn of the head, joined hands), not by animation you
-can edit, and they have no elbows or knees; the cabin door opens by itself for anyone near it (it cannot be set by hand); the cabin has a furnished room, but the flight check still treats the cabin as one solid box, so a shot from indoors is flagged; transitions and title cards are for the preview and are not part
+can edit; the cabin door opens by itself for anyone near it (it cannot be set by hand); the cabin has a furnished room, but the flight check still treats the cabin as one solid box, so a shot from indoors is flagged; transitions and title cards are for the preview and are not part
 of any drone file; a scene changes the light and who is on set, but not the location.
 
 **Next: flights as footage**
@@ -378,7 +381,7 @@ scouting; shared projects.
 `shot.roll = { in, out }` lets a shot begin or end at speed (Starts and Ends in the shot panel); absent means at rest,
 as before. `wholeFlight` in `path.js` adds what a real drone then needs: a straight run-up from a standstill and a
 straight run-out, both gentle for the chosen drone. The flight check looks at them and every export includes them. The
-flight-plan file says which part is for the film (`film`); the CSV and MAVLink files do not, so the extra seconds are
+flight-plan file says which part is for the film (`film`), and so does the last column of the CSV; the MAVLink file does not, so the extra seconds are
 simply trimmed in the edit. "Cut into two shots here" now flies straight through the cut.
 
 "The Shade Tree" is one continuous path (`FLIGHT` in `examples.js`) divided over six scenes. The first version cut hard
@@ -414,3 +417,19 @@ alone like every other pose, so scrubbing and recording show the same dust.
 Every way of moving in (wheel, triggers) goes through `push` in `stage.js`. The point the view turns about is carried
 along ahead, so there is no distance at which moving in stops. Near the ground only the downward part eases off, so the
 view skims along instead of stopping. The same movements work while a film plays, on the big or the small Director's view.
+
+### Polishing (2026-12-25)
+
+- **Your films.** `project.id` names a film. `shelve` (`app.js`) puts the film on the shelf (`films.js`) a moment after each
+  change, and before another film takes its place. An example or an empty film joins only once it is changed
+  (`SHELF.born`). Opening an older file of a film already there gives it a new id, so it never overwrites the newer one.
+- **Steady video.** `steadyVideo` draws each picture for its own moment and hands it to the browser's compressor
+  (WebCodecs), and `mp4.js` writes the file: AAC sound, or Opus where the browser has no AAC. The frame loop stands aside
+  meanwhile. The old recorder (`MediaRecorder`) stays as the second choice.
+- **Even speed.** `shot.flow = { in, out }`: the keyframes say where, not when. `flowOf` (`path.js`) measures the path once
+  into a table; `covered` turns time into a share of the way. `evenOut` writes the passing times back into the
+  keyframes. A pause (two keyframes in one place) disappears when speed is even.
+- **Fix it.** `fixIssue` tries changes on a copy and accepts one only if the real flight check agrees and nothing else goes
+  wrong, apart from speed, which is settled last. It works on the shot, not on the way there and back.
+- **Flying with the actors.** `FLY` (`app.js`): rehearse, a 3-2-1 before a take, try again. `lookOut` runs the flight check on
+  the drone's present place ten times a second. The warnings are for the simulator only; they do not protect a real drone.

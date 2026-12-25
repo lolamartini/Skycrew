@@ -10,7 +10,7 @@ plainly what you couldn't test. Lola uses she/her.
 
 - `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
-- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `examples.js`, `gait.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `examples.js`, `gait.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js`, `fixes.js`, `mp4.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
 - `stage.js` does all the drawing; `trees.js` and `hair.js` make shapes for it and are the only other files that use three.js. For `stage.js`: Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
@@ -37,7 +37,21 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-25, latest: looser Plan triggers, shots on the move, the example gallery)
+## Status (2026-12-25, latest: thirteen polishing tasks)
+
+Lola asked for gaps in what Skycrew already does, a list first, then "do them all". The how is at the end of DESIGN.md
+("Polishing"). 173 lines pass.
+
+- Your films (`films.js`, the Open button), steady video (`mp4.js`, `steadyVideo`), a lens button on fixed-lens drones, CSV with
+  run-up and a `part` column, even speed (`shot.flow`), "Fix it" (`fixes.js`, `repair`), turning speed in the Drone panel,
+  rehearse / countdown / try again / warnings in Fly (`FLY`, `lookOut`; T, Backspace, □, ○), `dupThing` (Ctrl+D),
+  controls for `grow` and `face`, Esc lets go, no text under 11 px, bigger framing grid.
+- `poseAt(shot, at, …)`: `at` is the shot's time; with `flow`, `t` inside is a place on the path. Anything on the story clock
+  must use `at`.
+- **Not tested: Lola's computer, a real DualSense (rumble for warnings, □ and ○), AAC sound (the headless browser only had
+  Opus), a whole-length steady video, a real drone.**
+
+## Earlier (2026-12-25: looser Plan triggers, shots on the move, the example gallery)
 
 Lola found L2/R2 stiff and limited in Plan, and asked for example films, starting with one new cinematic 30 s film.
 

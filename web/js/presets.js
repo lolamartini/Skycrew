@@ -1,7 +1,7 @@
 // Ready-made camera moves. Each one builds a shot around a chosen person or thing on the set.
 // `P` holds the numbers the user picked; `c` is the point the move is centred on; `drone` gives the lens range.
 
-import { clamp, thingAt, groundAt, poseAt } from './path.js';
+import { clamp, thingAt, groundAt, poseAt, evenOut } from './path.js';
 
 const DEG = Math.PI / 180;
 // A point `dist` metres from the centre, in compass direction `bearing`.
@@ -129,8 +129,8 @@ export function aimKeys(shot, target) {
 export function refreshLive(project) {
   for (const sh of project.shots) {
     const m = sh.live && buildMove(project, sh.live, sh.clock || 0);
-    if (!m) { if (sh.live) delete sh.live; continue; }
-    sh.keys = m.keys;
+    if (!m) { if (sh.live) delete sh.live; evenOut(sh); continue; }
+    sh.keys = m.keys; evenOut(sh);
     const eye = m.lookAt || sh.lookAt ? project.things.find((t) => t.id === (sh.lookAt || sh.live.target)) : null;
     if (eye) aimKeys(sh, eye);
   }

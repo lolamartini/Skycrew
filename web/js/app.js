@@ -4,7 +4,7 @@
 
 import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, REPEATS, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration, bytesToBase64, base64ToBytes, modelIds, lookOf, inScene, forScene, FIGURES, HAIR_STYLES, HAIR_COLORS, SKIN_TONES, GLASSES, OUTFITS } from './model.js';
 import { outlineFill } from './outline.js';
-import { clamp, poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, aimAt, thingAt, routeOf, groundAt, setWorld, setPicture, takeoffOf, tripOf, checkView } from './path.js';
+import { clamp, poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, aimAt, thingAt, routeOf, groundAt, setWorld, setPicture, takeoffOf, tripOf, checkView, easesOf } from './path.js';
 import { hourAt, joined, TRANSITIONS, newScene, tidyFilm, sceneShots, sceneOf, sceneDuration, filmDuration, intoOf, endingOf, transitionLabel, overlayAt, moveShot, nudgeShot, moveScene, removeScene, roman } from './film.js';
 import { demoFilm, looksLikeOldDemo } from './demo.js';
 import { EXAMPLES } from './examples.js';
@@ -18,6 +18,9 @@ import { createStage } from './stage.js';
 import { createFly, LAYOUTS } from './fly.js';
 import { parseFlightLog, splitAt, smoothTolerance } from './flightlog.js';
 import { createClipImport } from './clipui.js';
+import { canFix, fixLabel, fixIssue } from './fixes.js';
+import { shelf, filmCard, ago } from './films.js';
+import { writeMp4 } from './mp4.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,7 +35,7 @@ const S = { project: null, sceneId: null, board: false, shotId: null, t: 0, selK
 const derived = new Map();
 let history = [], hi = -1, drag = null, lastT = -1, lastLook = '', padSeen = null;
 // Controller choices belong to this computer, not to the film, so they live in the browser's own storage.
-const PAD = { layout: 'game', invertY: false, overlay: true, move: 1, look: 1, zoom: 1, rumble: true, rumbleLevel: 0.5, triggers: true };
+const PAD = { layout: 'game', invertY: false, overlay: true, move: 1, look: 1, zoom: 1, rumble: true, rumbleLevel: 0.5, triggers: true, count: true, warn: true };
 let filmFrom = null; // the big picture before a film took it over
 let viewBefore = 'director'; // the big picture before Fly mode took it over
 try { Object.assign(PAD, JSON.parse(localStorage.getItem('skycrew-pad')) || {}); } catch { /* keep the defaults */ }
@@ -49,7 +52,7 @@ const PAD_ART = `<svg viewBox="0 0 200 120" aria-hidden="true"><path d="M52 22h9
 function padOverlay() {
   const L = LAYOUTS[PAD.layout], chip = (k, what) => `<div><kbd>${k}</kbd><span>${what}</span></div>`;
   return `<div class="pad"><div class="pad-col">${chip('L2', 'Zoom out')}${chip('L1', L.l1)}${chip('Left stick', L.left)}</div>${PAD_ART}
-    <div class="pad-col right">${chip('R2', 'Zoom in')}${chip('R1', L.r1)}${chip('△', 'Record')}${chip('✕', 'Keyframe')}${chip('Right stick', L.right)}</div></div>
+    <div class="pad-col right">${chip('R2', 'Zoom in')}${chip('R1', L.r1)}${chip('△', 'Record')}${chip('✕', 'Keyframe')}${chip('□', 'Rehearse')}${chip('○', 'Try again')}${chip('Right stick', L.right)}</div></div>
     <div class="pad-foot">${L.name} layout · change it below the picture · <kbd>H</kbd> hides this</div>`;
 }
 
@@ -58,7 +61,11 @@ const thing = (id) => S.project.things.find((t) => t.id === id) || null;
 const scene = () => S.project.scenes.find((s) => s.id === S.sceneId) || S.project.scenes[0];
 const SOURCE_WORD = { log: 'real flight', clip: 'clip', sim: 'recording' }; // where a shot's original came from
 const clockOf = (sh) => (sh && sh.clock) || 0; // how far into everyone's planned movement a shot starts
-const storyNow = () => (S.rec ? S.rec.clock + S.rec.t : S.t + clockOf(shot())); // the moment of the story on screen
+const storyNow = () => (S.rec ? S.rec.clock + S.rec.t : S.t + clockOf(shot()) + (S.mode === 'fly' ? FLY.t : 0)); // the moment of the story on screen
+
+// Flying with the actors: `on` while a rehearsal runs, `t` how far into it, `count` seconds left before a take starts,
+// `home` where the drone was when the rehearsal or take began, `last` what the drone was too near a moment ago.
+const FLY = { on: false, t: 0, count: 0, home: null, last: '', look: 0 };
 
 // ---------------------------------------------------------------- project
 
@@ -79,6 +86,11 @@ function byHand(sh) {
   toast(`This shot is now shaped by hand, so it no longer changes by itself. "Make it a ${(PRESETS.find((p) => p.id === sh.was.id) || {}).name} again" is in the panel on the right.`);
 }
 
+// Timing a keyframe yourself ends "Even all the way"; the keyframes keep the times they had.
+function ownTime(sh) {
+  if (!sh.flow || S.selKey === sh.keys.length - 1) return; // the last keyframe only sets the length
+  delete sh.flow; toast('You are timing the keyframes yourself again, so the speed is no longer even.');
+}
 function recompute(all = true) {
   setWorld(scenery(S.project.settings.location)); setPicture(aspectOf(S.project)); refreshLive(S.project);
   const live = new Set();
@@ -99,7 +111,7 @@ function deepCheck() {
   const p = S.project, rest = JSON.stringify([p.things, p.drone, p.settings.ceiling, p.settings.safeDistance, p.settings.takeoff, p.settings.location, p.settings.aspect]);
   padAt = takeoffOf(p);
   for (const s of p.shots) {
-    const sig = JSON.stringify([s.keys, s.lookAt, s.watch, s.place, s.roll, s.clock, s.scene]) + rest;
+    const sig = JSON.stringify([s.keys, s.lookAt, s.watch, s.place, s.roll, s.flow, s.clock, s.scene]) + rest;
     if (deeper.has(s.id) && deeper.get(s.id).sig === sig) continue;
     const q = forScene(p, s.scene), list = (derived.get(s.id) || { samples: [] }).samples;
     deeper.set(s.id, { sig, trip: tripOf(q, s, list), notes: checkView(list, q, s) });
@@ -138,7 +150,24 @@ function autosave(j) {
   if (OTHER.on) { KEPT.failed = true; return; }
   try { localStorage.setItem(STORE, j); KEPT.failed = false; } catch { KEPT.failed = true; /* storage full or blocked: the film still works, it just isn't auto-saved */ }
 }
-window.addEventListener('storage', (e) => { if (e.key === STORE && e.newValue && e.newValue !== history[hi]) { OTHER.on = true; KEPT.failed = true; $('#other').hidden = false; } });
+// "Your films" (films.js): each film goes on the shelf from its first change on. An example nobody has touched stays off it.
+const SHELF = { born: null, timer: 0, ok: true, saved: '' }, FRESH = 'skycrew-fresh';
+// the first picture of the storyboard strip, if it has been drawn
+function drawnBoard() { const c = document.querySelector('#board canvas'); try { return c && c.width && c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] ? c : null; } catch { return null; } }
+function shelve(j, now) {
+  clearTimeout(SHELF.timer);
+  if (!j || j === SHELF.born || j === SHELF.saved || (OTHER.on && JSON.parse(j).id === S.project.id)) return Promise.resolve();
+  if (!now) { SHELF.timer = setTimeout(() => shelve(j, true), 900); return Promise.resolve(); }
+  const p = JSON.parse(j), first = p.shots.find((s) => s.keys.length), th = first && thumbs.get(first.id);
+  let picture = null;
+  const pic = th ? th.canvas : drawnBoard();
+  if (pic) try { const c = document.createElement('canvas'); c.width = 168; c.height = Math.round((168 * pic.height) / pic.width); if (c.height > 110) { c.width = Math.round((110 * pic.width) / pic.height); c.height = 110; } c.getContext('2d').drawImage(pic, 0, 0, c.width, c.height); picture = c.toDataURL('image/jpeg', 0.75); } catch { /* no picture */ }
+  SHELF.saved = j;
+  return shelf.put(filmCard(p, j, Date.now(), picture)).then(() => { SHELF.ok = true; }, () => { SHELF.ok = false; SHELF.saved = ''; });
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) shelve(history[hi], true); });
+const idIn = (j) => { try { return JSON.parse(j).id; } catch { return null; } };
+window.addEventListener('storage', (e) => { if (e.key === STORE && e.newValue && e.newValue !== history[hi] && idIn(e.newValue) === S.project.id) { /* two windows on two different films do not get in each other's way */ OTHER.on = true; KEPT.failed = true; $('#other').hidden = false; } });
 $('#other').onclick = (e) => {
   const b = e.target.closest('[data-other]'); if (!b) return;
   let theirs = null;
@@ -151,7 +180,7 @@ function commit() {
   const j = JSON.stringify(S.project);
   if (j !== history[hi]) { history = history.slice(0, hi + 1); history.push(j); if (history.length > 120) history.shift(); hi = history.length - 1; }
   markFile(j);
-  autosave(j);
+  autosave(j); shelve(j);
   full(); ensureModels(); ensureTune();
 }
 function travel(step) {
@@ -159,8 +188,8 @@ function travel(step) {
   hi += step;
   S.project = JSON.parse(history[hi]);
   markFile(history[hi]);
-  autosave(history[hi]);
-  fixSelection(); full(); ensureTune();
+  autosave(history[hi]); shelve(history[hi]);
+  fixSelection(); full(); ensureModels(); ensureTune();
 }
 // The shot you are on decides the scene tab; an empty scene tab simply has no shot selected.
 function fixSelection() {
@@ -177,10 +206,16 @@ function fixSelection() {
   if (!S.selThing || !(thing(S.selThing).walk || [])[S.selWalk]) S.selWalk = null;
   S.t = clamp(S.t, 0, sh ? shotDuration(sh) : 0);
 }
-function loadProject(p, note) {
+// `fresh`: an example or an empty film, which joins "Your films" only once something in it is changed.
+function loadProject(p, note, fresh = false) {
+  shelve(history[hi], true); // the film being left is on the shelf before the next one arrives
+  if (fresh || !p.id) p.id = uid() + uid();
   KEPT.file = null; // a film just opened or started is the saved one
   S.project = tidyFilm(upgrade(p)); S.shotId = null; S.sceneId = null; S.selKey = null; S.selThing = null; S.t = 0; S.playing = false; S.playAll = false;
+  if (fresh) SHELF.born = JSON.stringify(S.project);
   fixSelection(); commit();
+  if (fresh) SHELF.born = history[hi], clearTimeout(SHELF.timer);
+  try { if (fresh) localStorage.setItem(FRESH, S.project.id); else localStorage.removeItem(FRESH); } catch { /* only matters after a reload */ }
   if (note) toast(note);
 }
 function gotoShot(id) {
@@ -284,11 +319,14 @@ const num = (c, label, v, min, max, step, unit) => row(label, `<input type="numb
 const outText = {
   'key.y': (v) => `${f1(v)} m`, 'key.focal': (v) => `${Math.round(v)} mm · ${lensName(v)}`,
   'key.yaw': (v) => `${Math.round(v)}° · ${compassName(v)}`, 'key.pitch': (v) => `${Math.round(v)}°`, 'thing.size': (v) => `× ${f1(v)}`, 'thing.turn': (v) => `${Math.round(v)}°`,
-  'thing.y': (v) => `${f1(v)} m up`, 'pt.y': (v) => `${f1(v)} m up`,
+  'thing.growTo': (v) => `× ${f1(v)}`, 'thing.y': (v) => `${f1(v)} m up`, 'pt.y': (v) => `${f1(v)} m up`,
   'key.bend': (v) => (v < 0.15 ? 'stop and turn' : v < 0.75 ? 'tight' : v <= 1.25 ? 'natural' : 'wide sweep'),
+  'shot.flowIn': (v) => `${f1(v)} s`, 'shot.flowOut': (v) => `${f1(v)} s`,
   'shot.smooth': (v) => (v < 3 ? 'faithful' : v < 7 ? 'smooth' : 'flowing'),
 };
 
+// A move that is following someone who walks has their timing, so its speed is not for evening out.
+const paced = (sh) => !!(!sh.flow && sh.live && sh.live.target && thing(sh.live.target) && (thing(sh.live.target).walk || []).length);
 function renderInspector() {
   const p = S.project, sh = shot(), d = p.drone, th = thing(S.selThing);
   let h = '';
@@ -317,7 +355,7 @@ function renderInspector() {
           + (L.figure === 'woman' ? row('Outfit', pick('outfit', OUTFITS, L.outfit)) : '');
       })() : ''}
       ${th.kind === 'car' ? row('Roof', `<select data-c="thing.open"><option value="no">Closed</option><option value="yes" ${th.open ? 'selected' : ''}>Open top</option></select>`) : ''}
-      ${th.kind === 'tree' ? row('Kind', `<select data-c="thing.style"><option value="pine">Pine</option><option value="round" ${th.style === 'round' ? 'selected' : ''}>Leafy</option></select>`) : ''}
+      ${th.kind === 'tree' ? row('Kind', `<select data-c="thing.style"><option value="pine">Pine</option><option value="round" ${th.style === 'round' ? 'selected' : ''}>Leafy</option></select>`) + `<label class="onoff"><input type="checkbox" data-c="thing.grows" ${th.grow ? 'checked' : ''}> Grows during the film</label>` + (th.grow ? `${slider('thing.growTo', 'Grows to', th.grow.to, 0.1, 3, 0.1, outText['thing.size'](th.grow.to))}${num('thing.growStart', 'Starts after', th.grow.start || 0, 0, 3600, 0.5, 's')}${num('thing.growTime', 'Takes', th.grow.time, 0.5, 3600, 0.5, 's')}<p class="hint">Size above is how big it starts. Times are on the story clock (see <b>Story clock</b> under Shot).</p>` : '') : ''}
       ${th.kind === 'bee' ? '<p class="hint">Drawn about fifteen times life size, so a drone camera can find it.</p>' : ''}
       <p class="hint">Drag the arrows in the 3D view to move it.${pts.length ? ' Before it sets off, that moves its starting mark; once it is on its way, the whole route comes too.' : ''}</p>
       ${p.scenes.length > 1 ? `<div class="row"><span>On set in</span><span class="chips">${p.scenes.map((q, i) => `<button class="${inScene(th, q.id) ? 'on' : ''}" data-inscene="${q.id}" title="${esc(q.name)}: ${inScene(th, q.id) ? 'here. Click to take it out of this scene.' : 'not here. Click to put it in this scene.'}">${roman(i + 1)}</button>`).join('')}<button data-inscene="only" title="Take it out of every other scene">Only this scene</button></span></div>` : ''}
@@ -325,6 +363,7 @@ function renderInspector() {
         ${pts.length ? `${row('Pace', paceSelect('thing.pace', th.pace || 1.4))}
           ${num('thing.delay', 'Sets off after', th.delay || 0, 0, 3600, 0.5, 's')}
           ${row('At the end', `<select data-c="thing.repeat">${Object.entries(REPEATS).map(([id, name]) => `<option value="${id}" ${id === (th.repeat || 'once') ? 'selected' : ''}>${name}</option>`).join('')}</select>`)}
+          ${!th.repeat || th.repeat === 'once' ? row('Then faces', `<select data-c="thing.face" title="Which way they turn once they have arrived at the last point"><option value="">The way they came</option>${[0, 45, 90, 135, 180, 225, 270, 315].concat(th.face != null && th.face % 45 ? [th.face] : []).map((a) => `<option value="${a}" ${a === th.face ? 'selected' : ''}>${compassName(a)}${a % 45 ? ` (${Math.round(a)}°)` : ''}</option>`).join('')}</select>`) : ''}
           <label class="onoff" title="The route becomes one flowing curve. It still passes through every point and arrives at the same times."><input type="checkbox" data-c="thing.smooth" ${th.smooth ? 'checked' : ''}> Smooth: round the corners, ease in and out of stops</label>
           <div class="route">${pts.map((q, i) => `<button class="pt ${i === S.selWalk ? 'on' : ''}" data-pt="${i}"><b>${i + 1}</b><span>${R ? 'arrives ' + fmtT(R.arrive[i] + (th.delay || 0)) : ''}${q.wait ? ` · waits ${f1(q.wait)}s` : ''}${K.air ? ` · ${f1(q.y || 0)} m up` : ''}</span></button>`).join('')}</div>
           ${pt ? `<div class="ptbox">${row('Speed to here', paceSelect('pt.pace', pt.pace || 0, 'The usual pace'))}
@@ -333,7 +372,7 @@ function renderInspector() {
             <button data-act="del-walk">Remove point ${S.selWalk + 1}</button></div>` : '<p class="hint">Pick a point above, or a white disc in the 3D view, to move it or to set a pause, a speed or a height there.</p>'}` : `<p class="hint">Stays where it is. Add a point and it will travel there; add more to plan a whole route.</p>`}
         <div class="pair"><button data-act="add-walk">＋ Add a point</button>${pts.length ? '<button data-act="clear-walk">Stay still</button>' : ''}</div>
         ${pts.length ? `<p class="hint">One pass takes ${fmtT(R.total)}. Times are on the story clock: each shot says where on that clock it starts (see <b>Story clock</b> under Shot), so movement can carry on from one shot to the next.</p>` : ''}` : ''}
-      <button data-act="del-thing" class="danger">Remove from set</button></section>`;
+      <div class="pair"><button data-act="dup-thing" title="Ctrl+D">⧉ Duplicate</button><button data-act="del-thing" class="danger">Remove from set</button></div></section>`;
   }
   if (sh) {
     const k = S.selKey != null ? sh.keys[S.selKey] : null;
@@ -346,6 +385,9 @@ function renderInspector() {
       ${row('Starts', `<select data-c="shot.rollIn" title="Already moving: the drone gets up to speed before the shot begins, so the cut comes mid-move"><option value="no">From a standstill</option><option value="yes" ${sh.roll && sh.roll.in ? 'selected' : ''}>Already moving</option></select>`)}
       ${row('Ends', `<select data-c="shot.rollOut" title="Still moving: the drone slows down after the shot is over"><option value="no">At a standstill</option><option value="yes" ${sh.roll && sh.roll.out ? 'selected' : ''}>Still moving</option></select>`)}
       <p class="hint">Changing the length stretches the whole move: longer means slower and smoother.</p>
+      ${sh.keys.length > 1 && paced(sh) ? row('Speed', `<em class="wide">keeps pace with ${esc(thing(sh.live.target).name)}</em>`) : sh.keys.length > 1 ? row('Speed', `<select data-c="shot.flow" title="Even: the drone keeps one speed along the whole path, and the keyframes only say where it goes"><option value="no">As the keyframes say</option><option value="yes" ${sh.flow ? 'selected' : ''}>Even all the way</option></select>`) : ''}
+      ${sh.flow ? `${sh.roll && sh.roll.in ? '' : slider('shot.flowIn', 'Gathers speed over', sh.flow.in ?? 2, 0.5, 8, 0.5, outText['shot.flowIn'](sh.flow.in ?? 2))}${sh.roll && sh.roll.out ? '' : slider('shot.flowOut', 'Slows down over', sh.flow.out ?? 2, 0.5, 8, 0.5, outText['shot.flowOut'](sh.flow.out ?? 2))}
+        <p class="hint">The keyframes say where the drone goes; Skycrew works out when. ${(() => { const [a, b] = easesOf(sh), want = (sh.roll && sh.roll.in ? 0 : sh.flow.in ?? 2) + (sh.roll && sh.roll.out ? 0 : sh.flow.out ?? 2); return a + b < want - 0.05 ? 'This shot is too short for easing that long, so both are shortened to fit. ' : ''; })()}Sliding a keyframe along the timeline goes back to timing them yourself.</p>` : ''}
       ${row('Comes in with', `<select data-c="shot.intoKind">${Object.entries(TRANSITIONS).map(([id, T]) => `<option value="${id}" ${id === intoOf(p, sh).kind ? 'selected' : ''}>${T.label}</option>`).join('')}</select>`)}
       ${p.things.some((t) => (t.walk || []).length) ? `${num('shot.clock', 'Story clock', sh.clock || 0, 0, 3600, 0.5, 's')}
         <p class="hint">How far into everyone's planned movement this shot starts. At 0 they are on their marks.</p>
@@ -356,13 +398,14 @@ function renderInspector() {
         ${slider('shot.smooth', 'Smoothness', sh.smooth ?? 2.5, 0, 10, 0.5, outText['shot.smooth'](sh.smooth ?? 2.5))}
         <p class="hint">${sh.keys.length} knots. Slide right for a smoother, simpler path, left to follow the ${SOURCE_WORD[sh.source.kind] || 'recording'} more closely. The faint white line is ${sh.source.kind === 'clip' ? 'the camera move as it was worked out from the clip' : 'the flight as it was flown'}. Sliding redraws the path from it, so do this before moving knots by hand.</p>
         <p class="hint">Then shape it: <b>＋ Keyframe</b> adds a knot at the playhead, drag knots in the 3D view, and each knot has a <b>Bend</b>. Duplicate the shot (⧉) to keep a variation.</p>
+        ${sh.source.kind === 'sim' ? '<button data-act="fly-again" title="Back to where this take began, ready to record another. This one is kept.">↺ Fly this again</button>' : ''}
         <button data-act="reset-source">Back to the original ${SOURCE_WORD[sh.source.kind] === 'real flight' ? 'flight' : SOURCE_WORD[sh.source.kind] || 'recording'}</button>` : ''}</section>`;
     if (k) {
       const fixed = d.focalMin === d.focalMax;
       h += `<section><h2><span class="dia"></span> Keyframe ${S.selKey + 1} of ${sh.keys.length}</h2>
         ${S.selKey === 0 ? row('Time', '<em class="wide">start of the shot</em>') : num('key.t', 'Time', k.t, 0.1, 600, 0.1, 's')}
         ${slider('key.y', 'Height', k.y, 0.5, Math.max(60, p.settings.ceiling), 0.5, outText['key.y'](k.y))}
-        ${fixed ? row('Lens', `<em class="wide">${d.focalMin} mm, fixed on this drone</em>`) : slider('key.focal', 'Lens', clamp(k.focal, d.focalMin, d.focalMax), d.focalMin, d.focalMax, 1, outText['key.focal'](k.focal))}
+        ${fixed ? row('Lens', `<em class="wide">${d.focalMin} mm, fixed on this drone</em>`) + (sh.keys.some((q) => Math.abs(q.focal - d.focalMin) > 0.5) ? `<p class="warn">This shot was made with a zoom (${Math.round(k.focal)} mm here), which this drone does not have.</p><button data-act="lens">Use ${d.focalMin} mm for the whole shot</button>` : '') : slider('key.focal', 'Lens', clamp(k.focal, d.focalMin, d.focalMax), d.focalMin, d.focalMax, 1, outText['key.focal'](k.focal))}
         ${S.selKey === 0 || S.selKey === sh.keys.length - 1 ? '' : slider('key.bend', 'Bend', k.bend ?? 1, 0, 2, 0.05, outText['key.bend'](k.bend ?? 1))}
         ${sh.lookAt ? '' : slider('key.yaw', 'Facing', k.yaw, 0, 359, 1, outText['key.yaw'](k.yaw)) + slider('key.pitch', 'Tilt', k.pitch, -90, 30, 1, outText['key.pitch'](k.pitch))}
         <p class="hint">${f1(Math.abs(k.x))} m ${k.x >= 0 ? 'east' : 'west'}, ${f1(Math.abs(k.z))} m ${k.z <= 0 ? 'north' : 'south'} of take-off. Drag the arrows in the 3D view to move it.</p>
@@ -376,6 +419,7 @@ function renderInspector() {
       ${num('drone.maxSpeed', 'Top speed', d.maxSpeed, 1, 60, 1, 'm/s')}
       ${num('drone.maxClimb', 'Climb', d.maxClimb, 1, 30, 0.5, 'm/s')}
       ${num('drone.maxDescent', 'Descent', d.maxDescent, 1, 30, 0.5, 'm/s')}
+      ${num('drone.maxYawRate', 'Turns up to', d.maxYawRate, 10, 720, 10, '°/s')}
       ${num('drone.focalMin', 'Widest lens', d.focalMin, 8, 400, 1, 'mm')}
       ${num('drone.focalMax', 'Longest lens', d.focalMax, 8, 400, 1, 'mm')}
       ${num('drone.maxAccel', 'Speeds up / brakes', d.maxAccel, 0.5, 40, 0.5, 'm/s²')}
@@ -394,12 +438,31 @@ function renderInspector() {
 function renderChecks() {
   const sh = shot(), more = deepOf(S.shotId), list = D().issues, trip = more.trip.issues, notes = more.notes;
   $('#checks').innerHTML = !sh || !sh.keys.length ? '' : `<section><h2>Flight check <span class="air" title="With getting there and back">${more.trip.seconds ? `about ${f1((more.trip.seconds + shotDuration(sh)) / 60)} min in the air` : ''}</span></h2>${list.length || trip.length
-    ? list.map((q) => `<button class="issue" data-seek="${q.from}"><b>${fmtT(q.from)}${q.to - q.from > 0.15 ? '–' + fmtT(q.to) : ''}</b>${esc(q.message)}</button>`).join('') + trip.map((q) => `<div class="issue"><b>THERE AND BACK</b>${esc(q.message)}</div>`).join('')
+    ? (list.length > 1 && list.some((q) => canFix(q.kind)) ? '<button class="mini" data-fixall title="Works through the list below with the smallest changes it can find. Undo takes them back.">🔧 Fix what can be fixed</button>' : '') + list.map((q, i) => `<div class="fixrow"><button class="issue" data-seek="${q.from}"><b>${fmtT(q.from)}${q.to - q.from > 0.15 ? '–' + fmtT(q.to) : ''}</b>${esc(q.message)}</button>${canFix(q.kind) ? `<button class="mini fix" data-fix="${i}" title="Skycrew finds the smallest change that settles this. Undo takes it back.">🔧 ${fixLabel(q.kind)}</button>` : ''}</div>`).join('') + trip.map((q) => `<div class="issue"><b>THERE AND BACK</b>${esc(q.message)}</div>`).join('')
     : '<p class="okay">✓ This shot looks flyable for this drone.</p>'}${notes.map((q) => `<button class="issue pic" data-seek="${q.from}"><b>${q.to - q.from > 0.15 ? fmtT(q.from) + '–' + fmtT(q.to) : 'PICTURE'}</b>${esc(q.message)}</button>`).join('')}</section>`;
   const el = document.querySelector(`#shots [data-shot="${S.shotId}"] .dot`);
   if (el) el.outerHTML = dot(S.shotId);
 }
 
+// "Fix it" in the flight check (fixes.js finds the change; here it is put in place and explained)
+function repair(i) {
+  const said = [], once = (issue) => {
+    const sh = shot(), r = fixIssue(S.project, sh, issue);
+    if (!r) return false;
+    if (r.hand) byHand(sh);
+    sh.keys = r.shot.keys; if (sh.live && r.shot.live) sh.live = r.shot.live;
+    said.push(r.say); recompute(true); return true;
+  };
+  if (i != null) { const q = D().issues[i]; if (!q) return; if (!once(q)) return toast(/fast|climb|descend|spin|accel/.test(q.kind) ? 'Skycrew could not settle this by making the shot longer. Try moving the keyframes further apart, or further from whoever the camera follows.' : 'Skycrew found no small change that settles this. Try moving the keyframes, or whatever is in the way.'); }
+  else {
+    // where it flies first, how long it takes last, because a detour takes longer
+    for (let n = 0; n < 12; n++) { const list = D().issues.filter((q) => canFix(q.kind) && !q.tried).sort((a, b) => /fast|climb|descend|spin|accel/.test(a.kind) - /fast|climb|descend|spin|accel/.test(b.kind)); if (!list.length) break; if (!once(list[0])) list[0].tried = true; }
+    if (!said.length) return toast('Skycrew found no small change that settles these. Try moving the keyframes, or whatever is in the way.');
+  }
+  S.selKey = null; S.t = Math.min(S.t, shotDuration(shot())); commit();
+  const left = D().issues.length;
+  toast(`${said.slice(-3).join(' ')}${left && i == null ? ` ${left} left that need${left === 1 ? 's' : ''} you.` : ''} Undo takes it back.`);
+}
 function applyField(f, el) {
   const p = S.project, sh = shot(); let v = el.type === 'number' || el.type === 'range' ? Number(el.value) : el.value;
   const [group, name] = f.split('.');
@@ -413,6 +476,7 @@ function applyField(f, el) {
     if (!k) return;
     byHand(sh);
     if (name === 't') {
+      ownTime(sh);
       k.t = r2(clamp(v, 0.1, 600));
       sh.keys.sort((a, b) => a.t - b.t);
       sh.keys.forEach((q, i) => { if (i && q.t <= sh.keys[i - 1].t) q.t = r2(sh.keys[i - 1].t + 0.1); });
@@ -422,6 +486,8 @@ function applyField(f, el) {
     if (name === 'name') sh.name = v.trim() || 'Shot';
     else if (name === 'watch') sh.watch = v || undefined;
     else if (name === 'rollIn' || name === 'rollOut') { sh.roll = { ...sh.roll, [name === 'rollIn' ? 'in' : 'out']: v === 'yes' }; if (!sh.roll.in && !sh.roll.out) delete sh.roll; }
+    else if (name === 'flow') { if (v === 'yes') sh.flow = { in: 2, out: 2 }; else delete sh.flow; }
+    else if (name === 'flowIn' || name === 'flowOut') sh.flow = { ...sh.flow, [name === 'flowIn' ? 'in' : 'out']: v };
     else if (name === 'duration') { v = clamp(v, 1, 600); if (sh.live) { sh.live.P.time = v; refreshLive(p); } else retime(sh, v); S.t = S.selKey != null ? sh.keys[S.selKey].t : Math.min(S.t, shotDuration(sh)); }
     else if (name === 'smooth') { sh.smooth = v; sh.keys = simplify(sourceSamples(sh), smoothTolerance(v), 60); S.selKey = null; S.t = Math.min(S.t, shotDuration(sh)); }
     else if (name === 'clock') { sh.clock = Math.max(0, v || 0); if (sh.lookAt && thing(sh.lookAt)) bake(sh, thing(sh.lookAt)); }
@@ -430,6 +496,9 @@ function applyField(f, el) {
   } else if (group === 'thing') {
     const th = thing(S.selThing);
     if (!th) return;
+    if (name === 'grows') { if (el.checked) th.grow = { to: Math.min(3, r2((th.size || 1) * 2)), start: 0, time: Math.max(4, Math.round(shotDuration(sh || { keys: [] })) || 8) }; else delete th.grow; return; }
+    if (name === 'growTo' || name === 'growStart' || name === 'growTime') { th.grow = { ...th.grow, [{ growTo: 'to', growStart: 'start', growTime: 'time' }[name]]: v }; return; }
+    if (name === 'face') { if (v === '') delete th.face; else th.face = Number(v); return; }
     if (name === 'figure') delete th.hair; // each figure starts with a hairstyle of its own
     if (name === 'glasses') { if (v === 'black') th.frames = 'black'; else delete th.frames; }
     th[name] = name === 'name' ? v.trim() || KINDS[th.kind].label : name === 'pace' ? Number(v) : name === 'glasses' ? v !== 'no' : name === 'solid' || name === 'open' ? v === 'yes' : name === 'size' ? clamp(v || 1, 0.01, 1000)
@@ -556,12 +625,24 @@ function delThing() {
   S.project.things = S.project.things.filter((t) => t.id !== id);
   S.selThing = null; commit();
 }
+// A copy of the chosen person or prop, a step to the side. Looks that were picked by chance are written down, so the copy matches.
+function dupThing() {
+  const th = thing(S.selThing); if (!th) return;
+  const c = JSON.parse(JSON.stringify(th)), base = th.name.replace(/ \d+$/, ''), names = new Set(S.project.things.map((t) => t.name));
+  let n = 2; while (names.has(`${base} ${n}`)) n++;
+  c.id = uid(); c.name = `${base} ${n}`;
+  if (th.kind === 'person') { const L = lookOf(th); Object.assign(c, { figure: L.figure, hair: L.hair, hairColor: L.hairColor, skin: L.skin, outfit: L.outfit }); }
+  const step = Math.max(1.5, dimsOf(th).r * 2 * (th.size || 1) + 1);
+  c.x = r2(c.x + step); for (const q of c.walk || []) q.x = r2(q.x + step);
+  S.project.things.push(c); S.selThing = c.id; S.selWalk = null; S.selKey = null; commit();
+  toast(`${c.name} is on set, beside ${th.name}.`);
+}
 function setMode(m) {
   if (S.playAll && !S.video) leaveFilm(); // Plan (or Fly) while a film is on: back to work
   if (m === S.mode) return;
   if (S.rec) stopRecording();
-  S.mode = m; S.playing = false;
-  if (m === 'fly') { viewBefore = S.view; S.flyPose = { ...currentPose(), speed: 0 }; setView('drone'); }
+  S.mode = m; S.playing = false; FLY.on = false; FLY.t = 0; FLY.count = 0; FLY.home = null; FLY.last = ''; $('#fly-warn').hidden = true;
+  if (m === 'fly') { viewBefore = S.view; S.flyPose = { ...currentPose(), speed: 0 }; FLY.home = { ...S.flyPose }; setView('drone'); }
   else setView(viewBefore); // back to the view it was, so the sticks and keys move the Director's view again
   fly.setActive(m === 'fly');
   renderChrome(); S.poseDirty = true;
@@ -569,9 +650,42 @@ function setMode(m) {
 function setView(v) { S.view = v; stage.setView(v); syncStage(); renderChrome(); }
 function toggleRecord() {
   if (S.rec) return stopRecording();
+  if (FLY.count > 0) { FLY.count = 0; renderChrome(); return toast('Countdown stopped.'); }
+  FLY.on = false; FLY.t = 0; S.poseDirty = true; // everyone goes back to their marks
+  if (PAD.count) { FLY.count = 3; if (PAD.rumble) rumble('key', PAD.rumbleLevel); renderChrome(); return; }
+  startTake();
+}
+function startTake() {
+  FLY.count = 0; FLY.home = { ...S.flyPose };
   if (PAD.rumble) rumble('rec', PAD.rumbleLevel);
   S.rec = { t: 0, acc: 0, clock: S.t + clockOf(shot()), samples: /* the story carries on from the moment on screen */ [{ t: 0, ...S.flyPose }] };
   renderChrome(); toast('Recording your flight. Press Record again to stop.');
+}
+// Rehearse: the story runs while you fly, and nothing is recorded.
+function rehearse() {
+  if (S.rec || FLY.count > 0) return;
+  FLY.on = !FLY.on;
+  if (FLY.on && FLY.t === 0) FLY.home = { ...S.flyPose };
+  S.poseDirty = true; renderChrome();
+}
+// Try again: the drone and the actors go back to where the take (or the rehearsal) began. An unfinished take is dropped.
+function tryAgain() {
+  const take = !!S.rec; S.rec = null; FLY.count = 0; FLY.t = 0;
+  if (FLY.home) S.flyPose = { ...FLY.home, speed: 0 };
+  fly.halt(); S.poseDirty = true;
+  if (take) return toggleRecord();
+  renderChrome();
+}
+// Ten times a second: is the drone, right now, too near someone or about to be inside something?
+const WARN_KINDS = new Set(['close', 'hit', 'trees', 'low', 'high']);
+function lookOut(pad) {
+  const q = S.flyPose, w = storyNow(), k = q.y - groundAt(q.x, q.z);
+  const list = checkShot([{ t: 0, w, x: q.x, y: q.y, z: q.z, yaw: q.yaw, pitch: q.pitch, focal: q.focal, hSpeed: 0, vSpeed: 0, yawRate: 0, accel: 0, speed: 0 }], forScene(S.project, S.sceneId)).filter((i) => WARN_KINDS.has(i.kind) && !(i.kind === 'low' && k < 0.6 && !S.rec)); // sitting on the ground before a take is not a mistake
+  const first = list.find((i) => i.kind === 'hit' || i.kind === 'trees') || list.find((i) => i.kind === 'close') || list[0], say = !first ? '' : first.kind === 'hit' ? first.message.replace(/^The path goes through (.*)\. Move a.*$/, 'Too near $1') : first.kind === 'trees' ? 'You are in the trees' : first.message.replace(/\. .*$|\.$/, '');
+  const key = first ? first.kind + (first.kind === 'hit' ? say : '') : '';
+  if (key && key !== FLY.last && pad && PAD.rumble && PAD.warn) rumble('warn', PAD.rumbleLevel);
+  if (FLY.last !== key || (say && $('#fly-warn').textContent !== '⚠ ' + say)) { $('#fly-warn').textContent = say ? '⚠ ' + say : ''; $('#fly-warn').hidden = !say; }
+  FLY.last = key;
 }
 function stopRecording() {
   const rec = S.rec;
@@ -586,7 +700,7 @@ function stopRecording() {
   const sh = { id: uid(), scene: S.sceneId, name: `Flown take ${n}`, lookAt: null, keys: simplify(rec.samples), source };
   if (rec.clock > 0) sh.clock = r2(rec.clock);
   S.project.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.t = 0;
-  S.mode = 'plan'; fly.setActive(false);
+  S.mode = 'plan'; fly.setActive(false); FLY.t = 0; FLY.on = false; $('#fly-warn').hidden = true;
   commit();
   toast(`Saved as "${sh.name}": ${f1(rec.t)}s, tidied into ${sh.keys.length} keyframes.`);
 }
@@ -725,7 +839,10 @@ async function openFilm(file) {
         try { await modelStore('readwrite', (s) => s.put(buffer, id)); } catch { loose.set(id, buffer); }
       } catch { bad++; }
     }
-    loadProject(p, `Opened ${p.name}${n ? ` with ${n} 3D model${n > 1 ? 's' : ''}` : ''}.${bad ? ` ${bad} model${bad > 1 ? 's' : ''} inside it could not be read.` : ''} Undo brings the old film back.`);
+    // an older copy of a film that is on the shelf must not take its place
+    const had = p.id && (p.id === S.project.id ? { json: history[hi] } : await shelf.get(p.id).catch(() => null));
+    if (had && had.json !== JSON.stringify(tidyFilm(upgrade(JSON.parse(JSON.stringify(p)))))) { delete p.id; }
+    loadProject(p, `Opened ${p.name}${n ? ` with ${n} 3D model${n > 1 ? 's' : ''}` : ''}.${bad ? ` ${bad} model${bad > 1 ? 's' : ''} inside it could not be read.` : ''} The film you had open is under Open.`);
   } catch { toast("That file isn't a Skycrew film (.skycrew.json)."); }
 }
 
@@ -755,7 +872,7 @@ function keysDialog() {
   openDialog(`<h1>Keys and controller</h1><p class="sub">Everything here can also be done with the mouse. <button data-tour-start>Show me round the screen</button></p>
     <h2>Planning</h2><div class="keys">
       ${k('Space', 'Play or pause the shot')}${k('← →', 'Step through the shot (Shift: a second at a time)')}${k('Home', 'Back to the start of the shot')}
-      ${k('K', 'Add a keyframe here')}${k('Delete', 'Remove the chosen keyframe or thing')}${k('V', 'Swap the big picture: Director / drone camera')}
+      ${k('K', 'Add a keyframe here')}${k('Delete', 'Remove the chosen keyframe or thing')}${k('Ctrl+D', 'Duplicate the chosen person or thing')}${k('Esc', 'Let go of whatever is chosen')}${k('V', 'Swap the big picture: Director / drone camera')}
       ${k('W A S D', "Move the Director's view across the set")}${k('Q E', 'Turn it')}${k('R C', 'Up and down')}${k('Shift', 'Hold to move faster')}
       ${k('N', "Keep the Director's view near the hero")}${k('G', "Bring the Director's view to whatever is chosen (or double-click it)")}${k('1 2 3 4', 'Go to a saved viewpoint (with Shift: save this view there)')}${k('P', "Put the drone where the Director's view is")}${k('M', 'Mark this moment (keyframes snap to marks)')}${k('B', 'Open or close the Film board')}${k('F', 'Fly the drone yourself')}
       ${k('Ctrl+Z', 'Undo')}${k('Ctrl+Y', 'Redo')}</div>
@@ -764,9 +881,9 @@ function keysDialog() {
       ${k('F', 'Full screen')}${k('D', "The small Director's view (drag it to look round, scroll to move in)")}${k('V', "Swap: the Director's view big, the film small")}${k('W A S D', "Move the Director's view while it is the big one")}${k('N', 'Keep it near the hero')}${k('M', 'Mark this moment')}${k('Esc', 'Back to editing')}</div>
     <h2>Flying</h2><div class="keys">
       ${k('W A S D', 'Fly forward, back and sideways')}${k('Q E', 'Turn')}${k('Space Shift', 'Up and down')}${k('↑ ↓', 'Tilt the camera')}${k('Z X', 'Zoom')}
-      ${k('K', 'Drop a keyframe')}${k('R', 'Start or stop recording the flight')}${k('H', 'Show or hide the controller picture')}</div>
+      ${k('K', 'Drop a keyframe')}${k('R', 'Start or stop recording the flight')}${k('T', 'Rehearse: the actors move while you fly, and nothing is recorded')}${k('Backspace', 'Try again from where the take or rehearsal began')}${k('H', 'Show or hide the controller picture')}</div>
     <h2>Game controller</h2><div class="keys">
-      ${k('Left stick', "Move (the drone when flying, the Director's view when planning)")}${k('Right stick', 'Look round')}${k('R1 L1', 'Up and down')}${k('R2 L2', 'Zoom in and out, or come closer and back off')}</div>
+      ${k('Left stick', "Move (the drone when flying, the Director's view when planning)")}${k('Right stick', 'Look round')}${k('R1 L1', 'Up and down')}${k('R2 L2', 'Zoom in and out, or come closer and back off')}${k('△', 'Record, when flying')}${k('✕', 'Keyframe')}${k('□', 'Rehearse with the actors')}${k('○', 'Try again')}</div>
     <p class="hint">Press any button on the controller once to wake it: browsers hide a controller until then. <button data-pad-settings>Controller settings</button></p>`);
 }
 $('#keys').onclick = keysDialog;
@@ -899,22 +1016,30 @@ function speedDialog() {
 // ---------------------------------------------------------------- preview video
 // The film is played once through the drone camera while the browser records the picture into a video file.
 // It records in real time, so a one-minute film takes one minute.
-const VIDEO_TYPES = [['video/mp4;codecs=avc1.640028', 'mp4', 'MP4 (plays almost everywhere)'], ['video/mp4', 'mp4', 'MP4 (plays almost everywhere)'], ['video/webm;codecs=vp9', 'webm', 'WebM'], ['video/webm', 'webm', 'WebM']];
-const videoTypes = () => (window.MediaRecorder ? VIDEO_TYPES.filter((v, i, all) => MediaRecorder.isTypeSupported(v[0]) && all.findIndex((q) => q[1] === v[1] && MediaRecorder.isTypeSupported(q[0])) === i) : []);
+const VIDEO_TYPES = [['steady', 'mp4', 'MP4, drawn picture by picture (smoothest)'], ['video/mp4;codecs=avc1.640028', 'mp4', 'MP4, recorded as it plays'], ['video/mp4', 'mp4', 'MP4, recorded as it plays'], ['video/webm;codecs=vp9', 'webm', 'WebM, recorded as it plays'], ['video/webm', 'webm', 'WebM, recorded as it plays']];
+const canRecord = (type) => window.MediaRecorder && MediaRecorder.isTypeSupported(type);
+const videoTypes = (steady) => VIDEO_TYPES.filter((v, i, all) => (v[0] === 'steady' ? steady : canRecord(v[0]) && all.findIndex((q) => q[1] === v[1] && q[0] !== 'steady' && canRecord(q[0])) === i));
+const FPS = 30, avc = (size) => ({ codec: 'avc1.640028', width: size.w, height: size.h, bitrate: size.w * size.h > 1e6 ? 16e6 : 9e6, framerate: FPS, avc: { format: 'avc' } });
+const canSteady = async (size) => { try { return !!window.VideoEncoder && (await VideoEncoder.isConfigSupported(avc(size))).supported === true; } catch { return false; } };
 const videoSize = (long, a) => { const even = (v) => Math.max(2, Math.round(v / 2) * 2); return a >= 1 ? { w: long, h: even(long / a) } : { w: even(long * a), h: long }; };
-function videoDialog() {
-  const p = S.project, sh = shot(), a = aspectOf(p), types = videoTypes(), total = filmDuration(p);
+async function videoDialog() {
+  const p = S.project, sh = shot(), a = aspectOf(p), total = filmDuration(p);
   if (!p.shots.some((s) => s.keys.length > 1)) return toast('Make a shot first: there is nothing to film yet.');
+  const types = videoTypes(await canSteady(videoSize(1280, a)));
   const size = (long) => { const z = videoSize(long, a); return `<option value="${long}">${z.w} × ${z.h}${long === 1280 ? ' (HD, smaller file)' : ' (Full HD)'}</option>`; };
   openDialog(`<h1>Save as video</h1><p class="sub">The film as the drone camera sees it, as a file you can share or drop into an edit.</p>
     ${types.length ? `<div class="form">
       ${row('Film', `<select id="v-scope"><option value="film">The whole film: ${p.shots.length} shot${p.shots.length > 1 ? 's' : ''}, ${fmtT(total)}</option>${sh && sh.keys.length > 1 ? `<option value="shot">This shot only: ${esc(sh.name)}, ${fmtT(shotDuration(sh))}</option>` : ''}</select>`)}
       ${row('Picture', `<select id="v-size">${size(1280)}${size(1920)}</select>`)}
       ${row('File type', `<select id="v-type">${types.map((t) => `<option value="${t[0]}">${t[2]}</option>`).join('')}</select>`)}</div>
-      <p class="hint">Skycrew plays the film once and records it as it plays, so this takes as long as the film. Keep this window in front until it finishes; recording pauses if you switch away. The video shows the picture without the frame lines or numbers; the whole film keeps its fades, dissolves and title cards${WIND.on ? '' : ', and the trees stand still unless Wind is on'}.</p>
+      <p class="hint" id="v-how">${videoHow(types[0][0])}</p>
+      <p class="hint">The video shows the picture without the frame lines or numbers; the whole film keeps its fades, dissolves and title cards${WIND.on ? '' : ', and the trees stand still unless Wind is on'}.</p>
       <div class="buttons"><span class="grow"></span><button class="primary" data-video>● Save the video</button></div>`
     : '<p class="warn">This browser cannot record video. A current Chrome, Edge or Firefox can.</p>'}`);
 }
+const videoHow = (type) => (type === 'steady' ? `Skycrew draws the film one picture at a time (${FPS} for every second), so a slow moment on this computer never shows. It may take less or more time than the film lasts. Keep this window open until it finishes.`
+  : 'Skycrew plays the film once and records it as it plays, so this takes as long as the film, and a stutter on this computer ends up in the video. Keep this window in front until it finishes; recording pauses if you switch away.');
+dlg.addEventListener('change', (e) => { if (e.target.id === 'v-type') $('#v-how').textContent = videoHow(e.target.value); });
 function startVideo(scope, long, type) {
   const p = S.project, size = videoSize(long, aspectOf(p)), kind = VIDEO_TYPES.find((v) => v[0] === type);
   if (S.mode === 'fly') setMode('plan');
@@ -930,6 +1055,7 @@ function startVideo(scope, long, type) {
   setView('drone'); stage.setCapture(size); full();
   document.body.dataset.video = 'on';
   $('#video-bar').hidden = false;
+  if (type === 'steady') { v.steady = true; return void steadyVideo(v, scope === 'film' ? p.shots.filter((q) => q.keys.length > 1) : [first], first); }
   try {
     const film = v.out.captureStream(30), sound = scope === 'film' && tuneTrack(), full_ = sound && (type.includes('codecs=') ? [',mp4a.40.2', ',opus'].map((c) => type + c) : [type]).find((c) => MediaRecorder.isTypeSupported(c));
     if (full_) film.addTrack(sound); else if (sound) toast('This browser cannot put sound in that kind of file, so the video will be silent.');
@@ -939,11 +1065,92 @@ function startVideo(scope, long, type) {
   v.rec.onstop = () => {
     const blob = new Blob(v.chunks, { type: type.split(';')[0] }), ok = !v.cancelled && blob.size > 0;
     endVideo();
-    if (ok) { download(`${p.name.replace(/[^\w\- ]+/g, '').trim() || 'film'}${scope === 'film' ? '' : ' - ' + first.name.replace(/[^\w\- ]+/g, '').trim()}.${v.ext}`, blob); toast(`Video saved to your Downloads folder: ${fmtT(total)}, ${f1(blob.size / 1048576)} MB.`); }
+    if (ok) handVideo(v, blob, first);
     else toast(v.cancelled ? 'Recording cancelled. Nothing was saved.' : 'The recording came out empty. Try the other file type.');
   };
   // let the first picture reach the screen before the recorder starts, so the video does not open on black
   requestAnimationFrame(() => requestAnimationFrame(() => { if (S.video !== v) return; v.rec.start(1000); S.playing = true; S.poseDirty = true; }));
+}
+function handVideo(v, blob, first, note = '') {
+  const plain = (n) => n.replace(/[^\w\- ]+/g, '').trim();
+  download(`${plain(S.project.name) || 'film'}${v.film ? '' : ' - ' + plain(first.name)}.${v.ext}`, blob);
+  toast(`Video saved to your Downloads folder: ${fmtT(v.total)}, ${f1(blob.size / 1048576)} MB.${note}`);
+}
+// The steady way: nothing is played. Every picture of the film is drawn for its own moment, given to the browser's video
+// compressor, and written into an MP4 file here (mp4.js). A slow computer takes longer; the video is the same.
+async function steadyVideo(v, shots, first) {
+  const p = S.project, chunks = [], config = avc(v.size), starts = []; let T = 0, about = null, broken = null, coder = null;
+  for (const s of shots) { starts.push(T); T += shotDuration(s); }
+  const count = Math.max(1, Math.round(T * FPS)), rest = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
+  try {
+    coder = new VideoEncoder({ error: (e) => { broken = e; }, output: (c, m) => {
+      const data = new Uint8Array(c.byteLength); c.copyTo(data);
+      if (m && m.decoderConfig && m.decoderConfig.description) about = m.decoderConfig.description;
+      chunks.push({ data, key: c.type === 'key', at: Math.round((c.timestamp * FPS) / 1e6) });
+    } });
+    coder.configure(config);
+    S.playing = false; let on = -1, talked = 0;
+    for (let i = 0; i < count && !v.cancelled && !broken; i++) {
+      const now = i / FPS; let n = shots.length - 1; while (n && starts[n] > now + 1e-6) n--;
+      if (n !== on) { on = n; S.shotId = shots[n].id; S.sceneId = shots[n].scene; S.selKey = null; syncStage(); if (!i) { drawAt(0); stage.render(); stage.invalidate(); stage.render(); stage.invalidate(); } } // the sky needs a draw or two to get ready
+      drawAt(Math.min(shotDuration(shots[n]), now - starts[n]));
+      stage.setTick(WIND.on ? now : null);
+      videoFrame(v, stage.render());
+      const f = new VideoFrame(v.out, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
+      coder.encode(f, { keyFrame: i % (FPS * 2) === 0 }); f.close();
+      if (performance.now() - talked > 120) { talked = performance.now(); $('#video-text').textContent = `Drawing the video  ${fmtT(now)} of ${fmtT(v.total)}`; $('#video-fill').style.width = (i / count) * 100 + '%'; await new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => { clearTimeout(t); r(); }); }); } else await rest();
+      while (coder.state === 'configured' && coder.encodeQueueSize > 6 && !broken && !v.cancelled) await new Promise((r) => setTimeout(r, 4));
+    }
+    if (broken) throw broken;
+    if (!v.cancelled) {
+      $('#video-text').textContent = 'Putting the file together…';
+      await coder.flush(); if (broken) throw broken;
+      const sound = v.film && p.settings.music ? await steadySound(p.settings.music, count / FPS).catch(() => 'none') : null;
+      if (v.cancelled) throw null;
+      const blob = new Blob(writeMp4({ width: v.size.w, height: v.size.h, fps: FPS, description: about, chunks }, sound === 'none' ? null : sound), { type: 'video/mp4' });
+      finish(); handVideo(v, blob, first, sound === 'none' ? ' This browser could not add the music, so it is silent.' : '');
+    } else throw null;
+  } catch (e) {
+    finish();
+    toast(v.cancelled ? 'Cancelled. Nothing was saved.' : 'This computer could not make the video that way. Try "MP4, recorded as it plays" under File type.');
+    if (e && !v.cancelled) console.warn(e);
+  }
+  function finish() { stage.setTick(null); if (coder && coder.state !== 'closed') coder.close(); if (S.video === v) endVideo(); }
+}
+function drawAt(t) { // the moment `t` of the open shot, for a picture of the video
+  S.t = t; lastT = t; S.poseDirty = false;
+  const pose = currentPose();
+  if (S.playAll) melt(pose);
+  slideLight();
+  stage.setPose(pose, S.project, shot(), aspectOf(S.project), storyNow());
+}
+// The film's music, cut to the film's length and compressed for the video.
+async function steadySound(m, secs) {
+  let buf = loose.get(m.id); if (!buf) buf = await modelStore('readonly', (s) => s.get(m.id));
+  if (!buf || !window.AudioEncoder) return 'none';
+  const rate = 48000, ctx = new OfflineAudioContext(2, Math.ceil(secs * rate), rate), src = ctx.createBufferSource(), vol = ctx.createGain();
+  src.buffer = await ctx.decodeAudioData(buf.slice(0)); vol.gain.value = m.volume; src.connect(vol).connect(ctx.destination);
+  const skip = m.skip + Math.max(0, -m.start); if (skip < m.dur) src.start(Math.max(0, m.start), skip, m.dur - skip);
+  const a = await ctx.startRendering(), base = { sampleRate: rate, numberOfChannels: 2, bitrate: 192000 };
+  let config = null;
+  for (const codec of ['mp4a.40.2', 'opus']) if ((await AudioEncoder.isConfigSupported({ ...base, codec })).supported) { config = { ...base, codec }; break; }
+  if (!config) return 'none';
+  const chunks = [], opus = config.codec === 'opus'; let description = new Uint8Array(0), bad = null;
+  const coder = new AudioEncoder({ error: (e) => { bad = e; }, output: (c, meta) => {
+    const data = new Uint8Array(c.byteLength); c.copyTo(data);
+    if (meta && meta.decoderConfig && meta.decoderConfig.description) description = meta.decoderConfig.description;
+    chunks.push({ data, frames: opus ? Math.round(((c.duration || 20000) * rate) / 1e6) : 1024 });
+  } });
+  coder.configure(config);
+  const L = a.getChannelData(0), Q = a.getChannelData(1), step = 4800;
+  for (let i = 0; i < L.length; i += step) {
+    const n = Math.min(step, L.length - i), data = new Float32Array(n * 2); data.set(L.subarray(i, i + n)); data.set(Q.subarray(i, i + n), n);
+    const d = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round((i * 1e6) / rate), data });
+    coder.encode(d); d.close();
+  }
+  await coder.flush(); coder.close();
+  if (bad) throw bad;
+  return { codec: opus ? 'opus' : 'aac', rate, channels: 2, description, bitrate: base.bitrate, chunks };
 }
 // One picture of the video. `drew` says the stage has just drawn, so its canvas holds a fresh picture to copy.
 function videoFrame(v, drew) {
@@ -982,6 +1189,7 @@ function videoTitle(x, w, h, level, sh) {
 function stopVideo(cancelled) {
   const v = S.video;
   if (!v || v.stopping) return;
+  if (v.steady) { v.cancelled = true; return; }
   v.stopping = true; v.cancelled = cancelled; S.playing = false; S.playAll = false;
   if (v.rec.state === 'inactive') return void (cancelled ? (endVideo(), toast('Recording cancelled. Nothing was saved.')) : v.rec.onstop());
   setTimeout(() => v.rec.stop(), cancelled ? 0 : 350); // hold the last picture for a moment
@@ -997,7 +1205,7 @@ function endVideo() {
 }
 document.addEventListener('visibilitychange', () => {
   const v = S.video;
-  if (!v || v.stopping || v.rec.state === 'inactive') return;
+  if (!v || v.steady || v.stopping || v.rec.state === 'inactive') return;
   if (document.hidden) { v.rec.pause(); v.resume = S.playing; S.playing = false; } else { v.rec.resume(); S.playing = v.resume !== false; }
 });
 
@@ -1171,6 +1379,8 @@ function padDialog() {
       ${row('Sticks', `<select data-pad="layout">${Object.entries(LAYOUTS).map(([id, L]) => `<option value="${id}" ${id === PAD.layout ? 'selected' : ''}>${L.name}</option>`).join('')}</select>`)}</div>
     <label class="onoff"><input type="checkbox" data-pad="invertY" ${PAD.invertY ? 'checked' : ''}> Invert look (Game style)</label>
     <label class="onoff"><input type="checkbox" data-pad="rumble" ${PAD.rumble ? 'checked' : ''}> Small rumbles: a keyframe, recording, the end of the lens, touching the ground</label>
+    <label class="onoff"><input type="checkbox" data-pad="warn" ${PAD.warn ? 'checked' : ''}> Rumble when you fly too close to someone or something</label>
+    <label class="onoff"><input type="checkbox" data-pad="count" ${PAD.count ? 'checked' : ''}> Count down 3, 2, 1 before a recording starts</label>
     <div class="form">${row('Rumble strength', `<input type="range" data-pad="rumbleLevel" min="0.1" max="1" step="0.05" value="${PAD.rumbleLevel}" title="Let go of the slider to feel it"><output>${Math.round(PAD.rumbleLevel * 100)}%</output>`)}</div>
     <h2>DualSense triggers</h2><p class="hint">In Fly mode L2 and R2 zoom, faster the further you squeeze. With a USB cable they can push back too: a spring that stiffens as you squeeze, and a rattle when the lens can go no further. In Plan they stay loose, and glide the Director’s view forward and back.</p>
     <label class="onoff"><input type="checkbox" data-pad="triggers" ${PAD.triggers ? 'checked' : ''}> Triggers push back</label>
@@ -1201,9 +1411,15 @@ function renderChrome() {
   $('#play').disabled = $('#rewind').disabled = $('#play-all').disabled = $('#play-scene').disabled = fly_;
   $('#record').hidden = !fly_;
   $('#board-toggle').classList.toggle('on', BOARD.on);
-  $('#record').textContent = S.rec ? '■ Stop recording' : '● Record flight';
+  $('#record').textContent = S.rec ? '■ Stop recording' : FLY.count > 0 ? '■ Stop the countdown' : '● Record flight';
   $('#record').classList.toggle('live', !!S.rec);
   $('#rec').hidden = !S.rec;
+  $('#rehearse').hidden = $('#again').hidden = !fly_;
+  if (fly_ && !S.rec) $('#clock').textContent = fmtT(FLY.t);
+  document.body.dataset.take = fly_ && (S.rec || FLY.count > 0) ? 'on' : 'off'; // nothing over the picture during a take
+  $('#rehearse').textContent = FLY.on ? '⏸ Pause actors' : '▶ Rehearse'; $('#rehearse').classList.toggle('on', FLY.on); $('#rehearse').disabled = !!S.rec || FLY.count > 0;
+  $('#again').disabled = !fly_ || (!S.rec && !FLY.t && !FLY.count);
+  $('#count').hidden = !(FLY.count > 0); if (FLY.count > 0) $('#count').textContent = Math.ceil(FLY.count);
   $('#view-label').textContent = S.view === 'director' ? "Director's view" : 'Drone camera';
   $('#pip-label').textContent = S.view === 'director' ? 'Drone camera' : "Director's view";
   const pa = S.view === 'director' ? a : 16 / 9;
@@ -1215,7 +1431,7 @@ function renderChrome() {
   $('#pad-layout').value = PAD.layout;
   $('#pad-overlay').classList.toggle('on', PAD.overlay);
   $('#fly-help').classList.toggle('wide', fly_ && !!padSeen && PAD.overlay);
-  $('#fly-help').innerHTML = !fly_ ? '' : padSeen ? (PAD.overlay ? padOverlay() : `<b>You're flying ✦</b> ${LAYOUTS[PAD.layout].name} layout · <kbd>H</kbd> shows the controls`) : `<b>You're flying ✦</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Q</kbd><kbd>E</kbd> turn · <kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>↑</kbd><kbd>↓</kbd> tilt camera · <kbd>Z</kbd><kbd>X</kbd> zoom · <kbd>K</kbd> keyframe · <kbd>R</kbd> record <span class="dimmer">· or plug in a controller</span>`;
+  $('#fly-help').innerHTML = !fly_ ? '' : padSeen ? (PAD.overlay ? padOverlay() : `<b>You're flying ✦</b> ${LAYOUTS[PAD.layout].name} layout · <kbd>H</kbd> shows the controls`) : `<b>You're flying ✦</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Q</kbd><kbd>E</kbd> turn · <kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>↑</kbd><kbd>↓</kbd> tilt camera · <kbd>Z</kbd><kbd>X</kbd> zoom · <kbd>K</kbd> keyframe · <kbd>R</kbd> record · <kbd>T</kbd> rehearse with the actors · <kbd>Backspace</kbd> try again <span class="dimmer">· or plug in a controller</span>`;
   stage.invalidate();
 }
 function updateHud(pose) {
@@ -1266,7 +1482,7 @@ $('#tabs').onclick = (e) => {
 const thumbs = new Map(); // shot id -> { key, canvas }: a small picture from the drone camera, redrawn only when the shot changes
 let thumbQueue = [], thumbLook = null;
 const THUMB_W = 256;
-function thumbKey(sh, setKey) { return JSON.stringify([sh.keys, sh.lookAt, sh.place, sh.roll, sh.clock, sceneOf(S.project, sh).time]) + setKey; }
+function thumbKey(sh, setKey) { return JSON.stringify([sh.keys, sh.lookAt, sh.place, sh.roll, sh.flow, sh.clock, sceneOf(S.project, sh).time]) + setKey; }
 function renderFilm() {
   const p = S.project, a = aspectOf(p), setKey = JSON.stringify([p.things, p.settings.location, p.settings.aspect]);
   const th = Math.round(THUMB_W / Math.max(a, 0.8)), end = endingOf(p);
@@ -1346,15 +1562,14 @@ dlg.addEventListener('click', (e) => {
   if (k) { setTransition(dlg.dataset.tr, { kind: k.dataset.trkind }); transitionDialog(dlg.dataset.tr); }
   if (nw) {
     dlg.close();
-    if (nw.dataset.new === 'earlier') { let old = null; try { old = JSON.parse(localStorage.getItem(EARLIER)); } catch { /* not readable */ } return validProject(old) ? loadProject(old, 'Your earlier film is open.') : toast('That film could not be read.'); }
     const ex = EXAMPLES.find((q) => q.id === nw.dataset.new);
     if (ex) {
-      loadProject(ex.make(), `“${ex.name}” is open. Press ▶ Film at the bottom to watch it.`);
+      loadProject(ex.make(), `“${ex.name}” is open. Press ▶ Film at the bottom to watch it.`, true);
       if (ex.view) stage.goTo(ex.view);
       if (nw.dataset.watch) $('#toast').classList.remove('show'), playFrom(S.project.shots[0], 'film');
       return;
     }
-    const p = emptyProject(); p.things.push({ ...newThing('person', 0, 0, 1), name: 'Hero' }); loadProject(p, 'New film started. Undo brings the old one back.'); stage.stayNear(0, 1, 0, 26);
+    const p = emptyProject(); p.things.push({ ...newThing('person', 0, 0, 1), name: 'Hero' }); loadProject(p, 'New film started. The one you had is under Open.', true); stage.stayNear(0, 1, 0, 26);
   }
 });
 dlg.addEventListener('input', (e) => { if (e.target.dataset.trtime != null) e.target.nextElementSibling.textContent = `${f1(Number(e.target.value))} s`; });
@@ -1478,6 +1693,7 @@ function slideLight() {
 function frame(now) {
   const real = Math.min(0.5, (now - prev) / 1000), dt = Math.min(0.1, real); // playback keeps real time; flying takes small steps
   prev = now;
+  if (S.video && S.video.steady) return requestAnimationFrame(frame); // the video is being drawn picture by picture: see steadyVideo
   if (S.mode === 'fly') {
     const inp = fly.read();
     if (fly.step(S.flyPose, inp, dt, S.project.drone, groundAt(S.flyPose.x, S.flyPose.z)) || S.rec) S.poseDirty = true;
@@ -1485,6 +1701,11 @@ function frame(now) {
     if (inp.pressed.key) { addKey(); if (PAD.rumble) rumble('key', PAD.rumbleLevel); }
     if (inp.pad && PAD.rumble) feelEdges(inp);
     if (inp.pressed.rec) toggleRecord();
+    if (inp.pressed.play) rehearse();
+    if (inp.pressed.again) tryAgain();
+    if (FLY.count > 0) { const was = Math.ceil(FLY.count); FLY.count -= real; if (FLY.count <= 0) startTake(); else if (Math.ceil(FLY.count) !== was) { $('#count').textContent = Math.ceil(FLY.count); if (PAD.rumble && inp.pad) rumble('key', PAD.rumbleLevel); } }
+    if (FLY.on) { FLY.t += dt; S.poseDirty = true; $('#clock').textContent = fmtT(FLY.t); }
+    FLY.look += dt; if (FLY.look > 0.1) { FLY.look = 0; if (S.mode === 'fly') lookOut(inp.pad); }
     if (S.rec) {
       S.rec.t += dt; S.rec.acc += dt;
       if (S.rec.acc >= 0.1) { S.rec.acc = 0; S.rec.samples.push({ t: S.rec.t, ...S.flyPose }); $('#clock').textContent = fmtT(S.rec.t); }
@@ -1523,7 +1744,7 @@ function frame(now) {
     lastT = S.t; S.poseDirty = true;
     const ph = $('#playhead');
     if (ph) ph.style.left = (S.t / tlDur()) * 100 + '%';
-    if (!S.rec) $('#clock').textContent = fmtT(S.t);
+    if (!S.rec) $('#clock').textContent = fmtT(S.mode === 'fly' ? FLY.t : S.t);
     if (S.playAll && !S.video) filmTick();
     if (S.video) { const v = S.video, at = Math.min(v.total, v.done + S.t); $('#video-text').textContent = `Recording the video  ${fmtT(at)} of ${fmtT(v.total)}`; $('#video-fill').style.width = (v.total ? (at / v.total) * 100 : 0) + '%'; }
   }
@@ -1584,13 +1805,36 @@ $('#proj-name').onchange = (e) => { S.project.name = e.target.value.trim() || 'U
 $('#mode').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); };
 $('#undo').onclick = () => travel(-1);
 $('#redo').onclick = () => travel(1);
-const earlierRow = () => { let old = null; try { old = JSON.parse(localStorage.getItem(EARLIER)); } catch { /* none */ } return validProject(old) ? `<div class="adapter"><div><b>Your earlier film: “${esc(old.name || 'Untitled')}”</b><p>The film that was open in this browser before the example film replaced it. ${(old.shots || []).length} shots.</p></div><button data-new="earlier">Open it</button></div>` : ''; };
 $('#examples').onclick = () => { $('#new').onclick(); $('#dialog h1, dialog h1').textContent = 'Example films'; $('dialog [data-watch]')?.scrollIntoView({ block: 'center' }); };
-$('#new').onclick = () => openDialog(`<h1>New film</h1><p class="sub">Your current film is replaced. Save it first if you want to keep it; Undo also brings it back.</p>
+$('#new').onclick = () => openDialog(`<h1>New film</h1><p class="sub">${SHELF.ok ? 'The film you have open is kept: you will find it under <b>Open</b>.' : 'This browser is not letting Skycrew keep films, so save yours as a file first.'}</p>
   <div class="adapters"><div class="adapter"><div><b>An empty film</b><p>One scene, one person on the set, no shots.</p></div><button class="primary" data-new="empty">Start empty</button></div>
-  ${earlierRow()}</div><h2>Example films</h2><p class="hint">While one plays, <b>D</b> shows the drone at work in a small second picture, and <b>Esc</b> stops.</p><div class="adapters">${EXAMPLES.map((q) => `<div class="adapter"><div><b>${q.name}</b><p>${q.blurb}</p><small>${q.length}</small></div><button data-new="${q.id}" title="Open it to look at how it is made">Open</button><button class="primary" data-new="${q.id}" data-watch="1" title="Open it and play it">▶ Watch</button></div>`).join('')}</div>`);
+  </div><h2>Example films</h2><p class="hint">While one plays, <b>D</b> shows the drone at work in a small second picture, and <b>Esc</b> stops.</p><div class="adapters">${EXAMPLES.map((q) => `<div class="adapter"><div><b>${q.name}</b><p>${q.blurb}</p><small>${q.length}</small></div><button data-new="${q.id}" title="Open it to look at how it is made">Open</button><button class="primary" data-new="${q.id}" data-watch="1" title="Open it and play it">▶ Watch</button></div>`).join('')}</div>`);
 $('#save').onclick = saveFilm;
-$('#open').onclick = () => $('#file').click();
+async function filmsDialog() {
+  await shelve(history[hi], true);
+  let list = []; try { list = await shelf.all(); } catch { SHELF.ok = false; }
+  const here = S.project.id, n = (v, w) => `${v} ${w}${v === 1 ? '' : 's'}`;
+  openDialog(`<h1>Your films</h1><p class="sub">Every film you change is kept here, in this browser on this computer. Use <b>Save</b> for a copy that is safe if the browser's data is cleared, or to take a film elsewhere.</p>
+    ${SHELF.ok ? '' : '<p class="warn">This browser is not letting Skycrew keep films (a private window does that). Save yours as a file.</p>'}
+    <div class="adapters films">${list.map((f) => `<div class="adapter film" data-film="${f.id}">${f.picture ? `<img src="${f.picture}" alt="">` : '<span class="nopic">🎬</span>'}<div><b>${esc(f.name)}</b>${f.id === here ? '<span class="tag here">open now</span>' : ''}
+      <p>${n(f.scenes, 'scene')}, ${n(f.shots, 'shot')}, ${fmtT(f.secs)}</p><small>Changed ${ago(f.when)}</small></div>
+      <button data-film-copy title="Make a copy, to try things without touching this one">⧉ Copy</button>${f.id === here ? '' : '<button data-film-drop title="Remove it from this browser">✕</button><button class="primary" data-film-open>Open</button>'}</div>`).join('') || '<p class="hint">Nothing here yet. A film appears as soon as you change something in it.</p>'}</div>
+    <div class="buttons"><button data-film-file>Open a file from this computer…</button><span class="grow"></span></div>`);
+}
+dlg.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-film-file]')) { dlg.close(); return $('#file').click(); }
+  const row_ = e.target.closest('.film[data-film]'), b = e.target.closest('button');
+  if (!row_ || !b) return;
+  const id = row_.dataset.film, f = await shelf.get(id).catch(() => null);
+  if (!f) return toast('That film could not be read.');
+  if (b.dataset.filmOpen != null) { dlg.close(); return loadProject(JSON.parse(f.json), `${f.name} is open.`); }
+  if (b.dataset.filmCopy != null) { const p = JSON.parse(f.json); p.id = uid() + uid(); p.name = `${f.name} copy`; await shelf.put({ ...f, id: p.id, name: p.name, when: Date.now(), json: JSON.stringify(p) }); return filmsDialog(); }
+  if (b.dataset.filmDrop != null) {
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Delete for good?'; b.classList.add('danger'); return; } // the second press does it: there is no undo for this one
+    await shelf.drop(id); filmsDialog(); toast(`${f.name} was deleted.`);
+  }
+});
+$('#open').onclick = () => filmsDialog();
 $('#file').onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
@@ -1818,6 +2062,8 @@ $('#video-cancel').onclick = () => stopVideo(true);
 $('#rewind').onclick = () => (S.playAll ? filmSeek(0) : seek(0));
 $('#add-key').onclick = addKey;
 $('#record').onclick = toggleRecord;
+$('#rehearse').onclick = (e) => { rehearse(); e.currentTarget.blur(); }; // so Space climbs instead of pressing the button again
+$('#again').onclick = (e) => { tryAgain(); e.currentTarget.blur(); };
 $('#pad-layout').innerHTML = Object.entries(LAYOUTS).map(([id, L]) => `<option value="${id}">${L.name}</option>`).join('');
 $('#pad-layout').onchange = (e) => { PAD.layout = e.target.value; PAD.overlay = true; savePad(); e.target.blur(); };
 $('#pad-settings').onclick = () => padDialog();
@@ -1906,6 +2152,9 @@ right.addEventListener('click', (e) => {
   if (a_ === 'auto-pad') { delete S.project.settings.takeoff; commit(); }
   if (act && act.dataset.act === 'del-key') delKey();
   if (act && act.dataset.act === 'split') splitShot();
+  if (act && act.dataset.act === 'lens') { for (const q of shot().keys) q.focal = clamp(q.focal, S.project.drone.focalMin, S.project.drone.focalMax); commit(); return; }
+  if (act && act.dataset.act === 'fly-again') { const q = sourceSamples(shot())[0]; seek(0); setMode('fly'); Object.assign(S.flyPose, q, { speed: 0 }); delete S.flyPose.t; FLY.home = { ...S.flyPose }; S.poseDirty = true; return toggleRecord(); }
+  if (act && act.dataset.act === 'dup-thing') return dupThing();
   if (act && act.dataset.act === 'relink') { S.relink = S.selThing; $('#modelfile').click(); }
   if (act && act.dataset.act === 'del-thing') delThing();
   if (act && act.dataset.act === 'add-walk') addWalk();
@@ -1917,6 +2166,9 @@ right.addEventListener('click', (e) => {
     sh.lookAt = null; S.selKey = null; S.t = 0; commit(); toast('Back to the flight as it was recorded.');
   }
   if (color) { thing(S.selThing)[color.dataset.field || 'color'] = color.dataset.color; commit(); }
+  const fix = e.target.closest('[data-fix]');
+  if (fix) return repair(Number(fix.dataset.fix));
+  if (e.target.closest('[data-fixall]')) return repair(null);
   if (issue) seek(Number(issue.dataset.seek));
 });
 right.addEventListener('toggle', (e) => { if (e.target.id === 'drone-box') S.droneOpen = e.target.open; }, true);
@@ -1940,7 +2192,7 @@ tl.addEventListener('pointermove', (e) => {
   const lo = sh.keys[i - 1].t + 0.1, hi_ = i < sh.keys.length - 1 ? sh.keys[i + 1].t - 0.1 : 600;
   const reach = (tlDur() * 7) / $('.tl-inner').clientWidth, t = clamp(snapTo(marksIn(S.project, sh), Math.round(timeAt(e) * 20) / 20, reach), lo, hi_); // marks pull a keyframe onto them
   if (t === sh.keys[i].t) return;
-  if (sh.live && i === sh.keys.length - 1) sh.live.P.time = r2(t); else { byHand(sh); sh.keys[i].t = r2(t); }
+  if (sh.live && i === sh.keys.length - 1) sh.live.P.time = r2(t); else { byHand(sh); ownTime(sh); if (sh.flow) retime(sh, r2(t)); else sh.keys[i].t = r2(t); }
   S.t = r2(t); drag.moved = true;
   light(); renderInspector();
 });
@@ -1962,6 +2214,7 @@ window.addEventListener('keydown', (e) => {
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.code === 'KeyZ') { e.preventDefault(); return travel(e.shiftKey ? 1 : -1); }
   if (ctrl && e.code === 'KeyY') { e.preventDefault(); return travel(1); }
+  if (ctrl && e.code === 'KeyD' && S.selThing && S.mode !== 'fly' && !S.board) { e.preventDefault(); return dupThing(); }
   if (ctrl || e.altKey) return;
   if (e.code === 'KeyB' && S.mode !== 'fly') return setBoard(!S.board);
   if (S.board) { if (e.code === 'Space') { e.preventDefault(); $('#play-all').click(); } return; }
@@ -1976,8 +2229,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyP' && S.mode !== 'fly') return droneHere();
   if (e.code === 'KeyM' && S.mode !== 'fly') return addMark();
   if (e.code === 'KeyH' && S.mode === 'fly') { PAD.overlay = !PAD.overlay; return savePad(); }
-  if (S.mode === 'fly') { if (e.code === 'KeyR') toggleRecord(); return; }
+  if (S.mode === 'fly') { if (e.code === 'KeyR') toggleRecord(); else if (e.code === 'KeyT') rehearse(); else if (e.code === 'Backspace') { e.preventDefault(); tryAgain(); } return; }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  else if (e.code === 'Escape') { if (S.selKey != null) S.selKey = null; else if (S.selWalk != null) S.selWalk = null; else if (S.selThing || S.selPad) { S.selThing = null; S.selPad = false; } else return; full(); } // one step back at a time
   else if (e.code === 'Delete' || e.code === 'Backspace') { if (S.selKey != null) delKey(); else if (S.selThing) delThing(); }
   else if (e.code === 'ArrowLeft') seek(S.t - (e.shiftKey ? 1 : 0.1));
   else if (e.code === 'ArrowRight') seek(S.t + (e.shiftKey ? 1 : 0.1));
@@ -1996,14 +2250,23 @@ if (localStorage.getItem(SEEN) !== SEEN_NOW) {
   if (validProject(saved)) {
     const own = !looksLikeOldDemo(saved) && saved.name !== demoFilm().name;
     if (own || !localStorage.getItem(EARLIER)) { try { localStorage.setItem(EARLIER, JSON.stringify(saved)); } catch { /* no room for the copy */ } }
-    welcome = own ? `The example film is open. Your film “${saved.name || 'Untitled'}” is kept: press New to get it back.` : 'The example film is now a short story. Press ▶ Film at the bottom.';
+    welcome = own ? `The example film is open. Your film “${saved.name || 'Untitled'}” is kept: press Open to get it back.` : 'The example film is now a short story. Press ▶ Film at the bottom.';
   }
   saved = null;
   try { localStorage.setItem(SEEN, SEEN_NOW); } catch { /* private window: it will simply open the example again */ }
 }
-S.project = tidyFilm(validProject(saved) ? upgrade(saved) : demoFilm());
+const mine = validProject(saved);
+S.project = tidyFilm(mine ? upgrade(saved) : demoFilm());
+if (!S.project.id) S.project.id = uid() + uid();
+try { if (!mine) localStorage.setItem(FRESH, S.project.id); if (localStorage.getItem(FRESH) === S.project.id) SHELF.born = JSON.stringify(S.project); } catch { /* it simply goes on the shelf */ }
 fixSelection();
 commit();
+if (SHELF.born) { SHELF.born = history[hi]; clearTimeout(SHELF.timer); }
+// a film put aside by an earlier version moves to "Your films"; its old copy goes only once the new one is safely there
+try {
+  const old = JSON.parse(localStorage.getItem(EARLIER));
+  if (validProject(old)) { if (!old.id) old.id = uid() + uid(); tidyFilm(upgrade(old)); shelf.put(filmCard(old, JSON.stringify(old), Date.now() - 60000)).then(() => localStorage.removeItem(EARLIER), () => {}); }
+} catch { /* none */ }
 if (welcome) toast(welcome);
 renderSpots();
 try { if (localStorage.getItem('skycrew-tour') !== 'seen' && !navigator.webdriver) setTimeout(() => tour(0), 900); } catch { /* no tour */ }

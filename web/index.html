@@ -23,7 +23,7 @@
   <button id="keys" class="icon" title="The keyboard and controller, at a glance (?)">?</button>
   <button id="examples" title="Example films to watch or take apart">Examples</button>
   <button id="new" title="Start a new film, or open an example">New</button>
-  <button id="open">Open</button>
+  <button id="open" title="Your films, kept in this browser, and films saved as files">Open</button>
   <button id="save">Save</button>
   <button id="export" class="primary" title="Save the film as a video, or make files for the drone">Export</button>
   <input id="file" type="file" accept=".json,application/json" hidden>
@@ -69,6 +69,8 @@
     <div id="roam-hint" title="Move the Director's view: W A S D across the set, Q E turn, R up, C down, hold Shift to go faster. A game controller works too: left stick moves, right stick looks round, R1 / L1 up and down, the triggers come closer and back off.">W A S D · Q E · R C move this view</div>
     <div id="viewbar"><button id="frame-it" title="Bring the Director's view to whatever is chosen: a person, a prop or a keyframe. With nothing chosen, to the person this shot is about. (G, or double-click the thing)">⌖ Frame this</button><button id="here" title="The drone goes where this view is, looking the same way: it moves the chosen keyframe, or makes one at the playhead. (P)">⬇ Put the drone here</button><span id="spots" role="group" aria-label="Saved viewpoints"></span></div>
     <div id="fly-help"></div>
+    <div id="fly-warn" role="status" hidden></div>
+    <div id="count" hidden></div>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="filmbar">
       <button data-fb="prev" title="Back to the start of this scene, or the scene before (Page Up)">⏮</button>
@@ -98,7 +100,9 @@
     <button id="add-key" title="Add a keyframe at this moment (K)">＋ Keyframe</button>
     <button id="board-toggle" title="Show or hide the storyboard: a picture of every shot">▦ Storyboard</button>
     <button id="video" title="Save the film as a video file (MP4 where the browser can)">🎞 Save as video</button>
-    <button id="record" class="rec" hidden>● Record flight</button>
+    <button id="rehearse" hidden title="The actors move while you fly, and nothing is recorded (T)">▶ Rehearse</button>
+    <button id="record" class="rec" hidden title="Record your flight as a new shot, with everyone starting from their marks (R)">● Record flight</button>
+    <button id="again" hidden title="Put the drone and the actors back where the take or rehearsal began. A take still running is dropped and started again. (Backspace)">↺ Try again</button>
     <span id="pad-tools" hidden>
       <label class="padpick">Controller <select id="pad-layout" title="How the sticks work"></select></label>
       <button id="pad-overlay" title="Show or hide the controls picture (H)">🎮 Controls</button>

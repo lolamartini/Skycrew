@@ -180,6 +180,10 @@ function curve(times, vals, t, bend, roll) {
 
 // Prepared arrays for one shot, so the curve isn't rebuilt for every sample.
 export function prepare(shot) {
+  if (shot.flow && shot.keys.length > 1) { const F = flowOf(shot); if (F) return F; }
+  return arrays(shot);
+}
+function arrays(shot) {
   const k = shot.keys;
   const yaw = [];
   for (let i = 0; i < k.length; i++) yaw.push(i ? yaw[i - 1] + angDiff(k[i].yaw, k[i - 1].yaw) : k[i].yaw);
@@ -189,17 +193,72 @@ export function prepare(shot) {
   };
 }
 
+// ---- even speed: `shot.flow` = { in, out }
+// The keyframes then say where the drone goes, not when. It gathers speed over the first `in` seconds, keeps one speed
+// all the way, and slows down over the last `out` seconds. The path is measured once, as a table of distance along
+// it; a moment of the shot becomes a distance, and the distance a place on the path. A turn on the spot or a zoom
+// counts as a little distance, so it takes time as well.
+const FINE = 24, flows = new WeakMap();
+// Share of the way covered at time t, of a move of T seconds that eases in over a and out over b.
+function covered(t, T, a, b) {
+  const c = 1 / (T - a / 2 - b / 2), ramp = (x, w) => { const q = clamp(x / w, 0, 1); return c * w * (q * q * q - (q * q * q * q) / 2); };
+  if (t <= 0) return 0;
+  if (t >= T) return 1;
+  if (a > 0 && t < a) return ramp(t, a);
+  if (b > 0 && t > T - b) return 1 - ramp(T - t, b);
+  return c * (t - a / 2);
+}
+export function easesOf(shot) { // the two easing times, as long as the shot has room for them
+  const T = shotDuration(shot), f = shot.flow || {}, roll = shot.roll || {};
+  let a = roll.in ? 0 : Math.max(0.2, f.in ?? 2), b = roll.out ? 0 : Math.max(0.2, f.out ?? 2);
+  if (a + b > T * 0.95) { const k = (T * 0.95) / (a + b); a *= k; b *= k; }
+  return [a, b];
+}
+function flowOf(shot) {
+  const K = shot.keys, sig = [shot.lookAt ? 1 : 0, shot.flow.in, shot.flow.out, shot.roll && shot.roll.in ? 1 : 0, shot.roll && shot.roll.out ? 1 : 0, K.length, K[0].t, shotDuration(shot)];
+  for (const k of K) sig.push(k.x, k.y, k.z, k.yaw, k.pitch, k.focal, k.bend ?? 1);
+  const had = flows.get(shot);
+  if (had && had.sig.length === sig.length && had.sig.every((v, i) => v === sig[i])) return had.F;
+  const p = arrays(shot), aims = !shot.lookAt, n = K.length;
+  const gap = (dx, dy, dz, yaw, pitch, focal) => Math.max(Math.hypot(dx, dy, dz), aims ? 0.05 * Math.abs(yaw) : 0, aims ? 0.05 * Math.abs(pitch) : 0, 0.08 * Math.abs(focal));
+  p.t = [0]; for (let i = 1; i < n; i++) p.t.push(p.t[i - 1] + Math.max(1e-3, gap(p.x[i] - p.x[i - 1], p.y[i] - p.y[i - 1], p.z[i] - p.z[i - 1], p.yaw[i] - p.yaw[i - 1], p.pitch[i] - p.pitch[i - 1], p.focal[i] - p.focal[i - 1])));
+  p.roll = { in: true, out: true };
+  const us = [0], ds = [0]; let last = null;
+  for (let i = 0; i < n - 1; i++) for (let j = i ? 1 : 0; j <= FINE; j++) {
+    const u = p.t[i] + ((p.t[i + 1] - p.t[i]) * j) / FINE, q = ['x', 'y', 'z'].map((c) => curve(p.t, p[c], u, p.bend, p.roll)).concat(['yaw', 'pitch', 'focal'].map((c) => curve(p.t, p[c], u, null, p.roll)));
+    if (last) { us.push(u); ds.push(ds[ds.length - 1] + gap(...q.map((v, c) => v - last[c]))); }
+    last = q;
+  }
+  const total = ds[ds.length - 1];
+  const F = total < 0.05 ? null : { ...p, us, ds, total, T: shotDuration(shot), ease: easesOf(shot) };
+  flows.set(shot, { sig, F });
+  return F;
+}
+const between = (from, to, v) => { let lo = 0, hi = from.length - 1; if (v <= from[0]) return to[0]; if (v >= from[hi]) return to[hi]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (from[m] <= v) lo = m; else hi = m; } return to[lo] + ((to[hi] - to[lo]) * (v - from[lo])) / (from[hi] - from[lo] || 1); };
+// Writes into the keyframes the moments at which the drone passes them, so the timeline tells the truth.
+export function evenOut(shot) {
+  const K = shot.keys;
+  if (!shot.flow || K.length < 3) return shot;
+  const F = flowOf(shot); if (!F) return shot;
+  for (let i = 1; i < K.length - 1; i++) {
+    const want = F.ds[i * FINE] / F.total; let lo = 0, hi = F.T;
+    for (let n = 0; n < 40; n++) { const m = (lo + hi) / 2; if (covered(m, F.T, ...F.ease) < want) lo = m; else hi = m; }
+    K[i].t = clamp(Math.round(hi * 1000) / 1000, K[i - 1].t + 0.01, F.T - 0.01 * (K.length - 1 - i));
+  }
+  return shot;
+}
+
 // Where the drone is, where it points and how far it is zoomed at time t.
 // `shot.clock` is how far into everyone's planned motion the shot begins, so a story can carry on across shots.
-export function poseAt(shot, t, things, prep) {
-  const p = prep || prepare(shot);
+export function poseAt(shot, at, things, prep) {
+  const p = prep || prepare(shot), t = p.us ? between(p.ds, p.us, covered(at, p.T, ...p.ease) * p.total) : at;
   const pos = { x: curve(p.t, p.x, t, p.bend, p.roll), y: curve(p.t, p.y, t, p.bend, p.roll), z: curve(p.t, p.z, t, p.bend, p.roll) };
   const focal = clamp(curve(p.t, p.focal, t, null, p.roll), 8, 400);
   let yaw = norm360(curve(p.t, p.yaw, t, null, p.roll));
   let pitch = clamp(curve(p.t, p.pitch, t, null, p.roll), -90, 45);
   const target = shot.lookAt && things.find((th) => th.id === shot.lookAt);
   if (target) {
-    const at = shot.place, yp = aimPlaced(pos, aimAt(target, t + (shot.clock || 0)), focal, at ? at.x / 3 : 0, at ? at.y / 3 : 0); // `place`: which third of the picture they sit on
+    const spot = shot.place, yp = aimPlaced(pos, aimAt(target, at + (shot.clock || 0)), focal, spot ? spot.x / 3 : 0, spot ? spot.y / 3 : 0); // `place`: which third of the picture they sit on
     if (yp.yaw !== null) yaw = yp.yaw;
     pitch = yp.pitch;
   }
