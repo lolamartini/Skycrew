@@ -623,6 +623,27 @@ const dlg = $('#dlg');
 function openDialog(html) { dlg.innerHTML = `<button class="close" data-close title="Close">✕</button>${html}`; if (!dlg.open) dlg.showModal(); }
 dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
 
+// Every key in one place, because nothing else on screen says they exist.
+function keysDialog() {
+  const k = (keys, what) => `<span class="k">${keys.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</span><span>${what}</span>`;
+  openDialog(`<h1>Keys and controller</h1><p class="sub">Everything here can also be done with the mouse.</p>
+    <h2>Planning</h2><div class="keys">
+      ${k('Space', 'Play or pause the shot')}${k('← →', 'Step through the shot (Shift: a second at a time)')}${k('Home', 'Back to the start of the shot')}
+      ${k('K', 'Add a keyframe here')}${k('Delete', 'Remove the chosen keyframe or thing')}${k('V', 'Swap the big picture: Director / drone camera')}
+      ${k('W A S D', "Move the Director's view across the set")}${k('Q E', 'Turn it')}${k('R C', 'Up and down')}${k('Shift', 'Hold to move faster')}
+      ${k('N', "Keep the Director's view near the hero")}${k('B', 'Open or close the Film board')}${k('F', 'Fly the drone yourself')}
+      ${k('Ctrl+Z', 'Undo')}${k('Ctrl+Y', 'Redo')}</div>
+    <h2>While a film plays</h2><div class="keys">
+      ${k('Space', 'Play or pause')}${k('← →', 'Back or on 5 seconds (Shift: 1 second)')}${k('PageUp PageDown', 'Scene before, scene after')}
+      ${k('F', 'Full screen')}${k('D', "The small Director's view")}${k('N', 'Keep it near the hero')}${k('Esc', 'Back to planning')}</div>
+    <h2>Flying</h2><div class="keys">
+      ${k('W A S D', 'Fly forward, back and sideways')}${k('Q E', 'Turn')}${k('Space Shift', 'Up and down')}${k('↑ ↓', 'Tilt the camera')}${k('Z X', 'Zoom')}
+      ${k('K', 'Drop a keyframe')}${k('R', 'Start or stop recording the flight')}${k('H', 'Show or hide the controller picture')}</div>
+    <h2>Game controller</h2><div class="keys">
+      ${k('Left stick', "Move (the drone when flying, the Director's view when planning)")}${k('Right stick', 'Look round')}${k('R1 L1', 'Up and down')}${k('R2 L2', 'Zoom in and out, or come closer and back off')}</div>
+    <p class="hint">Press any button on the controller once to wake it: browsers hide a controller until then.</p>`);
+}
+$('#keys').onclick = keysDialog;
 function presetDialog(pid = 'orbit', P = null) {
   const preset = PRESETS.find((p) => p.id === pid), vals = P || defaults(preset), things = S.project.things;
   const firstPerson = things.find((t) => t.kind === 'person') || things[0];
@@ -686,7 +707,7 @@ function exportDialog() {
     ${total ? `<p class="warn">The flight check still lists ${total} thing${total > 1 ? 's' : ''} to fix. Exported files will include those problems.</p>` : ''}
     <div class="adapters">${ADAPTERS.map((a) => `<div class="adapter"><div><b>${a.name}</b>${a.experimental ? '<span class="tag">experimental</span>' : ''}
       <p>${a.blurb}</p><small>${a.scope === 'film' ? `All ${p.shots.length} shots in one file` : `This shot only: ${sh ? esc(sh.name) : 'none selected'}`}</small></div>
-      <button class="primary" data-run="${a.id}" ${canRun(a, p) ? '' : 'disabled title="Needs the take-off point below"'}>Download</button></div>`).join('')}</div>
+      <button class="primary" data-run="${a.id}" ${canRun(a, p) ? '' : 'disabled title="Needs the take-off point below"'}>Download</button>${canRun(a, p) ? '' : '<small class="need">Fill in the take-off point below first</small>'}</div>`).join('')}</div>
     <div class="form"><h2>Take-off point</h2>
       <p class="hint">Where on Earth the middle of your set is. Only needed for MAVLink files. Find it by right-clicking the spot in a maps app.</p>
       ${row('Latitude', `<input type="number" step="any" data-home="lat" value="${home.lat ?? ''}" placeholder="for example 40.4168">`)}
@@ -1078,7 +1099,14 @@ function frame(now) {
       S.rec.t += dt; S.rec.acc += dt;
       if (S.rec.acc >= 0.1) { S.rec.acc = 0; S.rec.samples.push({ t: S.rec.t, ...S.flyPose }); $('#clock').textContent = fmtT(S.rec.t); }
     }
-  } else if (S.playing) {
+  } else if (S.view === 'director' && !S.playAll && !S.board && !S.video && !dlg.open) { // planning: the keys and the controller move the Director's view
+    const r = fly.roam(dt);
+    if (r) {
+      if (NEAR.on && (r.f || r.r || r.u)) { NEAR.on = false; try { localStorage.setItem('skycrew-near', 'off'); } catch { /* still works */ } renderChrome(); } // walking away lets go of the hero
+      stage.roam(r, dt, groundAt);
+    }
+  } else fly.still();
+  if (S.mode !== 'fly' && S.playing) {
     const sh = shot(), dur = shotDuration(sh || { keys: [] });
     S.t += real;
     if (S.t >= dur) {
@@ -1425,6 +1453,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyV') return setView(S.view === 'director' ? 'drone' : 'director');
   if (e.code === 'KeyK') return addKey();
   if (e.code === 'KeyN') return toggleNear();
+  if (e.key === '?') return keysDialog();
   if (e.code === 'KeyH' && S.mode === 'fly') { PAD.overlay = !PAD.overlay; return savePad(); }
   if (S.mode === 'fly') { if (e.code === 'KeyR') toggleRecord(); return; }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }

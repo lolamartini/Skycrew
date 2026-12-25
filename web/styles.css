@@ -63,7 +63,7 @@ details[open] summary { margin-bottom: 8px; }
 .card:hover .x, .card.on .x { opacity: 1; } .card .x:hover { color: var(--text); }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; } .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
 .sw { width: 14px; height: 14px; border-radius: 50%; border: 2px solid transparent; padding: 0; flex: none; }
-.swatches { display: flex; gap: 6px; grid-column: 2 / 4; } .swatches .sw { width: 20px; height: 20px; } .swatches .sw.on { border-color: #fff; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 2 / 4; } .swatches .sw { width: 20px; height: 20px; } .swatches .sw.on { border-color: #fff; }
 .adders { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; } .adders button { padding: 4px 8px; font-size: 12px; }
 
 .row { display: grid; grid-template-columns: 78px 1fr auto; align-items: center; gap: 8px; margin: 7px 0; }
@@ -156,7 +156,7 @@ dialog .close { position: absolute; right: 14px; top: 14px; border: 0; backgroun
 .tag { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; background: #33281a; color: var(--amber); border-radius: 10px; padding: 1px 7px; margin-left: 8px; }
 
 /* narrow windows: panels shrink, then the side lists hide. Skycrew is a desktop tool; phones are not a target yet. */
-@media (max-width: 1100px) { main { grid-template-columns: 190px 1fr 240px; } .pick, #new { display: none; } }
+@media (max-width: 1100px) { main { grid-template-columns: 190px 1fr 240px; } .pick { display: none; } #export { white-space: nowrap; } #export .wide { display: none; } #bar { gap: 6px; } #proj-name { min-width: 60px; flex: 0 1 150px; text-overflow: ellipsis; } }
 @media (max-width: 760px) { main { grid-template-columns: 1fr; } #left, #right { display: none; } .ghost { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
@@ -322,3 +322,16 @@ body[data-film=on] #near, body[data-video] #near, body[data-filmboard=on] #near 
 #clipside span { position: absolute; left: 6px; top: 6px; font-size: 11px; line-height: 1.2; letter-spacing: .6px; text-transform: uppercase; background: rgba(22,19,26,.72); padding: 3px 9px; border-radius: 20px; }
 #clipside button { position: absolute; right: 4px; top: 4px; border: 0; background: rgba(22,19,26,.72); color: #fff; border-radius: 20px; width: 22px; height: 22px; padding: 0; font-size: 11px; line-height: 1; }
 body[data-video] #clipside { display: none; }
+/* a reminder that the keys move the Director's view while planning */
+#roam-hint { position: absolute; left: 152px; top: 44px; font-size: 11px; color: rgba(255,255,255,.85); background: rgba(22,19,26,.55); padding: 5px 10px; border-radius: 12px; cursor: help; white-space: nowrap; }
+body:not([data-view=director]) #roam-hint, body:not([data-mode=plan]) #roam-hint, body[data-film=on] #roam-hint, body[data-video] #roam-hint, body[data-filmboard=on] #roam-hint { display: none; }
+/* the film's bar must keep every button in reach in a narrow picture */
+#filmbar { gap: 6px; } #filmbar button { flex: none; } #fb-track { flex: 1 1 0; min-width: 24px; }
+@container (max-width: 560px) { #fb-time { display: none; } }
+#stage { container-type: inline-size; }
+/* the list of keys */
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 6px 0 14px; font-size: 13px; align-items: baseline; }
+.keys kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; background: #131016; border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; white-space: nowrap; }
+.keys span.k { display: flex; gap: 4px; flex-wrap: wrap; }
+dialog h2 { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); margin: 12px 0 2px; }
+.adapter .need { display: block; color: #ffd899; font-size: 11px; margin-top: 4px; max-width: 110px; text-align: center; line-height: 1.25; }

@@ -1151,6 +1151,25 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   function focusOn(p) { orbit.target.set(p.x, p.y, p.z); dirty = true; }
   // Keeps the director's camera with a moving point: the camera shifts by as much as the point did, so the angle and
   // the distance chosen with the mouse are kept. With `dist`, it first comes in to that distance (the snap).
+  // Roaming: the keyboard or a controller carries the director's camera and the point it looks at across the set
+  // together, following the rise and fall of the ground; turning, tilting and closing in go round that point, as a
+  // mouse drag does. `v` holds amounts from -1 to 1 (see `roam` in fly.js). No allocations.
+  const roamBall = new THREE.Spherical();
+  function roam(v, dt, groundAt) {
+    const T = orbit.target, C = dirCam.position;
+    nearOff.copy(C).sub(T);
+    const dist = nearOff.length(), sp = Math.max(4, dist * 0.9) * (v.fast ? 3 : 1) * dt, flat = Math.hypot(nearOff.x, nearOff.z) || 1, fx = -nearOff.x / flat, fz = -nearOff.z / flat;
+    const g0 = groundAt(T.x, T.z);
+    T.x += (fx * v.f - fz * v.r) * sp; T.z += (fz * v.f + fx * v.r) * sp;
+    T.y = Math.max(groundAt(T.x, T.z) + 0.3, T.y + groundAt(T.x, T.z) - g0 + v.u * sp * 0.6);
+    roamBall.setFromVector3(nearOff);
+    roamBall.theta -= v.yaw * 1.5 * dt;
+    roamBall.phi = Math.min(orbit.maxPolarAngle, Math.max(0.12, roamBall.phi + v.tilt * 1.1 * dt));
+    roamBall.radius = Math.min(orbit.maxDistance, Math.max(orbit.minDistance, dist * Math.exp(-v.zoom * 1.3 * dt)));
+    nearOff.setFromSpherical(roamBall);
+    C.set(T.x + nearOff.x, T.y + nearOff.y, T.z + nearOff.z);
+    dirty = true;
+  }
   const nearOff = new THREE.Vector3();
   function stayNear(x, y, z, dist) {
     nearOff.copy(dirCam.position).sub(orbit.target);
@@ -1161,5 +1180,5 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
 
   let windOn = false;
   const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
-  return { measure, snapshot, grab, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, stayNear, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  return { measure, snapshot, grab, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

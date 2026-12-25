@@ -73,6 +73,9 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   the corner of the picture in step with the new shot (until you close the page; the clip is not saved in the film).
 - **Near the hero**: the ◎ button (or N) brings the Director's view in close to the person a shot is about and
   keeps it with them as they move, in planning and while the film plays. Drag and scroll still turn and zoom.
+- **Move the Director's view with the keys**: while planning, W A S D carry the view across the set, Q E turn it,
+  R and C go up and down, Shift is faster. A game controller does the same (not yet tried on a real one). The **?**
+  button lists every key.
 - **Shape a flight**: on a flown or imported shot, a Smoothness slider redraws the path through fewer or more knots,
   from faithful to flowing. Add knots, drag them, and set each knot's Bend from "stop and turn" to "wide sweep". The
   flight as it was really flown stays visible as a faint line.

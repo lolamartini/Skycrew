@@ -20,10 +20,11 @@
   <span class="grow"></span>
   <button id="undo" class="icon" title="Undo (Ctrl+Z)">↶</button>
   <button id="redo" class="icon" title="Redo (Ctrl+Y)">↷</button>
+  <button id="keys" class="icon" title="The keyboard and controller, at a glance (?)">?</button>
   <button id="new">New</button>
   <button id="open">Open</button>
   <button id="save">Save</button>
-  <button id="export" class="primary">Export for drone</button>
+  <button id="export" class="primary" title="Export for drone">Export<span class="wide"> for drone</span></button>
   <input id="file" type="file" accept=".json,application/json" hidden>
   <input id="logfile" type="file" accept=".csv,.txt,text/csv" hidden>
   <input id="modelfile" type="file" accept=".glb,.gltf,model/gltf-binary" hidden>
@@ -63,6 +64,7 @@
     <div id="view-label"></div>
     <div id="clipside" hidden><video muted playsinline preload="auto"></video><span>The clip</span><button title="Take the clip away (it is not part of the film)">✕</button></div>
     <button id="near" title="Bring the Director's view in close and keep it with the person this shot is about. Drag and scroll still turn and zoom. (N)">◎ Near the hero</button>
+    <div id="roam-hint" title="Move the Director's view: W A S D across the set, Q E turn, R up, C down, hold Shift to go faster. A game controller works too: left stick moves, right stick looks round, R1 / L1 up and down, the triggers come closer and back off.">W A S D · Q E · R C move this view</div>
     <div id="fly-help"></div>
     <div id="toast"></div>
     <div id="filmbar">

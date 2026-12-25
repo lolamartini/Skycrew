@@ -69,6 +69,25 @@ Then (Lola: "do the things we can"; the drone waits until after Christmas, so si
   the screen's on Windows fonts, are untested.**
 - Could not do without Lola's computer or drone: the speed measurement, a real flight, a clip with a known path.
 
+## UI audit (2026-12-25)
+
+Lola asked for a usability audit, then for the Director's view to be movable by keyboard or controller without
+Fly mode, and for ideas of my own.
+
+- Roaming: `fly.roam(dt)` (`fly.js`; returns null while nothing is pressed, so nothing is redrawn) and
+  `stage.roam(v, dt, groundAt)` (moves the orbit target and the director's camera together, follows the ground).
+  Called from the frame loop in `app.js` only in Plan mode with the Director's view big, no film, board, video or
+  dialog. W A S D move, Q E turn, R C up and down, Shift faster; controller: left stick moves, right stick looks,
+  R1/L1 up and down, R2/L2 closer and further. Space and the arrows are left to playback. Moving lets go of
+  "Near the hero". `#roam-hint` says so on the picture.
+- "?" button (`#keys`, key ?) opens `keysDialog()`: every key and the controller in one list. Keep it in step.
+- Fixed: "New" was hidden under 1100 px; the film bar's last buttons fell outside a narrow picture; colour
+  swatches ran off the panel; a greyed-out Download now says why; the top bar fits at 800 px ("Export" short form).
+- Tested headless at 1440 and 800 px with held keys. **Not tested: a real controller for roaming (no gamepad
+  in the headless browser), how the movement speed feels, Lola's computer.**
+- Audit findings not acted on are in the reply to Lola of that day (small hit targets on shot rows, 10 px text,
+  no first-run guidance, ✕ deletes with only undo as the net, left panel needs scrolling to reach "On set").
+
 ## Earlier the same day (2026-12-24: the first real clip, and a picker for the part to import)
 
 Lola sent a real clip (a 48 s phone-filmed street montage, 1080p H.264, sixteen short shots) and asked for it to
