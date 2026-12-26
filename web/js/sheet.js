@@ -1,6 +1,10 @@
 // The shot sheet: a page to print and take to the field, with everything a person needs to fly each shot by hand.
 // Pure: it turns numbers and pictures into text.
 
+import { isPlace } from './outline.js';
+import { floorPlan } from './space.js';
+import { editsOf, inBox } from './reshape.js';
+import { toSet } from './rooms.js';
 import { shotDuration, inScene } from './model.js';
 import { thingAt, takeoffOf } from './path.js';
 import { compassName } from './presets.js';
@@ -35,10 +39,13 @@ export function shotFacts(project, shot, samples, height) {
 export function planSVG(project, shot, samples, size = 230) {
   const T = takeoffOf(project), at = shot.clock || 0, things = project.things.filter((t) => inScene(t, shot.scene)), xs = samples.map((s) => s.x), zs = samples.map((s) => s.z);
   const who = things.find((t) => t.id === (shot.lookAt || shot.watch)); if (who) for (const t of [0, shotDuration(shot)]) { const p = thingAt(who, at + t); xs.push(p.x); zs.push(p.z); }
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), span = Math.max(x1 - x0, z1 - z0, 12) * 1.35, k = size / span, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const rooms = things.filter((t) => isPlace(t));
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), span = Math.max(x1 - x0, z1 - z0, rooms.length ? 4.5 : 12) * 1.35, k = size / span, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   const X = (x) => n1((x - cx) * k + size / 2), Y = (z) => n1((z - cz) * k + size / 2), inside = (p) => Math.abs(p.x - cx) < span / 2 && Math.abs(p.z - cz) < span / 2;
   const line = (list) => list.map((p) => `${X(p.x)},${Y(p.z)}`).join(' '), bar = [1, 2, 5, 10, 20, 50, 100].find((m) => m * k > 34) || 200, a = samples[0], b = samples[samples.length - 1];
-  const dots = things.map((t) => { const p = thingAt(t, at); if (!inside(p)) return ''; const person = t.kind === 'person' || t === who, q = thingAt(t, at + shotDuration(shot));
+  // the rooms, as the video showed them: walls dark, furniture light, what was taken away or cut open left out
+  const plan = rooms.map((t) => { const v = t.shape.vox, g = floorPlan(v), e = editsOf(t), free = (x, z) => e && e.open.some((b) => inBox(b, x, 1, z)), out = ['', '', '', '']; for (let j = 0; j < v.nz; j++) for (let i = 0, s = 0; i <= v.nx; i++) { const kind = (n) => { if (n >= v.nx) return 0; const c = g[j * v.nx + n]; return c > 1 && free(v.ox + (n + 0.5) * v.cell, v.oz + (j + 0.5) * v.cell) ? 1 : c; }; if (i < v.nx && kind(i) === kind(s)) continue; const c = kind(s); if (c > 1) { const zz = v.oz + (j + 0.5) * v.cell, p = toSet(t, v.ox + s * v.cell, zz), q = toSet(t, v.ox + i * v.cell, zz); if (inside({ x: p[0], z: p[1] }) || inside({ x: q[0], z: q[1] })) out[c] += `M${X(p[0])} ${Y(p[1])}L${X(q[0])} ${Y(q[1])}`; } s = i; } return [[2, '#dccfbe'], [3, '#8d857c']].map(([c, col]) => `<path d="${out[c]}" stroke="${col}" stroke-width="${n1(v.cell * (t.size || 1) * k * 1.08)}" fill="none"/>`).join(''); }).join('');
+  const dots = plan + things.map((t) => { if (rooms.includes(t)) return ''; const p = thingAt(t, at); if (!inside(p)) return ''; const person = t.kind === 'person' || t === who, q = thingAt(t, at + shotDuration(shot));
     return `${Math.hypot(q.x - p.x, q.z - p.z) > 1 ? `<line x1="${X(p.x)}" y1="${Y(p.z)}" x2="${X(q.x)}" y2="${Y(q.z)}" stroke="#2a7f78" stroke-dasharray="3 3"/>` : ''}<circle cx="${X(p.x)}" cy="${Y(p.z)}" r="${person ? 4 : 5}" fill="${person ? '#2a7f78' : '#b9b2a6'}"/>${person || t.kind === 'block' ? `<text x="${n1(+X(p.x) + 7)}" y="${n1(+Y(p.z) + 4)}" font-size="10" fill="#333">${esc(t.name)}</text>` : ''}`; }).join('');
   return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"><rect width="${size}" height="${size}" fill="#f7f4ee"/>${dots}<polyline points="${line(samples)}" fill="none" stroke="#e0632f" stroke-width="2.2"/>
     <circle cx="${X(a.x)}" cy="${Y(a.z)}" r="4.5" fill="#e0632f"/><circle cx="${X(b.x)}" cy="${Y(b.z)}" r="4.5" fill="#fff" stroke="#e0632f" stroke-width="2"/>${inside(T) ? `<text x="${X(T.x)}" y="${Y(T.z)}" font-size="13" font-weight="700" text-anchor="middle" fill="#444">H</text>` : ''}

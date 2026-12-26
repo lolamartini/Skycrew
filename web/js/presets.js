@@ -34,7 +34,8 @@ export const PRESETS = [
       { key: 'height', label: 'Ends this high', unit: 'm', min: 4, max: 100, step: 1, def: 16 }, from, time(12)],
     build(c, P, drone) {
       const f = wide(drone);
-      return { lookAt: true, keys: [key(0, at(c, P.from, 4.5), 1.8, f), key(P.time * 0.45, at(c, P.from, 4.5 + (P.far - 4.5) * 0.3), 1.8 + (P.height - 1.8) * 0.25, f),
+      const a = Math.min(4.5, P.far * 0.45), y = Math.min(1.8, P.height * 0.6);
+      return { lookAt: true, keys: [key(0, at(c, P.from, a), y, f), key(P.time * 0.45, at(c, P.from, a + (P.far - a) * 0.3), y + (P.height - y) * 0.25, f),
         key(P.time, at(c, P.from, P.far), P.height, f)] };
     },
   },
@@ -67,7 +68,7 @@ export const PRESETS = [
       { key: 'height', label: 'Rises to', unit: 'm', min: 4, max: 100, step: 1, def: 18 }, from, time(8)],
     build(c, P, drone) {
       const f = wide(drone);
-      return { lookAt: true, keys: [key(0, at(c, P.from, P.dist), 1.6, f), key(P.time, at(c, P.from, P.dist), P.height, f)] };
+      return { lookAt: true, keys: [key(0, at(c, P.from, P.dist), Math.min(1.6, P.height * 0.5), f), key(P.time, at(c, P.from, P.dist), P.height, f)] };
     },
   },
   {
@@ -96,7 +97,7 @@ export const PRESETS = [
     params: [{ key: 'near', label: 'Starts this close', unit: 'm', min: 3.5, max: 15, step: 0.5, def: 5 },
       { key: 'height', label: 'Height', unit: 'm', min: 1.5, max: 10, step: 0.5, def: 1.8 }, from, time(8)],
     build(c, P, drone, target, clock = 0) {
-      const f0 = drone.focalMin, f1 = Math.min(drone.focalMax, f0 * 4), far = (P.near * f1) / f0;
+      const f0 = drone.focalMin, f1 = Math.min(drone.focalMax, f0 * (P.far ? Math.max(1, Math.min(4, P.far / P.near)) : 4)), far = (P.near * f1) / f0;
       const keys = [], who = where(c, target, clock);
       for (let i = 0; i <= 4; i++) keys.push(key((P.time * i) / 4, at(who((P.time * i) / 4), P.from, P.near + ((far - P.near) * i) / 4), P.height, f0 + ((f1 - f0) * i) / 4));
       return { lookAt: true, keys };
@@ -104,7 +105,7 @@ export const PRESETS = [
   },
 ];
 
-export const defaults = (preset) => Object.fromEntries(preset.params.map((p) => [p.key, p.def]));
+export const defaults = (preset, params = preset.params) => Object.fromEntries(params.map((p) => [p.key, p.def]));
 export const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 export const compassName = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 

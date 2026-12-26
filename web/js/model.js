@@ -50,7 +50,16 @@ export const DRONES = {
   compact: { name: 'Compact drone (fixed lens)', maxSpeed: 12, maxClimb: 4, maxDescent: 3, maxYawRate: 100, focalMin: 24, focalMax: 24, maxAccel: 5, tiltUp: 20, minutes: 25 },
   tele: { name: 'Heavy lifter (long zoom)', maxSpeed: 17, maxClimb: 6, maxDescent: 4, maxYawRate: 80, focalMin: 24, focalMax: 160, maxAccel: 5, tiltUp: 30, minutes: 20 },
   fpv: { name: 'FPV / cinewhoop (wide lens)', maxSpeed: 25, maxClimb: 10, maxDescent: 8, maxYawRate: 250, focalMin: 16, focalMax: 16, maxAccel: 14, tiltUp: 45, minutes: 7 },
+  indoor: { name: 'Small indoor drone (slow)', maxSpeed: 1.5, maxClimb: 0.8, maxDescent: 0.6, maxYawRate: 90, focalMin: 24, focalMax: 24, maxAccel: 2, tiltUp: 20, minutes: 10 },
 };
+
+// Choosing the indoor drone also brings the distances down to a room's size, and choosing another puts them back, unless they were set by hand.
+const NEAR = { safeDistance: 1, floor: 0.3, ceiling: 5 }, OPEN = { safeDistance: 3, floor: 1, ceiling: 120 };
+export function pickDrone(project, id) {
+  const was = project.drone.profile, s = project.settings, from = was === 'indoor' ? NEAR : OPEN, to = id === 'indoor' ? NEAR : OPEN;
+  Object.assign(project.drone, { profile: id }, DRONES[id]);
+  if ((was === 'indoor') !== (id === 'indoor')) for (const k of Object.keys(to)) if (id === 'indoor' ? s[k] > to[k] : s[k] === from[k]) s[k] = to[k];
+}
 
 export const ASPECTS = [
   { id: '2.39', label: 'Cinema 2.39:1', v: 2.39 },

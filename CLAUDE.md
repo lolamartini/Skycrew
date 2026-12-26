@@ -10,12 +10,13 @@ plainly what you couldn't test. Lola uses she/her.
 
 - `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
-- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `examples.js`, `gait.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js`, `fixes.js`, `practice.js`, `mp4.js`, `space.js`, `simple.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `examples.js`, `gait.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js`, `fixes.js`, `practice.js`, `mp4.js`, `space.js`, `simple.js`, `rooms.js`, `reshape.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
 - `stage.js` does all the drawing; `trees.js` and `hair.js` make shapes for it and are the only other files that use three.js. For `stage.js`: Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
   Lola asked for the engine to be fast: don't add per-frame work or allocations.
 - `clipui.js` is the three screens of "Import a movie clip" (DOM only; the first has playback and the segment picker); `app.js` hands it the dialog and gets a finished move back in `addClipShot`.
+- `roomtools.js` is the four tools for mapped rooms (tape measure, join, change shapes, wipe).
 - `spaceui.js` is the three screens of "A real place, from a video"; `spacework.js` is its worker.
 - `app.js` is the interface. `light()` is the cheap update used while dragging; `commit()` records undo, saves to
   localStorage (`skycrew-project`) and redraws everything.
@@ -39,7 +40,20 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-26, latest: a real place from a video)
+## Status (2026-12-26, latest: rooms you can shoot in)
+
+Lola asked what would make the video-to-place feature soar, then for all 11 tasks on the list. How and why: DESIGN.md, "Rooms". 237 lines pass.
+
+- New: `rooms.js` (pure: moves that fit a room, `pullIn`, `pickUp`/`setDown` carrying, `beside`, `snapRoom`, `joinAt`), `reshape.js` (pure: edits of
+  the simple shapes, kept on `thing.shapes`; `editsOf` is what the flight check believes), `roomtools.js` (the four tools: tape, join, shapes, wipe),
+  drone profile `indoor` (`pickDrone` in `model.js`), flight check kind `left`, `footage` in `space.js`.
+- A room is moved, turned and resized only through `carry(room)` … `setDown(S.project, CARGO)`; `commit` lets go of the cargo.
+- Change `thing.shapes` only through `reshape.js`: every edit sets a new `rev`, and drawing and the flight check are cached by it.
+- `spaceui.js`: a finished map stays on a shelf (`last-map` in IndexedDB) until it is in a film; `begin()` is the way in, not the file box.
+- **Not tested: Lola's computer, two different real rooms joined (only the test office with itself), a phone video, the footage warnings on more than
+  one real video and spoiled copies of it, the chime and keeping the screen on, a real drone indoors.**
+
+## Earlier (2026-12-26: a real place from a video)
 
 Lola asked for a video of a space to become a map and a set, with an existing free package if possible. How and why: DESIGN.md, "A real place from a
 video". New: `space.js` (pure), `spacework.js` (worker), `spaceui.js` (screens), `web/vendor/onnx` (ONNX Runtime Web 1.31.1, MIT), location `plain`,

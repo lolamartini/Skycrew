@@ -74,6 +74,12 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   and end). The move comes in as a shot you can reshape like any other. Drag a box round a person in the clip and they come
   too, walking on your set as they did on screen. You tell Skycrew the size (how far the camera travelled), because
   a clip has no metres in it. Everything happens on your computer; the clip is not uploaded or copied into the film.
+  It needs a camera that really travels past things with detail on them; see the honest limits in
+  [DESIGN.md](DESIGN.md#camera-moves-from-a-movie-clip). Its accuracy has been measured only on clips filmed inside
+  Skycrew itself, where the true camera path is known. On one real clip (a phone-filmed street montage) every shot
+  went through and the answers held up when solved a second way, but nobody knows the true path of a real clip, so
+  that is a sanity check, not a measurement. Every result is solved twice from different details, and the screen
+  says so when the two disagree.
 - **Turn a video of a real place into a set**: New → "A real place, from a video" (or "＋ Place from a video…" on the set) builds a room or a
   garden in 3D from an ordinary walk-through video. You get a coloured 3D set, a map from above, and your own walk as a first shot
   beside the video. People, shots and practice flights work inside it, and the flight check knows its walls and furniture to about 20 cm,
@@ -83,12 +89,12 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   Skycrew fetches the mapping tool (105 MB, once, from huggingface.co); your video never leaves your computer. Honest limits: it is a
   sketch, not a survey. Mirrors, glass, bare walls and moving people confuse it, the light is the light of the video, and it has not
   been used to fly a real drone. Under a roof there is no satellite positioning, so the drone files are for outdoors only.
-  It needs a camera that really travels past things with detail on them; see the honest limits in
-  [DESIGN.md](DESIGN.md#camera-moves-from-a-movie-clip). Its accuracy has been measured only on clips filmed inside
-  Skycrew itself, where the true camera path is known. On one real clip (a phone-filmed street montage) every shot
-  went through and the answers held up when solved a second way, but nobody knows the true path of a real clip, so
-  that is a sanity check, not a measurement. Every result is solved twice from different details, and the screen
-  says so when the two disagree.
+- **Shoot inside a mapped room**: camera moves shrink to fit the room and the space round the person, the flight check says when a shot
+  leaves the part that was filmed, and 🔧 brings it back in. There is a small, slow indoor drone to plan with. A tape measure corrects the
+  size of a room at any time. Rooms filmed separately snap together, or join at a doorway you click on both sides; whoever stands in a room,
+  and the shots flown in it, go with it. The simple shapes can be moved, resized, painted, deleted or added to, doorways cut, and smears
+  brushed out of the pictures. The flight check believes those changes, so only change what is true of the real room. A finished map is kept
+  until you use it, and a video that is too fast, dark or blurred is mentioned before the long wait.
 - **Check an imported clip by eye**: on the result screen, "Check it by eye" plays the clip with green dots where
   Skycrew thinks things are; dots that slide about mean the camera is wrong. After it is added, the clip plays in
   the corner of the picture in step with the new shot (until you close the page; the clip is not saved in the film).

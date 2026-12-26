@@ -385,10 +385,11 @@ export function solidMap(plain, vol, mid, size) {
 }
 const opened = new WeakMap(), bitsOf = (m) => { let o = opened.get(m); if (!o) opened.set(m, (o = { solid: open(m.solid), seen: open(m.seen) })); return o; };
 // Is anything solid within `margin` of (x, y, z)? In the place's own metres.
-export function solidNear(m, x, y, z, margin = 0) {
+// `open`: boxes [x0, y0, z0, x1, y1, z1] that someone says are free, whatever the video showed
+export function solidNear(m, x, y, z, margin = 0, open = null) {
   const { solid } = bitsOf(m), c = m.cell, i0 = Math.max(0, Math.floor((x - margin - m.ox) / c)), i1 = Math.min(m.nx - 1, Math.floor((x + margin - m.ox) / c)), j0 = Math.max(0, Math.floor((y - margin) / c)), j1 = Math.min(m.ny - 1, Math.floor((y + margin) / c)), k0 = Math.max(0, Math.floor((z - margin - m.oz) / c)), k1 = Math.min(m.nz - 1, Math.floor((z + margin - m.oz) / c));
   const gap = (v, o, i) => Math.max(0, o + i * c - v, v - (o + (i + 1) * c));
-  for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const o = (k * m.ny + j) * m.nx + i; if ((solid[o >> 3] >> (o & 7)) & 1 && Math.hypot(gap(x, m.ox, i), gap(y, 0, j), gap(z, m.oz, k)) <= margin) return true; }
+  for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const o = (k * m.ny + j) * m.nx + i; if ((solid[o >> 3] >> (o & 7)) & 1 && Math.hypot(gap(x, m.ox, i), gap(y, 0, j), gap(z, m.oz, k)) <= margin && !(open && open.some((b) => { const X = m.ox + (i + 0.5) * c, Y = (j + 0.5) * c, Z = m.oz + (k + 0.5) * c; return X >= b[0] && X <= b[3] && Y >= b[1] && Y <= b[4] && Z >= b[2] && Z <= b[5]; }))) return true; }
   return false;
 }
 // Was the air at (x, y, z) seen by the camera? null: outside the box altogether.
@@ -428,3 +429,20 @@ export function floorPlan(m) {
   }
   return out;
 }
+
+// Is this video any good for a map? `look` = moments of it, in order: { t, moved: share of the width the view slid since the one before,
+// light: 0 to 255, crisp: how much fine detail there is for the contrast }. Returns plain sentences, each with where it is worst.
+export const POOR = { fast: 2, dark: 34, soft: 0.023 }; // set between a video that maps well and copies of it that were darkened, blurred and speeded up three times
+export function footage(look) {
+  if (look.length < 4) return []; const out = [], T = look[look.length - 1].t + 1e-6, clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const runs = (bad) => { const list = []; let a = -1; look.forEach((q, i) => { if (bad(q, i)) { if (a < 0) a = i; } else if (a >= 0) { list.push([a, i - 1]); a = -1; } }); if (a >= 0) list.push([a, look.length - 1]); return list; };
+  const say = (kind, text, bad, share) => { const n = look.filter(bad).length / look.length; if (n < share) return; const r = runs(bad).sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0]; out.push({ kind, share: n, text: n > 0.8 ? text : `${text}, most of all from ${clock(look[r[0]].t)} to ${clock(Math.min(T, look[r[1]].t + 1))}` }); };
+  const speed = look.map((q, i) => { let s = 0, d = 0; for (let j = Math.max(1, i - 2); j <= Math.min(look.length - 1, i + 2); j++) { s += look[j].moved; d += look[j].t - look[j - 1].t; } return d ? s / d : 0; }); // over about half a second either way
+  say('fast', 'The camera moves or turns quickly', (q) => speed[look.indexOf(q)] > POOR.fast, 0.15);
+  say('dark', 'The picture is very dark', (q) => q.light < POOR.dark, 0.25);
+  say('soft', 'The picture is blurred', (q) => q.crisp < POOR.soft, 0.3);
+  if (look.reduce((n, q) => n + q.moved, 0) < 0.4) out.push({ kind: 'still', share: 1, text: 'The camera hardly moves, so there is little to measure from' });
+  return out;
+}
+// How sharp a grey picture is, whatever its light and contrast: fine differences against coarse ones.
+export function crispness(g, n) { let fine = 0, wide = 0; for (let y = 4; y < n - 4; y++) for (let x = 4; x < n - 4; x++) { const k = y * n + x; fine += Math.abs(4 * g[k] - g[k - 1] - g[k + 1] - g[k - n] - g[k + n]); wide += Math.abs(g[k + 4] - g[k - 4]) + Math.abs(g[k + 4 * n] - g[k - 4 * n]); } return wide ? fine / wide / 4 : 0; }

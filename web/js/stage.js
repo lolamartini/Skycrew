@@ -20,6 +20,7 @@ import { thingAt, sizeAt, aimAt, groundAt, routeOf, middleOf } from './path.js';
 import { scenery, fbm, smooth, sunAt } from './terrain.js';
 import { isPlace } from './outline.js';
 import { simpleShapes, facesOf, meshOf, skin as dress } from './simple.js';
+import { named } from './reshape.js';
 import { outlineBuilder } from './outline.js';
 import { hairGeometry } from './hair.js';
 import { treeGeometry, treeMaterials, rockGeometry, rockMaterial, wind, VARIANTS } from './trees.js';
@@ -356,7 +357,8 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     const o = gizmo.object;
     if (!o) return;
     const g = groundAt(o.position.x, o.position.z);
-    if (o.userData.grip) { const w = o.userData.was, d = [o.position.x - w.x, o.position.y - w.y, o.position.z - w.z]; w.copy(o.position); hooks.onShotMoved(...d); }
+    if (o.userData.shape) { o.position.y = o.userData.from.y; hooks.onShapeMoved(o.position.x - o.userData.from.x, o.position.z - o.userData.from.z); }
+    else if (o.userData.grip) { const w = o.userData.was, d = [o.position.x - w.x, o.position.y - w.y, o.position.z - w.z]; w.copy(o.position); hooks.onShotMoved(...d); }
     else if (o.userData.pad) { o.position.y = g + 0.06; hooks.onPadMoved(o.position); }
     else if (o.userData.keyIndex != null) { o.position.y = Math.max(g + 0.3, o.position.y); hooks.onKeyMoved(o.userData.keyIndex, o.position); }
     else if (o.userData.walk) { o.position.y = o.userData.walk.air ? Math.max(g + 0.1, o.position.y) : g + 0.1; hooks.onWalkMoved(o.userData.walk.id, o.userData.walk.i, o.position, o.position.y - g - 0.1); }
@@ -379,6 +381,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     const b = renderer.domElement.getBoundingClientRect();
     ptr.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
     ray.setFromCamera(ptr, dirCam);
+    if (hooks.onRay(aimed())) return; // one of the room tools
     if (hooks.onGround(groundHit())) return; // drawing a route
     const hit = ray.intersectObjects([...keyGroup.children, ...walkGroup.children, ...thingGroup.children.filter((g) => g.visible), pad], true)[0];
     if (!hit) return hooks.onPick(null);
@@ -387,6 +390,21 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     if (!o) return hooks.onPick(null);
     hooks.onPick(o.userData.pad ? { pad: true } : o.userData.keyIndex != null ? { key: o.userData.keyIndex } : o.userData.walk ? { thing: o.userData.walk.id, walk: o.userData.walk.i } : { thing: o.userData.thingId });
   });
+
+  // For the room tools: where the ray starts, which way it goes, and what it meets first (only looked up if asked for).
+  const aimed = () => ({ o: ray.ray.origin.toArray(), d: ray.ray.direction.toArray(), hit() {
+    const h = ray.intersectObjects(thingGroup.children.filter((g) => g.visible), true).find((q) => q.object.isMesh), g = groundHit(), far = g ? Math.hypot(g.x - this.o[0], groundAt(g.x, g.z) - this.o[1], g.z - this.o[2]) : Infinity;
+    if (!h || h.distance > far) return g && { p: [g.x, groundAt(g.x, g.z), g.z], thing: null }; let o = h.object; while (o && o.userData.thingId == null) o = o.parent; return { p: h.point.toArray(), thing: o ? o.userData.thingId : null };
+  } });
+  function rayAt(e) { const b = renderer.domElement.getBoundingClientRect(); ptr.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1); ray.setFromCamera(ptr, dirCam); return aimed(); }
+  // Lines and dots the tools draw over the set, and the handle that moves one wall or box.
+  const toolLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x7fe0ff, depthTest: false, transparent: true, toneMapped: false })), toolDots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0x7fe0ff, size: 11, sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false })), shapeGrip = new THREE.Object3D();
+  toolLines.renderOrder = toolDots.renderOrder = 9; toolLines.frustumCulled = toolDots.frustumCulled = false; toolLines.visible = toolDots.visible = false; shapeGrip.userData = { shape: true, from: new THREE.Vector3() }; helpers.add(toolLines, toolDots, shapeGrip);
+  function setMarks(m) {
+    toolLines.visible = !!(m && m.lines && m.lines.length); toolDots.visible = !!(m && m.dots && m.dots.length); dirty = true;
+    if (toolLines.visible) toolLines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(m.lines, 3)); if (toolDots.visible) toolDots.geometry.setAttribute('position', new THREE.Float32BufferAttribute(m.dots, 3));
+    if (m && m.grip && !(dragging && gizmo.object === shapeGrip)) { shapeGrip.position.set(...m.grip); shapeGrip.userData.from.copy(shapeGrip.position); }
+  }
 
   // where the ray from the Director's eye meets the ground, or null (the sky, or a very distant hill)
   function groundHit() {
@@ -424,27 +442,32 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   const models = new Map(), outline = new THREE.MeshBasicMaterial({ color: 0xff8a5c, wireframe: true });
   // A place redrawn in simple shapes (simple.js), worked out from its 3D file the first time it is asked for: plain colours, or wearing
   // the pictures of the video.
-  function simpleOf(m, dressed) {
-    const kind = dressed ? 'dressed' : 'plain'; if (m[kind]) return m[kind].clone(true);
-    if (!m.shapes) {
-      const pos = [], tri = [], col = [], uv = [], v = new THREE.Vector3(); let W = 0, H = 0, px = null; m.holder.updateWorldMatrix(true, true);
-      m.holder.traverse((o) => { const img = o.isMesh && o.material.map && o.material.map.image; if (!img || px) return; const cv = document.createElement('canvas'), k = Math.min(1, 4096 / Math.max(img.width, img.height)); W = cv.width = Math.round(img.width * k); H = cv.height = Math.round(img.height * k); const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, W, H); px = x.getImageData(0, 0, W, H).data; });
-      const film = { pos: [], tri: [], uv: [], px, W, H }; // only the part that has pictures
-      m.holder.traverse((o) => {
-        if (!o.isMesh) return; const p = o.geometry.attributes.position, t = px && o.geometry.attributes.uv, vc = o.geometry.attributes.color, ix = o.geometry.index, base = pos.length / 3, from = film.pos.length / 3;
-        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z); if (t) { film.pos.push(v.x, v.y, v.z); film.uv.push(t.getX(i), t.getY(i)); } }
-        for (let i = 0; i + 2 < ix.count; i += 3) {
-          const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2); tri.push(base + a, base + b, base + c);
-          if (t) { film.tri.push(from + a, from + b, from + c); const s = Math.min(W - 1, Math.max(0, Math.floor(((t.getX(a) + t.getX(b) + t.getX(c)) / 3) * W))), r = Math.min(H - 1, Math.max(0, Math.floor(((t.getY(a) + t.getY(b) + t.getY(c)) / 3) * H))), q = (r * W + s) * 4; col.push(px[q], px[q + 1], px[q + 2]); }
-          else if (vc) col.push(vc.getX(a) * 255, vc.getY(a) * 255, vc.getZ(a) * 255); else col.push(170, 165, 160);
-        }
-      });
-      m.shapes = facesOf(simpleShapes({ pos, tri, col })); m.film = px ? film : null;
-    }
-    const { faces, edges } = m.shapes, geoOf = (d, more) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3)); g.setAttribute(...more); g.setIndex(d.idx); return g; };
+  // What the simple shapes of a model are made from, worked out from its 3D file the first time it is needed.
+  function plainOf(m) {
+    if (m.raw) return m.raw;
+    const pos = [], tri = [], col = [], uv = [], v = new THREE.Vector3(); let W = 0, H = 0, px = null; m.holder.updateWorldMatrix(true, true);
+    m.holder.traverse((o) => { const img = o.isMesh && o.material.map && o.material.map.image; if (!img || px) return; const cv = document.createElement('canvas'), k = Math.min(1, 4096 / Math.max(img.width, img.height)); W = cv.width = Math.round(img.width * k); H = cv.height = Math.round(img.height * k); const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, W, H); px = x.getImageData(0, 0, W, H).data; });
+    const film = { pos: [], tri: [], uv: [], px, W, H }; // only the part that has pictures
+    m.holder.traverse((o) => {
+      if (!o.isMesh) return; const p = o.geometry.attributes.position, t = px && o.geometry.attributes.uv, vc = o.geometry.attributes.color, ix = o.geometry.index, base = pos.length / 3, from = film.pos.length / 3;
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z); if (t) { film.pos.push(v.x, v.y, v.z); film.uv.push(t.getX(i), t.getY(i)); } }
+      for (let i = 0; i + 2 < ix.count; i += 3) {
+        const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2); tri.push(base + a, base + b, base + c);
+        if (t) { film.tri.push(from + a, from + b, from + c); const s = Math.min(W - 1, Math.max(0, Math.floor(((t.getX(a) + t.getX(b) + t.getX(c)) / 3) * W))), r = Math.min(H - 1, Math.max(0, Math.floor(((t.getY(a) + t.getY(b) + t.getY(c)) / 3) * H))), q = (r * W + s) * 4; col.push(px[q], px[q + 1], px[q + 2]); }
+        else if (vc) col.push(vc.getX(a) * 255, vc.getY(a) * 255, vc.getZ(a) * 255); else col.push(170, 165, 160);
+      }
+    });
+    m.film = px ? { ...film, pos: Float32Array.from(film.pos), tri: Uint32Array.from(film.tri), uv: Float32Array.from(film.uv) } : null; m.tiles = new Map();
+    return (m.raw = named(simpleShapes({ pos, tri, col })));
+  }
+  const shapesOf = (th) => th.shapes || (models.has(th.model) ? plainOf(models.get(th.model)) : null);
+  // `m.built` keeps the last few looks that were drawn, by name, so going back and forth (undo, or two copies of a room) costs nothing
+  function simpleOf(m, th, dressed) {
+    const raw = plainOf(m), shapes = th.shapes || raw, name = (dressed ? 'dressed' : 'plain') + shapes.rev; m.built = m.built || new Map(); if (m.built.has(name)) return m.built.get(name).clone(true);
+    const { faces, edges } = facesOf(shapes), geoOf = (d, more) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3)); g.setAttribute(...more); g.setIndex(d.idx); return g; };
     const out = new THREE.Group(), lines = new THREE.BufferGeometry(); lines.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
     if (dressed && m.film) {
-      const { side, px } = dress(faces, m.film), cv = document.createElement('canvas'); cv.width = cv.height = side; cv.getContext('2d').putImageData(new ImageData(px, side, side), 0, 0); m.film = null; // done with
+      const { side, px } = dress(faces, m.film, 2048, m.tiles, shapes.wipes), cv = document.createElement('canvas'); cv.width = cv.height = side; cv.getContext('2d').putImageData(new ImageData(px, side, side), 0, 0);
       const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
       const d = meshOf(faces, side); out.add(new THREE.Mesh(geoOf(d, ['uv', new THREE.Float32BufferAttribute(d.uv, 2)]), new THREE.MeshBasicMaterial({ map, toneMapped: false })));
     } else {
@@ -453,7 +476,9 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       out.add(ground, new THREE.Mesh(tint(meshOf(faces.filter((f) => f.kind !== 'floor'))), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
     }
     out.add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: '#2a2228', transparent: true, opacity: dressed ? 0.18 : 0.35 })));
-    m[kind] = out; return out.clone(true);
+    m.built.set(name, out);
+    if (m.built.size > 4) { const [k, gone] = m.built.entries().next().value; m.built.delete(k); if (![...thingMeshes.values()].some((g) => g.userData.built === k && models.get(g.userData.model) === m)) gone.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
+    return out.clone(true);
   }
   async function addModel(id, buffer) {
     const { GLTFLoader } = await import('../vendor/loaders/GLTFLoader.js');
@@ -722,7 +747,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     return cabinParts;
   }
   // a thing's shape is rebuilt when this changes (a person's clothes are only re-tinted, see sync)
-  const sigOf = (th) => th.kind + '|' + (th.kind === 'person' ? JSON.stringify(lookOf(th)) : th.kind === 'tree' ? (th.style || '') + (th.variant ?? '') : th.kind === 'car' ? JSON.stringify([th.color, th.open, th.rider, th.cat]) : th.color) + '|' + (th.kind === 'model' ? models.has(th.model) + (th.look || '') : '');
+  const sigOf = (th) => th.kind + '|' + (th.kind === 'person' ? JSON.stringify(lookOf(th)) : th.kind === 'tree' ? (th.style || '') + (th.variant ?? '') : th.kind === 'car' ? JSON.stringify([th.color, th.open, th.rider, th.cat]) : th.color) + '|' + (th.kind === 'model' ? models.has(th.model) + (th.look || '') + (th.look !== 'film' && th.shapes ? th.shapes.rev : '') : '');
 
   function buildThing(th) {
     const g = new THREE.Group();
@@ -731,8 +756,8 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     if (th.kind === 'tree') { const style = th.style === 'round' ? 'round' : 'pine', v = Number.isFinite(th.variant) ? th.variant : [...th.id].reduce((n, ch) => n + ch.charCodeAt(0), 0); add(treeGeometry(style, style === 'round' ? '#5d9a4c' : '#4a7a50', v % VARIANTS, true), treeMaterials(style, true), 0); }
     else if (th.kind === 'model') { // an imported file, or a coral outline of its size until the file has loaded
       const m = models.get(th.model), d = th.dims || KINDS.model;
-      g.userData.model = th.model;
-      if (m) g.add((th.look === 'simple' || th.look === 'dressed') && isPlace(th) ? simpleOf(m, th.look === 'dressed') : m.holder.clone(true)); else add(new THREE.BoxGeometry(d.r * 2, d.h, d.r * 2), outline, d.h / 2).castShadow = false;
+      g.userData.model = th.model; g.userData.built = (th.look === 'dressed' ? 'dressed' : 'plain') + (th.shapes ? th.shapes.rev : '');
+      if (m) g.add((th.look === 'simple' || th.look === 'dressed') && isPlace(th) ? simpleOf(m, th, th.look === 'dressed') : m.holder.clone(true)); else add(new THREE.BoxGeometry(d.r * 2, d.h, d.r * 2), outline, d.h / 2).castShadow = false;
     } else if (th.kind === 'block') {
       const C = cabin(), hinge = new THREE.Group(), leaf = new THREE.Mesh(C.door, woodMat);
       for (const [geometry, material, solid] of C) { const m = add(geometry, material, 0); m.castShadow = m.receiveShadow = solid; }
@@ -1213,6 +1238,7 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
     let want = null;
     if (view === 'director') {
       if (sel.draw) want = null;
+      else if (sel.tool) want = sel.tool === 'grip' ? shapeGrip : null;
       else if (sel.shot && keys.length) want = grip;
       else if (sel.pad) want = pad;
       else if (sel.key != null && keyGroup.children[sel.key]) want = keyGroup.children[sel.key];
@@ -1220,7 +1246,7 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
       else if (th && th.visible) want = th;
     }
     if (want !== gizmo.object && !dragging) {
-      if (want) { gizmo.attach(want); gizmo.showY = want.userData.grip || want.userData.keyIndex != null || !!(want.userData.walk ? want.userData.walk.air : KINDS[want.userData.kind] && KINDS[want.userData.kind].air); } else gizmo.detach();
+      if (want) { gizmo.attach(want); gizmo.showY = want.userData.shape ? false : want.userData.grip || want.userData.keyIndex != null || !!(want.userData.walk ? want.userData.walk.air : KINDS[want.userData.kind] && KINDS[want.userData.kind].air); } else gizmo.detach();
     }
     // a selected 3D model shows the outline the flight check uses, as a coral cage
     const picked = th && th.userData.kind === 'model' ? project.things.find((q) => q.id === sel.thing) : null, shape = picked && picked.solid !== false && picked.shape && !picked.shape.vox ? picked.shape : null;
@@ -1522,5 +1548,5 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
 
   let windOn = false;
   const setWind = (on) => { windOn = !!on; wind.amp.value = on ? 1 : 0; dirty = true; };
-  return { setScene, eye, measure, snapshot, grab, echo, setTick, setGuide, moveGuide, turnBy, scroll, fuse, warm, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, viewpoint, goTo, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
+  return { setScene, eye, measure, snapshot, grab, echo, setTick, setGuide, moveGuide, turnBy, scroll, fuse, warm, setCapture, canvas: renderer.domElement, addModel, hasModel: (id) => models.has(id), shapesOf, rayAt, setMarks, setWind, sync, setPose, setView, setTime, setOverlays, render, focusOn, viewpoint, goTo, stayNear, roam, invalidate: () => { dirty = true; }, info: () => renderer.info.render, isDragging: () => dragging };
 }

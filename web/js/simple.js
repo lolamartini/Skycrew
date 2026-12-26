@@ -80,17 +80,26 @@ export function simpleShapes({ pos, tri, col }) {
 
 // The flat faces of the shapes: { o: a corner, u, v: the two directions, w, h: lengths, n: which way it looks, color, kind }, and `edges`,
 // the outlines, two points a line. Walls look inwards only, so from outside you see over and through them into the room.
+// Each face also says which shape it belongs to (`id`, `side`), whether it was painted (`flat`), and in `pic` the same face where the
+// video had it, if the shape has been moved or resized since: that is where its picture is taken from.
 export function facesOf({ floor, walls, blocks }) {
   const faces = [], edges = [], ring = (...p) => p.forEach((q, i) => edges.push(...q, ...p[(i + 1) % p.length]));
-  const flat = (b, kind) => faces.push({ o: [b.x - b.w / 2, b.h, b.z + b.d / 2], u: [1, 0, 0], v: [0, 0, -1], w: b.w, h: b.d, n: [0, 1, 0], color: b.color, kind });
-  const wall = (axis, at, from, to, y0, y1, face, color, kind) => { const turn = axis === 'x' ? face > 0 : face < 0, q = turn ? to : from, s = turn ? -1 : 1; faces.push({ o: axis === 'x' ? [at, y0, q] : [q, y0, at], u: axis === 'x' ? [0, 0, s] : [s, 0, 0], v: [0, 1, 0], w: to - from, h: y1 - y0, n: axis === 'x' ? [face, 0, 0] : [0, 0, face], color, kind }); };
-  for (const b of floor) flat(b, 'floor');
+  const flat = (b, kind) => ({ o: [b.x - b.w / 2, b.h, b.z + b.d / 2], u: [1, 0, 0], v: [0, 0, -1], w: b.w, h: b.d, n: [0, 1, 0], color: b.color, kind });
+  const wall = (axis, at, from, to, y0, y1, face, color, kind) => { const turn = axis === 'x' ? face > 0 : face < 0, q = turn ? to : from, s = turn ? -1 : 1; return { o: axis === 'x' ? [at, y0, q] : [q, y0, at], u: axis === 'x' ? [0, 0, s] : [s, 0, 0], v: [0, 1, 0], w: to - from, h: y1 - y0, n: axis === 'x' ? [face, 0, 0] : [0, 0, face], color, kind }; };
+  const box = (b, color) => { const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2; return [flat({ ...b, color }, 'top'), wall('x', x0, z0, z1, 0.03, b.h, -1, color, 'side'), wall('x', x1, z0, z1, 0.03, b.h, 1, color, 'side'), wall('z', z0, x0, x1, 0.03, b.h, -1, color, 'side'), wall('z', z1, x0, x1, 0.03, b.h, 1, color, 'side')]; };
+  // a wall in pieces: beside and above its doorways. `m` maps a place along this wall and a height onto the wall as it was filmed.
+  const pieces = (w) => { const out = [], add = (a, b, y0, y1) => { if (b - a > 0.02 && y1 - y0 > 0.02) out.push([a, b, y0, y1]); }; let from = w.from; for (const q of w.doors || []) { const a = q.at - q.w / 2, b = q.at + q.w / 2; add(from, a, 0, w.h); add(a, b, q.h, w.h); from = b; } add(from, w.to, 0, w.h); return out; };
+  floor.forEach((b, i) => faces.push({ ...flat(b, 'floor'), id: 'floor', side: 0, own: b.own, n0: i }));
   for (const b of blocks) {
-    const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2; flat(b, 'top');
-    wall('x', x0, z0, z1, 0.03, b.h, -1, b.color, 'side'); wall('x', x1, z0, z1, 0.03, b.h, 1, b.color, 'side'); wall('z', z0, x0, x1, 0.03, b.h, -1, b.color, 'side'); wall('z', z1, x0, x1, 0.03, b.h, 1, b.color, 'side');
-    const u = [[x0, b.h, z0], [x0, b.h, z1], [x1, b.h, z1], [x1, b.h, z0]]; ring(...u); for (const p of u) edges.push(p[0], 0.03, p[2], ...p);
+    const color = b.paint || b.color, was = b.src ? box(b.src, color) : null; box(b, color).forEach((f, i) => faces.push({ ...f, id: b.id, side: i, flat: !!(b.paint || b.own), ...(was ? { pic: was[i] } : {}) }));
+    const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, u = [[x0, b.h, z0], [x0, b.h, z1], [x1, b.h, z1], [x1, b.h, z0]]; ring(...u); for (const p of u) edges.push(p[0], 0.03, p[2], ...p);
   }
-  for (const w of walls) { wall(w.axis, w.at, w.from, w.to, 0, w.h, w.face, w.color, 'wall'); const p = (q, y) => (w.axis === 'x' ? [w.at, y, q] : [q, y, w.at]); ring(p(w.from, 0.03), p(w.to, 0.03), p(w.to, w.h), p(w.from, w.h)); }
+  for (const w of walls) {
+    const color = w.paint || w.color, S = w.src, m = S && ((v) => S.from + ((v - w.from) / (w.to - w.from)) * (S.to - S.from));
+    for (const [a, b, y0, y1] of pieces(w)) faces.push({ ...wall(w.axis, w.at, a, b, y0, y1, w.face, color, 'wall'), id: w.id, side: 0, flat: !!(w.paint || w.own), ...(S ? { pic: wall(S.axis, S.at, m(a), m(b), (y0 / w.h) * S.h, (y1 / w.h) * S.h, S.face, color, 'wall') } : {}) });
+    const p = (q, y) => (w.axis === 'x' ? [w.at, y, q] : [q, y, w.at]); ring(p(w.from, 0.03), p(w.to, 0.03), p(w.to, w.h), p(w.from, w.h));
+    for (const q of w.doors || []) { const a = q.at - q.w / 2, b = q.at + q.w / 2; edges.push(...p(a, 0.03), ...p(a, q.h), ...p(a, q.h), ...p(b, q.h), ...p(b, q.h), ...p(b, 0.03)); }
+  }
   return { faces, edges };
 }
 
@@ -107,14 +116,32 @@ export function meshOf(faces, side = 1) {
 
 // Dress the faces in the pictures of the video. Every bit of filmed surface close to a face is pressed flat onto it; what was never filmed
 // is filled in softly from round about. `src` = { pos, tri, uv (two a corner), px, W, H }: the filmed place and its one picture (RGBA).
-// Gives every face its place in the new picture (`at`) and returns { side, px }.
-export function skin(faces, { pos, tri, uv, px, W, H }, side = 2048) {
-  // pack: rows of faces, tallest first, as fine as will fit
-  const order = [...faces].sort((a, b) => b.h - a.h); let fine = 130, fits = false;
-  while (!fits) { let x = 0, y = 0, row = 0; fits = true; for (const f of order) { const w = Math.max(2, Math.ceil(f.w * fine)), h = Math.max(2, Math.ceil(f.h * fine)); if (x + w > side) { x = 0; y += row + 2; row = 0; } if (w > side || y + h > side) { fits = false; break; } f.at = { x, y, w, h }; x += w + 2; row = Math.max(row, h); } if (!fits) fine *= 0.93; }
-  const out = new Uint8ClampedArray(side * side * 4), T = tri.length / 3, reach = { floor: [0.12, 0.12], top: [0.3, 0.7], side: [0.3, 0.2], wall: [0.35, 0.45] };
+// Gives every face its place in the new picture (`at`) and returns { side, px }. `memo` (a Map) keeps the pressed pictures, so that after
+// one wall is changed only that wall is worked out again. `wipes`: round patches to forget and fill in (see `wipe` in reshape.js).
+export function skin(faces, src, side = 2048, memo = null, wipes = []) {
+  const size = (f, fine) => [Math.max(2, Math.ceil(f.w * fine)), Math.max(2, Math.ceil(f.h * fine))];
+  const order = [...faces].sort((a, b) => b.h - a.h); let fine = 130, fits = false; // pack: rows of faces, tallest first, as fine as will fit
+  while (!fits) { let x = 0, y = 0, row = 0; fits = true; for (const f of order) { const [w, h] = size(f, fine); if (x + w > side) { x = 0; y += row + 2; row = 0; } if (w > side || y + h > side) { fits = false; break; } f.at = { x, y, w, h }; x += w + 2; row = Math.max(row, h); } if (!fits) fine *= 0.93; }
+  if (memo) { if (!memo.fine) memo.fine = fine; fine = memo.fine; }
+  const out = new Uint8ClampedArray(side * side * 4), used = new Set();
   for (const f of faces) {
-    const { w, h } = f.at, N = w * h, near = new Float32Array(N).fill(1e9), C = new Float32Array(N * 4), [back, front] = reach[f.kind], ku = (w - 1) / f.w, kv = (h - 1) / f.h, A = new Float64Array(9);
+    const p = f.pic || f, [w, h] = f.flat ? [2, 2] : size(p, fine), key = [...p.o, ...p.n, p.w, p.h].map((v) => Math.round(v * 1000)).join();
+    let raw = f.flat ? null : memo && memo.get(key); if (!f.flat && !raw) { raw = press(p, w, h, src); if (memo) memo.set(key, raw); } used.add(key);
+    const C = new Float32Array(w * h * 4); if (raw) for (let i = 0; i < C.length; i += 4) if (raw[i + 3]) { C[i] = raw[i]; C[i + 1] = raw[i + 1]; C[i + 2] = raw[i + 2]; C[i + 3] = 1; }
+    if (raw) for (const q of wipes) {
+      if (q.id !== f.id || q.side !== f.side) continue; const d = q.p.map((v, i) => v - p.o[i]), dot = (e) => d[0] * e[0] + d[1] * e[1] + d[2] * e[2], cx = (dot(p.u) / p.w) * (w - 1), cy = (dot(p.v) / p.h) * (h - 1), rx = (q.r / p.w) * (w - 1), ry = (q.r / p.h) * (h - 1);
+      for (let y = Math.max(0, Math.floor(cy - ry)); y <= Math.min(h - 1, cy + ry); y++) for (let x = Math.max(0, Math.floor(cx - rx)); x <= Math.min(w - 1, cx + rx); x++) if (Math.hypot((x - cx) / rx, (y - cy) / ry) <= 1) C.fill(0, (y * w + x) * 4, (y * w + x) * 4 + 4);
+    }
+    fill(C, w, h, f.color);
+    const A = f.at; for (let y = 0; y < A.h + 2; y++) for (let x = 0; x < A.w + 2; x++) { if (A.x + x >= side || A.y + y >= side) continue; const sx = Math.min(w - 1, Math.floor((Math.min(A.w - 1, x) * w) / A.w)), sy = Math.min(h - 1, Math.floor((Math.min(A.h - 1, y) * h) / A.h)), i = (sy * w + sx) * 4, o = ((A.y + y) * side + A.x + x) * 4; out[o] = C[i]; out[o + 1] = C[i + 1]; out[o + 2] = C[i + 2]; out[o + 3] = 255; }
+  }
+  if (memo && memo.size > used.size + 60) for (const k of memo.keys()) if (!used.has(k)) memo.delete(k);
+  return { side, px: out };
+}
+// One face's picture as filmed, w by h dots (RGBA; the last number is 0 where the video saw nothing).
+const REACH = { floor: [0.12, 0.12], top: [0.3, 0.7], side: [0.3, 0.2], wall: [0.35, 0.45] };
+function press(f, w, h, { pos, tri, uv, px, W, H }) {
+  const T = tri.length / 3, N = w * h, near = new Float32Array(N).fill(1e9), C = new Uint8ClampedArray(N * 4), [back, front] = REACH[f.kind], ku = (w - 1) / f.w, kv = (h - 1) / f.h, A = new Float64Array(9);
     for (let t = 0; t < T; t++) {
       let lo = 1e9, hi = -1e9, ul = 1e9, uh = -1e9, vl = 1e9, vh = -1e9;
       for (let k = 0; k < 3; k++) { const p = tri[t * 3 + k] * 3, x = pos[p] - f.o[0], y = pos[p + 1] - f.o[1], z = pos[p + 2] - f.o[2], d = x * f.n[0] + y * f.n[1] + z * f.n[2], a = (x * f.u[0] + y * f.u[1] + z * f.u[2]) * ku, b = (x * f.v[0] + y * f.v[1] + z * f.v[2]) * kv; A[k * 3] = a; A[k * 3 + 1] = b; A[k * 3 + 2] = d; if (d < lo) lo = d; if (d > hi) hi = d; if (a < ul) ul = a; if (a > uh) uh = a; if (b < vl) vl = b; if (b > vh) vh = b; }
@@ -125,13 +152,10 @@ export function skin(faces, { pos, tri, uv, px, W, H }, side = 2048) {
       for (let y = Math.max(0, Math.floor(vl)); y <= Math.min(h - 1, Math.ceil(vh)); y++) for (let x = Math.max(0, Math.floor(ul)); x <= Math.min(w - 1, Math.ceil(uh)); x++) {
         const q = ((A[3] - x) * (A[7] - y) - (A[6] - x) * (A[4] - y)) / area, r = ((A[6] - x) * (A[1] - y) - (A[0] - x) * (A[7] - y)) / area, s = 1 - q - r; if (q < -0.02 || r < -0.02 || s < -0.02) continue;
         const d = q * A[2] + r * A[5] + s * A[8], cost = Math.abs(d) + (1 - slant) * 0.15, i = y * w + x; if (cost >= near[i]) continue; near[i] = cost;
-        const tx = Math.min(W - 1, Math.max(0, Math.floor((q * uv[a0] + r * uv[a1] + s * uv[a2]) * W))), ty = Math.min(H - 1, Math.max(0, Math.floor((q * uv[a0 + 1] + r * uv[a1 + 1] + s * uv[a2 + 1]) * H))), o = (ty * W + tx) * 4; C[i * 4] = px[o]; C[i * 4 + 1] = px[o + 1]; C[i * 4 + 2] = px[o + 2]; C[i * 4 + 3] = 1;
+        const tx = Math.min(W - 1, Math.max(0, Math.floor((q * uv[a0] + r * uv[a1] + s * uv[a2]) * W))), ty = Math.min(H - 1, Math.max(0, Math.floor((q * uv[a0 + 1] + r * uv[a1 + 1] + s * uv[a2 + 1]) * H))), o = (ty * W + tx) * 4; C[i * 4] = px[o]; C[i * 4 + 1] = px[o + 1]; C[i * 4 + 2] = px[o + 2]; C[i * 4 + 3] = 255;
       }
     }
-    fill(C, w, h, f.color);
-    for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) { if (f.at.x + x >= side || f.at.y + y >= side) continue; const i = (Math.min(h - 1, y) * w + Math.min(w - 1, x)) * 4, o = ((f.at.y + y) * side + f.at.x + x) * 4; out[o] = C[i]; out[o + 1] = C[i + 1]; out[o + 2] = C[i + 2]; out[o + 3] = 255; }
-  }
-  return { side, px: out };
+  return C;
 }
 // Fill the holes of a picture (4 numbers a dot, the last one how sure): halve it until there are no holes, then bring the colours back down.
 export function fill(C, w, h, plain) {

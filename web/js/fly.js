@@ -83,7 +83,7 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
 
   // Moves the drone for one frame. Speeds ease in and out so it feels like a real aircraft, not a cursor.
   function step(pose, inp, dt, drone, ground = 0) {
-    const top = Math.min(drone.maxSpeed, 14) * 0.7, ease = Math.min(1, dt * 3.2);
+    const top = Math.min(drone.maxSpeed, 14) * 0.7, ease = Math.min(1, dt * (drone.maxSpeed < 3 ? 2.2 : 3.2));
     vel.f += (clamp(inp.f * top, -drone.maxSpeed, drone.maxSpeed) - vel.f) * ease;
     vel.r += (clamp(inp.r * top, -drone.maxSpeed, drone.maxSpeed) - vel.r) * ease;
     vel.u += (clamp(inp.u * 0.9, -1, 1) * (inp.u > 0 ? drone.maxClimb : drone.maxDescent) - vel.u) * ease;

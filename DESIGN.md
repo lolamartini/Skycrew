@@ -495,8 +495,8 @@ to install, and Brush needs the camera positions first). The base size of the sa
 **Simple shapes** (`simple.js`, pure; Lola: "a simple reskin, with simpler geometries … get the general dimensions"). `simpleShapes` finds walls (tall piles
 of upright surface, one height, corners joined, gaps under 1.1 m closed), a floor, and boxes for furniture (largest rectangles of one height). `skin` presses the filmed
 surface near each face flat onto it as a new picture; unfilmed parts are filled softly from round about. `thing.look`: 'dressed', 'simple', or as filmed.
-Made from the 3D file when first shown (`simpleOf` in `stage.js`) and not saved, so any place already built can have it. The flight check always uses
-the filmed map, never the simple shapes. Walls are straight along x and z only: a slanted or round wall comes out wrong or missing.
+Made from the 3D file when first shown (`simpleOf` in `stage.js`) and not saved, so any place already built can have it. The flight check uses
+the filmed map, not the simple shapes, apart from what a person has changed in them (see Rooms). Walls are straight along x and z only: a slanted or round wall comes out wrong or missing.
 
 **In the app** the place is an ordinary 3D model whose `shape.vox` holds the solid map (`isPlace`). `modelHit` uses it with a 0.4 m margin;
 `checkShot` adds `unseen`; `tripOf` says plainly when a shot is under a roof. The location "Plain ground" gives it a bare floor.
@@ -513,6 +513,28 @@ Keyframe dots are smaller while a place is on the set.
 
 Neighbouring groups disagree more when this happens (`rough`, `worst`), and the result screen then says not to trust it. The floor was
 found within 2 degrees of level. A 49 s video took a little over 3 minutes on a processor with four cores.
+
+### Rooms
+
+Lola asked what would make this feature soar. Trying it showed that a room could be built but hardly used: every ready-made move ended outside a
+5 m office, unnoticed. So:
+
+- **Moves that fit** (`rooms.js`). `paramsFor` gives a move sliders of a room's size; `fitMove` tries sizes, heights, directions and arcs, biggest
+  first, against the real flight check, and takes the first clean one, or the least bad (the dialog says so). In the test office, with the indoor
+  drone, about half of the eight moves or more come out clean, depending on where the person stands.
+- **Outside is a problem** (`left` in `checkShot`): if anyone on set, or any part of the shot, is in a mapped room, the rest should be too. Behind a wall
+  there may be another wall that nobody filmed. `pullIn` shrinks a hand-made path towards a clear spot, and swings it round if that is not enough.
+- **Indoor drone** (`pickDrone`): slow, 1 m from people, a 5 m ceiling; the distances go back when another drone is chosen, unless set by hand.
+  With it the trip from the take-off spot is not checked, because indoors it is flown by hand; Export says the drone files are no use there.
+- **Carrying**: `pickUp` notes who and what is in a room before it changes, `setDown` works out every place afresh from that note, so a long drag
+  does not drift. It covers moving, turning, scaling, snapping (`snapRoom`, 10 cm between two rooms) and joining (`joinAt`).
+- **Edits** (`reshape.js`) are kept on the thing as `shapes`, in the place's own metres. A moved shape remembers where it was filmed (`src`), and
+  its picture still comes from there. Wiped patches are kept as spots, not as pixels, and filled by the same `fill` as unfilmed parts. `skin` keeps
+  each face's pressed picture, so one change does not redo the room.
+- **The flight check believes the edits** (`editsOf`): deleted, moved away or cut open is free; added or moved to is solid. That is a choice: the person
+  knows the room, the video may be wrong about it. The panel says so.
+- **Before the long wait** `footage` judges speed, light and sharpness from the quick first look. The limits lie between the test video and copies of it
+  that were darkened, blurred and speeded up; no other real video has been tried. It only asks, it never refuses.
 
 **Limits.** One unbroken take. Glass, mirrors, bare walls and moving things confuse the network. What was not filmed is open, and unknown to the
 flight check. The size is as good as the height or distance the person gives. The model is kept by the browser and saved inside the film file.

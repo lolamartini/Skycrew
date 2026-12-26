@@ -377,6 +377,14 @@ export function checkShot(samples, project) {
     }
   }
   for (const th of things) if (th.solid !== false && isPlace(th) && !(th.walk && th.walk.length)) { const base0 = ground(th.x, th.z); tests.push({ kind: 'unseen', v: (s) => (unseenIn(th, base0, s.x, s.y, s.z) ? 1 : 0), bad: (v) => v > 0, msg: () => `This part of ${th.name} was never in the video, so nobody knows what is there. Stay where the camera saw, or check it yourself.` }); }
+  // A shot in a mapped room should stay in it: outside, there may be real walls and rooms that no video has shown. A shot counts as
+  // being in a room if it is ever inside one, or if somebody on set is.
+  const rooms = things.filter((th) => th.solid !== false && isPlace(th) && !(th.walk && th.walk.length)).map((th) => ({ th, g: ground(th.x, th.z) })), inAny = (x, y, z) => rooms.some((r) => insidePlace(r.th, r.g, x, y, z));
+  if (rooms.length && (samples.some((s) => inAny(s.x, s.y, s.z)) || things.some((th) => th.kind === 'person' && inAny(th.x, ground(th.x, th.z) + 1, th.z)))) {
+    const gap = 0.35, name = rooms.length === 1 ? rooms[0].th.name : 'the rooms'; // a doorway between two rooms is not outside
+    tests.push({ kind: 'left', v: (s) => (inAny(s.x, s.y, s.z) || (rooms.length > 1 && [[gap, 0], [-gap, 0], [0, gap], [0, -gap]].some(([a, b]) => inAny(s.x + a, s.y, s.z + b))) ? 0 : 1), bad: (v) => v > 0,
+      msg: () => `The drone is outside ${name} here. The video never showed what is there, and the real place may have a wall or ceiling in the way.` });
+  }
   if (sceneryHit) tests.push({ kind: 'trees', v: (s) => (sceneryHit(s.x, s.y, s.z) ? 1 : 0), bad: (v) => v > 0,
     msg: () => 'The path goes through the trees around the set. Raise it above them or move it.' });
   const issues = [];
@@ -425,7 +433,7 @@ export function tripOf(project, shot, samples) {
   const F = shot.roll ? wholeFlight(shot, project.things, drone.maxAccel) : { samples, pre: 0, post: 0 }, clock = (shot.clock || 0) - F.pre;
   const a = F.samples[0], b = F.samples[F.samples.length - 1];
   const roof = project.things.find((th) => th.solid !== false && isPlace(th) && F.samples.some((s, i) => (i % 5 === 0 || i === F.samples.length - 1) && roofIn(th, ground(th.x, th.z), s.x, s.y, s.z)));
-  if (roof) return { takeoff: T, height: b.y, seconds: b.t, issues: [{ kind: 'trip', about: 'indoors', message: `This shot is indoors, in ${roof.name}. Satellite positioning does not work under a roof, so the drone files are no use here: fly it by hand, slowly, with someone watching the drone.` }], pre: F.pre, post: F.post, from: a, indoors: true };
+  if (roof) return { takeoff: T, height: b.y, seconds: b.t, issues: drone.profile === 'indoor' ? [] : [{ kind: 'trip', about: 'indoors', message: `This shot is indoors, in ${roof.name}. Satellite positioning does not work under a roof, so the drone files are no use here: fly it by hand, slowly, with someone watching the drone.` }], pre: F.pre, post: F.post, from: a, indoors: true };
   const line = (p, q, w) => { const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z))); return Array.from({ length: n + 1 }, (_, i) => ({ t: i, w, x: p.x + ((q.x - p.x) * i) / n, y: p.y + ((q.y - p.y) * i) / n, z: p.z + ((q.z - p.z) * i) / n, hSpeed: 0, vSpeed: 0, yawRate: 0, pitch: 0, focal: drone.focalMin })); };
   const checked = { close: 1, hit: 1, trees: 1, high: 1, unseen: 1 }, wrong = (l) => checkShot(l, project).filter((q) => checked[q.kind]);
   const across = (h) => [[{ x: T.x, y: h, z: T.z }, { x: a.x, y: h, z: a.z }, clock], [{ x: b.x, y: h, z: b.z }, { x: T.x, y: h, z: T.z }, clock + b.t]].map((q) => line(...q));
@@ -442,6 +450,7 @@ export function tripOf(project, shot, samples) {
   say('Coming down to the first point', wrong(line({ x: a.x, y: h, z: a.z }, a, clock)));
   say('Climbing away at the end', wrong(line(b, { x: b.x, y: h, z: b.z }, clock + b.t)));
   say('Landing', wrong(line(up, { x: T.x, y: T.y, z: T.z }, clock + b.t)), 'pad');
+  if (inDoors && drone.profile === 'indoor') return { takeoff: T, height: b.y, seconds: b.t, issues: [], pre: F.pre, post: F.post, from: a, indoors: true }; // set up for indoors: flown by hand, so no trip to plan
   const v = Math.min(5, drone.maxSpeed), climb = Math.max(0.5, drone.maxClimb * 0.5), sink = Math.max(0.5, drone.maxDescent * 0.5);
   const seconds = (h - T.y + h - b.y) / climb + (h - a.y + h - T.y) / sink + (Math.hypot(a.x - T.x, a.z - T.z) + Math.hypot(b.x - T.x, b.z - T.z)) / v + 10;
   const mins = (seconds + b.t) / 60;

@@ -4,15 +4,18 @@
 //   3. see the map from above, tell Skycrew how big the place is, and put it in a film
 // The video never leaves the computer. The network that reads it is fetched once, and only after the button that says so.
 
-import { floorPlan, slide } from './space.js';
+import { floorPlan, slide, footage, crispness } from './space.js';
 
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1), fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const EYE = 1.5; // the camera is taken to be held this high until the person says otherwise
 const FINE = { quick: { long: 392, most: 90, name: 'Quick' }, fine: { long: 504, most: 150, name: 'Careful' } }; // picture size for the network, and the most pictures
 const SLIDE = 0.2; // the view may slide this share of its width from one picture to the next: at 0.4 the map comes out bent
 
-export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy }) {
-  let job = null, worker = null, waiting = null;
+export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy, store }) {
+  let job = null, worker = null, waiting = null, title = '', lock = null;
+  // The last finished map that has not been put in a film yet. Kept in this browser, so neither Esc nor a reload throws it away.
+  let shelf = null; const ready = Promise.resolve().then(() => store && store.get()).then((v) => { if (v && !shelf) shelf = v; }, () => {});
+  const put = (v) => { shelf = v; if (store) Promise.resolve(store.set(v)).catch(() => {}); };
   const $ = (s) => dlg.querySelector(s);
 
   function boss() { // the worker, started the first time it is needed
@@ -27,10 +30,23 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
 
   function close() {
     if (!job) return;
-    const j = job; job = null; j.stop = true; if (j.stage === 'work') kill();
-    j.video.pause(); j.video.removeAttribute('src'); j.video.load(); URL.revokeObjectURL(j.url); busy(false);
+    const j = job; job = null; j.stop = true; if (j.stage === 'work' || j.stage === 'judge') kill(); awake(false); name(null);
+    if (j.stage === 'result' && !j.used) toast(`Your map of ${j.title} is kept. Choose "Place from a video" again to get back to it.`);
+    if (j.video) { j.video.pause(); j.video.removeAttribute('src'); j.video.load(); URL.revokeObjectURL(j.url); } busy(false);
   }
   dlg.addEventListener('close', close);
+  // While it works: the screen stays on, and the tab's name shows how far it is, for whoever is in another tab.
+  async function awake(on) { try { if (on) { if (!lock && navigator.wakeLock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); if (!job || job.stage !== 'work') awake(false); } } else if (lock) { const l = lock; lock = null; await l.release(); } } catch { lock = null; } }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (job && job.stage === 'work') awake(true); if (job && job.stage === 'result') name(null); } });
+  function name(text) { if (text) { if (!title) title = document.title; document.title = text; } else if (title) { document.title = title; title = ''; } }
+  function chime() { try { const a = new AudioContext(), t = a.currentTime; [523, 784].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t + i * 0.18); g.gain.linearRampToValueAtTime(0.12, t + i * 0.18 + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + i * 0.18 + 0.7); o.connect(g).connect(a.destination); o.start(t + i * 0.18); o.stop(t + i * 0.18 + 0.75); }); setTimeout(() => a.close(), 1500); } catch { /* no sound */ } }
+
+  // The way in. If a finished map is still waiting, that comes first.
+  async function begin(choose) {
+    await ready; if (!shelf) return choose();
+    openDialog(`<h1>Map a place from a video</h1><p class="sub">Your map of <b>${esc(shelf.title)}</b> is finished and has not been used yet.</p><div class="buttons"><button data-shelf="drop">Throw it away</button><span class="grow"></span><button data-shelf="new">Map another video</button><button class="primary" data-shelf="open">Open the map</button></div>`);
+    dlg.querySelectorAll('[data-shelf]').forEach((b) => { b.onclick = () => { const what = b.dataset.shelf; if (what === 'open') { close(); job = { ...shelf, video: null, url: '', stage: 'result', used: false }; result(); } else { if (what === 'drop') put(null); dlg.close(); if (what === 'new') choose(); } }; });
+  }
   dlg.addEventListener('cancel', (e) => { if (job && job.stage === 'work') e.preventDefault(); }); // Esc must not throw minutes of work away
 
   async function open(file) {
@@ -41,13 +57,13 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     const ok = await new Promise((res) => { video.onloadeddata = () => res(true); video.onerror = () => res(false); video.src = url; setTimeout(() => res(video.readyState >= 2), 15000); });
     if (job !== me) return;
     if (!ok || !(video.duration > 0.3) || !video.videoWidth) { close(); dlg.close(); return toast('This browser could not play that video. MP4 (H.264) and WebM files work. iPhone videos: Settings, Camera, Formats, Most Compatible.'); }
-    Object.assign(me, { dur: video.duration, t0: 0, t1: Math.min(video.duration, 180) });
+    Object.assign(me, { title: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'My place', dur: video.duration, t0: 0, t1: Math.min(video.duration, 180) });
     me.have = await have(); if (job === me) setup();
   }
 
   // ---- screen 1
   function setup() {
-    job.stage = 'setup'; busy(false);
+    job.stage = 'setup'; job.judged = false; job.video.controls = true; busy(false); awake(false); name(null);
     openDialog(`<h1>Map a place from a video</h1>
       <p class="sub">Skycrew works out how far away everything in the video is, and builds the place as a 3D set you can plan shots in.</p>
       <div class="clipview" id="space-video"></div>
@@ -66,25 +82,35 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
   }
 
   // ---- screen 2
-  function progress(share, text) { const a = $('#space-say'), b = $('#space-fill'); if (a) a.textContent = text; if (b) b.style.width = `${Math.round(clamp01(share) * 100)}%`; }
+  function progress(share, text) { const a = $('#space-say'), b = $('#space-fill'); if (job && job.stage === 'work') name(`${Math.round(clamp01(share) * 100)}% · Mapping`); const wait = left(share); if (a) a.textContent = text + wait; if (b) b.style.width = `${Math.round(clamp01(share) * 100)}%`; }
+  // How long is left. Nearly all the time goes into the look at every picture (0.32 to 0.70 of the bar), so its own pace tells.
+  function left(share) {
+    if (!job || job.stage !== 'work') return ''; const now = performance.now() / 1000;
+    if (share < 0.32) return ''; if (!job.pace) job.pace = { t: now, share };
+    const done = (share - job.pace.share) / (0.7 - job.pace.share), spent = now - job.pace.t; let s;
+    if (share <= 0.7) { if (done < 0.06 || spent < 4) return ''; s = (spent / done) * (1 - done) + (spent / done) * 0.3; job.pace.whole = spent / done; job.pace.end = now; } else s = Math.max(5, (job.pace.whole || 20) * 0.3 * (1 - (share - 0.7) / 0.3));
+    return s < 50 ? '. Less than a minute left' : `. About ${Math.round(s / 60) || 1} minute${Math.round(s / 60) > 1 ? 's' : ''} left`;
+  }
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
   function seek(v, t) { return new Promise((res) => { let done = false; const end = () => { if (done) return; done = true; v.removeEventListener('seeked', end); clearTimeout(timer); res(); }, timer = setTimeout(end, 4000); v.addEventListener('seeked', end); v.currentTime = Math.min(Math.max(0, t), v.duration - 0.02); }); }
   async function run() {
     const me = job, v = job.video, Q = FINE[job.how], len = job.t1 - job.t0;
-    job.stage = 'work'; job.stop = false; busy(true); v.pause(); v.controls = false; job.began = performance.now();
+    job.stage = 'work'; job.stop = false; job.pace = null; busy(true); awake(true); v.pause(); v.controls = false; job.began = performance.now();
     openDialog(`<h1>Building the place</h1><p class="sub" id="space-say">Looking through the video</p>
       <div class="clipview"><canvas id="space-cv" width="560" height="${Math.round((560 * v.videoHeight) / v.videoWidth)}"></canvas></div><div class="clipbar"><b id="space-fill"></b></div>
-      <p class="hint" id="space-how-say">This takes a few minutes. You can leave it working, but keep this tab open.</p><div class="buttons"><span class="grow"></span><button data-space="stop">Stop</button></div>`);
+      <p class="hint" id="space-how-say">This takes a few minutes. You can leave it working, but keep this tab open. The tab's name shows how far it is, and it chimes when it is done.</p><div class="buttons"><span class="grow"></span><button data-space="stop">Stop</button></div>`);
     const halt = () => job !== me || me.stop, cv = $('#space-cv'), sx = cv.getContext('2d');
     // First a quick look: how sharp is each moment, and how much has the picture changed since the one before?
-    const N = 128, tiny = new OffscreenCanvas(N, N), tx = tiny.getContext('2d', { willReadFrequently: true }), tries = Math.round(Math.min(600, Math.max(48, len * 8))), look = []; let old = null;
-    for (let i = 0; i < tries; i++) {
+    const N = 128, M = 192, close_ = new OffscreenCanvas(M, M), zx = close_.getContext('2d', { willReadFrequently: true }), grey = (d, n) => { const g = new Float32Array(n * n); for (let k = 0; k < g.length; k++) g[k] = 0.3 * d[k * 4] + 0.59 * d[k * 4 + 1] + 0.11 * d[k * 4 + 2]; return g; }, tiny = new OffscreenCanvas(N, N), tx = tiny.getContext('2d', { willReadFrequently: true }), tries = Math.round(Math.min(600, Math.max(48, len * 8))), look = me.judged ? me.look : []; let old = null;
+    if (!me.judged) for (let i = 0; i < tries; i++) {
       const t = job.t0 + (len * (i + 0.5)) / tries; await seek(v, t); if (halt()) return over(me);
       tx.drawImage(v, 0, 0, N, N); const d = tx.getImageData(0, 0, N, N).data, g = new Float32Array(N * N); for (let k = 0; k < g.length; k++) g[k] = 0.3 * d[k * 4] + 0.59 * d[k * 4 + 1] + 0.11 * d[k * 4 + 2];
       let s = 0; for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const k = y * N + x; s += Math.abs(4 * g[k] - g[k - 1] - g[k + 1] - g[k - N] - g[k + N]); }
-      look.push({ t, sharp: s, moved: old ? slide(old, g, N) : 0 }); old = g;
+      const c = Math.min(v.videoWidth, v.videoHeight, (M * Math.max(v.videoWidth, v.videoHeight)) / 640); zx.drawImage(v, (v.videoWidth - c) / 2, (v.videoHeight - c) / 2, c, c, 0, 0, M, M); // the middle, as fine as a picture 640 wide
+      look.push({ t, sharp: s, moved: old ? slide(old, g, N) : 0, light: g.reduce((a, b) => a + b, 0) / g.length, crisp: crispness(grey(zx.getImageData(0, 0, M, M).data, M), M) }); old = g;
       if (i % 4 === 0) { sx.drawImage(v, 0, 0, cv.width, cv.height); progress((0.1 * i) / tries, 'Looking through the video'); }
     }
+    me.look = look; const poor = footage(look); if (poor.length && !me.judged) { if (!(await judge(me, poor))) return; if (halt()) return over(me); return run(); } // asked once; then it starts again with the answer
     // Then choose: evenly by how far the view slides, not by the clock, and the sharpest of each few. Walking straight ahead hardly
     // slides the view, so time counts a little too.
     let sum = 0; for (const q of look) { sum += q.moved + (0.22 * len) / tries; q.at = sum; }
@@ -103,6 +129,14 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     me.times = times; me.still = big[0] && cv;
     boss().postMessage({ type: 'build', job: { w, h, small, big, sharp: pick.map((q) => 0.4 + (0.6 * q.sharp) / top), eye: EYE, fine: job.how === 'fine' } }, [...small.map((s) => s.buffer), ...big]);
   }
+  // Something about the video will make a poor map: say so now, not after the long wait. True to go on.
+  function judge(me, poor) {
+    me.stage = 'judge'; busy(false); awake(false); name(null);
+    openDialog(`<h1>Before the long wait</h1><p class="sub">This video may not make a good map.</p><ul class="poor">${poor.map((q) => `<li>${esc(q.text)}.</li>`).join('')}</ul>
+      <p class="hint">What helps: walk slowly, turn slowly, switch the lights on, and wipe the lens. You can also choose only the good part of the video.</p>
+      <div class="buttons"><button data-judge="back">Choose another part</button><span class="grow"></span><button class="primary" data-judge="on">Carry on anyway</button></div>`);
+    return new Promise((res) => dlg.querySelectorAll('[data-judge]').forEach((b) => { b.onclick = () => { if (job !== me) return res(false); if (b.dataset.judge === 'on') { me.judged = true; res(true); } else { setup(); res(false); } }; }));
+  }
   function over(me) { if (job === me) setup(); }
 
   function heard(m) {
@@ -113,12 +147,12 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     else if (m.type === 'how') { const el = $('#space-how-say'); if (el) el.textContent = `Working on this computer's ${m.how.startsWith('graphics') ? 'graphics card' : 'processor'}. You can leave it working, but keep this tab open.`; }
     else if (m.type === 'look') progress(m.what === 'space' ? 0.32 + 0.38 * m.share : 0.7 + 0.12 * m.share, m.what === 'space' ? `Working out how far away everything is: ${Math.round(m.share * 100)}%` : 'Checking the places you came back to');
     else if (m.type === 'step') progress(m.step === 'fuse' ? 0.82 + 0.12 * m.share : 0.95, m.step === 'fuse' ? 'Building walls and surfaces' : 'Putting the pictures on the surfaces');
-    else if (m.type === 'done') { Object.assign(job, { out: m }); result(); }
+    else if (m.type === 'done') { Object.assign(job, { out: m, size: 1 }); if (document.hidden) name('✓ Map ready'); chime(); awake(false); put({ title: job.title, out: m, times: job.times, t0: job.t0, how: job.how, hurried: job.hurried, size: 1 }); result(); if (document.hidden) name('✓ Map ready'); }
     else if (m.type === 'fail') failed(m.why);
   }
   function failed(why) {
     if (why === 'stopped') return setup();
-    kill(); job.stage = 'failed'; busy(false);
+    kill(); job.stage = 'failed'; busy(false); awake(false); name('✕ Mapping stopped'); if (!document.hidden) name(null);
     const net = /fetch|network|load failed/i.test(why), text = net ? 'The mapping tool could not be fetched. Check the internet connection, then try again. It comes from huggingface.co.'
       : why === 'check' ? 'The mapping tool that arrived was not the file it should be, so Skycrew threw it away. Try again later.'
       : why === 'empty' ? 'There was not enough to go on. The camera has to move through the place, past things with some detail on them.'
@@ -128,7 +162,7 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
 
   // ---- screen 3
   function result() {
-    job.stage = 'result'; busy(false); job.size = 1; job.marks = [];
+    job.stage = 'result'; busy(false); job.size = job.size || 1; job.marks = []; if (!document.hidden) name(null);
     const { report: r } = job.out, mins = r.seconds < 90 ? `${Math.round(r.seconds)} seconds` : `${f1(r.seconds / 60)} minutes`, notes = [];
     if (r.used < r.pictures) notes.push(`${r.pictures - r.used} of the ${r.pictures} pictures would not join the rest, so part of the video is missing. A cut or a very quick turn does that`);
     if (!r.floor) notes.push('no clear floor was seen, so the level and the size are guesses');
@@ -139,9 +173,9 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
       <p class="hint"><span class="mapkey wall"></span>walls and tall things <span class="mapkey low"></span>furniture and low things <span class="mapkey free"></span>open floor <span class="mapkey path"></span>your walk. Dark: never seen.</p>
       ${notes.length ? `<p class="warn">Worth knowing: ${esc(notes.join('; '))}.</p>` : ''}
       <h2>How big is it?</h2><p class="hint">A video has no metres in it. Skycrew assumed the camera was held ${EYE} m above the floor. If you know a real distance, <b>click its two ends on the map</b> and type it in: that is much better.</p>
-      <div class="form clipform spaceform"><label class="row"><span>Camera height</span><input type="number" id="space-eye" min="0.2" max="100" step="0.05" value="${EYE}"><em>m above the floor</em></label>
+      <div class="form clipform spaceform"><label class="row"><span>Camera height</span><input type="number" id="space-eye" min="0.2" max="100" step="0.05" value="${(EYE * job.size).toFixed(2)}"><em>m above the floor</em></label>
         <label class="row"><span>Between the clicks</span><input type="number" id="space-known" min="0.1" max="1000" step="0.05" disabled><em id="space-known-say">m (click two points on the map first)</em></label>
-        <label class="row"><span>Name</span><input type="text" id="space-name" maxlength="40" value="${esc(job.file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'My place')}"></label></div>
+        <label class="row"><span>Name</span><input type="text" id="space-name" maxlength="40" value="${esc(job.title)}"></label></div>
       <p class="hint" id="space-size"></p>
       <div class="form clipform"><label class="row"><span>Look</span><select id="space-look"><option value="dressed">Simple shapes, with the pictures</option><option value="simple">Simple shapes, plain colours</option><option value="film">As filmed (every bump and hole)</option></select></label></div>
       <label class="cliptick"><input type="checkbox" id="space-walk" checked> Add my own walk as a first shot, to compare with the video</label>
@@ -160,7 +194,7 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     $('#space-size').textContent = `The place is ${f1(size[0] * job.size)} by ${f1(size[2] * job.size)} m, and ${f1(size[1] * job.size)} m to the highest thing seen.`;
   }
   const gap = () => Math.hypot(job.marks[0][0] - job.marks[1][0], job.marks[0][1] - job.marks[1][1]);
-  function scale(k, from) { if (!(k > 0.02 && k < 200)) return; job.size = k; if (from !== 'eye') $('#space-eye').value = (EYE * k).toFixed(2); if (from !== 'known' && job.marks.length === 2) $('#space-known').value = (gap() * k).toFixed(2); plan(); }
+  function scale(k, from) { if (!(k > 0.02 && k < 200)) return; job.size = k; if (shelf) shelf.size = k; if (from !== 'eye') $('#space-eye').value = (EYE * k).toFixed(2); if (from !== 'known' && job.marks.length === 2) $('#space-known').value = (gap() * k).toFixed(2); plan(); }
 
   dlg.addEventListener('pointerdown', (e) => {
     if (!job || job.stage !== 'result' || e.target.id !== 'space-plan') return;
@@ -175,17 +209,17 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     if (e.target.id === 'space-known' && job.marks.length === 2) scale(Number(e.target.value) / gap(), 'known');
   });
   dlg.addEventListener('click', (e) => {
-    const b = job && e.target.closest('[data-space]'); if (!b) return; const what = b.dataset.space, now = job.video.currentTime;
+    const b = job && e.target.closest('[data-space]'); if (!b) return; const what = b.dataset.space, now = job.video ? job.video.currentTime : 0;
     if (what === 'in') { job.t0 = Math.min(now, job.dur - 3); if (job.t1 < job.t0 + 3) job.t1 = job.dur; part(); }
     else if (what === 'out') { job.t1 = Math.max(now, Math.min(3, job.dur)); if (job.t0 > job.t1 - 3) job.t0 = 0; part(); }
     else if (what === 'go') run();
     else if (what === 'stop') { job.stop = true; b.disabled = true; kill(); setup(); }
     else if (what === 'back') setup();
-    else if (what === 'save') save(`${job.file.name.replace(/\.[^.]+$/, '') || 'place'}.glb`, new Blob([job.out.glb], { type: 'model/gltf-binary' }));
+    else if (what === 'save') save(`${job.title}.glb`, new Blob([job.out.glb], { type: 'model/gltf-binary' }));
     else if (what === 'here' || what === 'fresh') {
       const o = job.out, give = { glb: o.glb, vox: o.vox, size: job.size, fresh: what === 'fresh', look: $('#space-look').value, name: $('#space-name').value.trim() || 'My place', file: job.file, from: job.t0, walk: $('#space-walk').checked ? o.walk.map((q) => [job.times[q[5]], ...q.slice(0, 5), q[6]]) : null, path: o.walk };
-      close(); dlg.close(); add(give);
+      job.used = true; close(); dlg.close(); Promise.resolve(add(give)).then((ok) => { if (ok) put(null); }); // it leaves the shelf only once it is safely in the film
     }
   });
-  return { open, get job() { return job; }, heard };
+  return { open, begin, get shelf() { return shelf; }, get job() { return job; }, heard };
 }

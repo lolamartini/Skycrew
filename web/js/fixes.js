@@ -5,11 +5,13 @@ import { shotDuration, forScene } from './model.js';
 import { sampleShot, checkShot, checkView, tripOf, takeoffOf, retime, evenOut, clamp, groundAt } from './path.js';
 import { buildMove } from './presets.js';
 import { isPlace, insidePlace, unseenIn } from './outline.js';
+import { fitMove, pullIn, roomAt } from './rooms.js';
 
 const r1 = (v) => (Math.round(v * 10) / 10).toString(), r2 = (v) => Math.round(v * 100) / 100;
 const SPEED = new Set(['fast', 'climb', 'descend', 'spin', 'accel']), RAISE = new Set(['low', 'hit', 'trees', 'close', 'tilt']);
-export const canFix = (kind) => SPEED.has(kind) || RAISE.has(kind) || kind === 'high' || kind === 'zoom';
-export const fixLabel = (kind) => (SPEED.has(kind) ? 'Make it long enough' : kind === 'high' ? 'Bring it down' : kind === 'zoom' ? 'Keep to this lens' : 'Fly higher here');
+const ROOM = new Set(['left', 'unseen']);
+export const canFix = (kind) => ROOM.has(kind) || SPEED.has(kind) || RAISE.has(kind) || kind === 'high' || kind === 'zoom';
+export const fixLabel = (kind, room = false) => (room && (kind === 'hit' || kind === 'close') ? 'Make it fit the room' : kind === 'left' ? 'Bring it back inside' : kind === 'unseen' ? 'Keep to what was filmed' : SPEED.has(kind) ? 'Make it long enough' : kind === 'high' ? 'Bring it down' : kind === 'zoom' ? 'Keep to this lens' : 'Fly higher here');
 
 const copy = (s) => JSON.parse(JSON.stringify(s));
 // A shot of another length. A shot made from a move is worked out again, so it stays in step with whoever it follows.
@@ -31,6 +33,15 @@ export function fixIssue(project, shot, issue) {
     while (hi - lo > 0.06) { const m = (lo + hi) / 2; if (good(m)) hi = m; else lo = m; }
     let T = Math.ceil(hi * 10 - 1e-6) / 10; for (let i = 0; i < 20 && !good(T); i++) T = r2(T + 0.1);
     return good(T) ? { shot: tryAt(T), say: `The shot is now ${r1(T)} seconds long instead of ${r1(dur)}: the shortest this drone can fly it.` } : null;
+  }
+  // In a mapped room: a ready-made move is made again at the room's size; a shot shaped by hand is pulled in.
+  const indoors = ROOM.has(issue.kind) || (['hit', 'close'].includes(issue.kind) && set.things.some((t) => t.solid !== false && isPlace(t)) && shot.keys.some((k) => roomAt(set.things, k.x, k.y, k.z)));
+  if (indoors) {
+    const count = (list) => list.filter((q) => q.kind !== 'zoom').reduce((n, q) => n + 0.1 + q.to - q.from, 0), had = count(before);
+    if (shot.live) { const f = fitMove(project, shot.scene, shot.live.id, shot.live.target, shot.clock || 0); if (f.room) { const s = copy(shot); s.live.P = { ...f.P, time: Math.max(f.P.time, 1) }; const m = buildMove(project, s.live, s.clock || 0); if (m) { s.keys = m.keys; evenOut(s); const now = look(s); if (!now.some((q) => q.kind === issue.kind) && count(now) < had) return { shot: s, say: `The move now fits inside ${f.room.name}.` }; } } }
+    if (shot.source && shot.source.kind === 'walk') { if (ROOM.has(issue.kind)) return null; }
+    const p = pullIn(project, shot, new Set([issue.kind, ...ROOM, 'hit'])); if (p) return { shot: p.shot, say: `The path is pulled in to ${Math.round(p.k * 100)}% of its size${p.turn ? ' and swung round' : ''}, so it stays where the drone can fly.`, hand: true };
+    if (ROOM.has(issue.kind)) return null;
   }
   if (issue.kind === 'zoom') {
     const s = copy(shot); for (const k of s.keys) k.focal = clamp(k.focal, drone.focalMin, drone.focalMax);
