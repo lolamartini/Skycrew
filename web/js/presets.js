@@ -34,7 +34,7 @@ export const PRESETS = [
       { key: 'height', label: 'Ends this high', unit: 'm', min: 4, max: 100, step: 1, def: 16 }, from, time(12)],
     build(c, P, drone) {
       const f = wide(drone);
-      const a = Math.min(4.5, P.far * 0.45), y = Math.min(1.8, P.height * 0.6);
+      const a = Math.min(4.5, Math.max(P.far * 0.45, Math.min(1.15, P.far * 0.6))), y = Math.min(1.8, P.height * 0.6);
       return { lookAt: true, keys: [key(0, at(c, P.from, a), y, f), key(P.time * 0.45, at(c, P.from, a + (P.far - a) * 0.3), y + (P.height - y) * 0.25, f),
         key(P.time, at(c, P.from, P.far), P.height, f)] };
     },

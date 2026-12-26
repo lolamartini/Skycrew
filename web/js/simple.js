@@ -49,9 +49,29 @@ export function simpleShapes({ pos, tri, col }) {
   const tops = walls.flatMap((w) => w.tops).sort((a, b) => a - b), high = tops.length ? Math.max(1.6, tops[Math.floor(tops.length * 0.97)]) : 0;
   for (const w of walls) { w.h = high; delete w.tops; }
   for (const w of walls) for (const v of walls) if (v.axis !== w.axis && w.at > v.from - 0.9 && w.at < v.to + 0.9) { if (Math.abs(v.at - w.from) < 0.9 && v.face === 1) w.from = v.at; if (Math.abs(v.at - w.to) < 0.9 && v.face === -1) w.to = v.at; }
+  const ground = [], onFloor = new Uint8Array(nx * nz); for (let t = 0; t < T; t++) if (P[t * 3 + 1] < 0.12 && N[t * 3 + 1] > 0.7) { ground.push(t); onFloor[Math.floor((P[t * 3 + 2] - lo[2]) / c) * nx + Math.floor((P[t * 3] - lo[0]) / c)] = 1; }
+  // how much of the stretch a to b has floor just before it (side 1) or just behind it (-1), from 0 to 1
+  const floorBy = (w, a, b, side) => { let n = 0, got = 0; for (let q = a + c / 2; q < b; q += c) { n++; for (let d = 0.2; d <= 1.1; d += c) { const p = w.at + w.face * side * d, i = Math.floor(((w.axis === 'x' ? p : q) - lo[0]) / c), k = Math.floor(((w.axis === 'x' ? q : p) - lo[2]) / c); if (i >= 0 && k >= 0 && i < nx && k < nz && onFloor[k * nx + i]) { got++; break; } } } return n ? got / n : 0; };
   // a short piece just behind or in front of a longer one, facing the same way, is a poster or a ragged edge, not another wall
   const kept = walls.filter((w) => !walls.some((v) => v !== w && v.axis === w.axis && v.face === w.face && v.area > w.area && Math.abs(v.at - w.at) < 0.6 && Math.min(v.to, w.to) - Math.max(v.from, w.from) > 0.6 * (w.to - w.from))
-    && !walls.some((v) => v.axis === w.axis && v.face !== w.face && v.area > 2.5 * w.area && Math.abs(v.at - w.at) < 0.4 && Math.min(v.to, w.to) - Math.max(v.from, w.from) > 0.5 * (w.to - w.from))); // nor is the back of one
+    && !walls.some((v) => v.axis === w.axis && v.face !== w.face && v.area > 2.5 * w.area && Math.abs(v.at - w.at) < 0.4 && Math.min(v.to, w.to) - Math.max(v.from, w.from) > 0.5 * (w.to - w.from) && floorBy(w, w.from, w.to, 1) < 0.4)); // nor is the back of one, unless there is a room on that side too
+
+  // doorways: a stretch of wall with nothing in it from knee to head, and floor to be seen on both sides. What was simply not filmed stays wall.
+  for (const w of kept) {
+    const a = w.axis === 'x' ? 0 : 2, o = 2 - a, n = Math.max(1, Math.round((w.to - w.from) / c)), step = (w.to - w.from) / n, full = new Float32Array(n), above = Array.from({ length: n }, () => []), face = [];
+    for (let t = 0; t < T; t++) { const d = (P[t * 3 + a] - w.at) * w.face, y = P[t * 3 + 1], i = Math.floor((P[t * 3 + o] - w.from) / step); if (i < 0 || i >= n || d > 0.25 || d < -0.3) continue; if (y > 0.35 && y < 1.75) { full[i] += A[t]; face.push([P[t * 3 + o], A[t]]); } else if (y >= 1.75 && Math.abs(N[t * 3 + a]) > 0.5) above[i].push(y); }
+    for (let i = 0, s = -1; i <= n; i++) {
+      if (i < n && full[i] < 0.12 * step) { if (s < 0) s = i; continue; } if (s < 0) continue; let from = w.from + s * step, to = w.from + i * step; const b = s; s = -1; if (to - from < 0.35) continue;
+      { const m = (from + to) / 2, f = 0.04, bins = [new Float32Array(9), new Float32Array(9)]; for (const [q, r] of face) { if (q < from - 0.2 || q > to + 0.2) continue; const g = q < m ? 0 : 1, d = Math.floor((g ? q - to : from - q) / f) + 4; if (d >= 0 && d < 9) bins[g][d] += r; } const edge = (B) => { let d = 0; while (d < 9 && B[d] < 0.12 * f) d++; return (d - 4) * f; }; from -= edge(bins[0]); to += edge(bins[1]); } // the edges, finer than the plan's squares
+      if (to - from < 0.55 || to - from > 2.2 || floorBy(w, from, to, 1) < 0.6 || floorBy(w, from, to, -1) < 0.6) continue;
+      const ys = above.slice(b, i).flat().sort((p, q) => p - q), h = ys.length > 5 ? ys[Math.floor(ys.length * 0.05)] : 2.05; (w.doors = w.doors || []).push({ at: (from + to) / 2, w: to - from, h: Math.min(high, Math.max(1.8, h)), seen: true });
+    }
+  }
+  for (const w of kept) for (const v of kept) { // both sides of one wall share their doorways
+    if (v.axis !== w.axis || v.face === w.face || Math.abs(v.at - w.at) > 0.45) continue;
+    for (const q of w.doors || []) { const d = (v.doors || []).find((e) => Math.abs(e.at - q.at) < (e.w + q.w) / 2); if (d) { const f = Math.min(d.at - d.w / 2, q.at - q.w / 2), e = Math.max(d.at + d.w / 2, q.at + q.w / 2); d.at = q.at = (f + e) / 2; d.w = q.w = e - f; d.h = q.h = Math.max(d.h, q.h); } else if (q.at - q.w / 2 >= v.from - 0.01 && q.at + q.w / 2 <= v.to + 0.01) (v.doors = v.doors || []).push({ ...q }); }
+  }
+  for (const w of kept) if (w.doors) { w.doors = w.doors.map((q) => { const f = Math.max(w.from, q.at - q.w / 2), e = Math.min(w.to, q.at + q.w / 2); return { ...q, at: (f + e) / 2, w: e - f }; }).filter((q) => q.w > 0.5).sort((p, q) => p.at - q.at); if (!w.doors.length) delete w.doors; }
 
   // furniture: how high the stuff stands in each cell of the plan, then as few boxes as will hold it
   const id = (x, z) => Math.min(nz - 1, Math.max(0, Math.floor((z - lo[2]) / c))) * nx + Math.min(nx - 1, Math.max(0, Math.floor((x - lo[0]) / c))), stuff = Array.from({ length: nx * nz }, () => []), any = new Uint8Array(nx * nz);
@@ -72,8 +92,7 @@ export function simpleShapes({ pos, tri, col }) {
   let F = any.slice(); for (const w of kept) for (let q = w.from; q <= w.to; q += c / 2) F[w.axis === 'x' ? id(w.at, q) : id(q, w.at)] = 1;
   const span = (along) => { const o = new Uint8Array(nx * nz), n = along ? nz : nx, m = along ? nx : nz; for (let a = 0; a < n; a++) { let s = -1, e = -1; for (let b = 0; b < m; b++) if (F[along ? a * nx + b : b * nx + a]) { if (s < 0) s = b; e = b; } if (s >= 0) for (let b = s; b <= e; b++) o[along ? a * nx + b : b * nx + a] = 1; } return o; }, sx = span(true), sz = span(false);
   F = F.map((_, i) => sx[i] & sz[i]); const r = Math.max(1, Math.round(0.3 / c)); F = grow(grow(F, nx, nz, r, 0), nx, nz, r, 1);
-  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const x = lo[0] + (i + 0.5) * c, z = lo[2] + (k + 0.5) * c; if (kept.some((w) => { const p = w.axis === 'x' ? x : z, q = w.axis === 'x' ? z : x; return (p - w.at) * w.face < 0 && (p - w.at) * w.face > -0.4 && q > w.from && q < w.to; })) F[k * nx + i] = 0; }
-  const ground = []; for (let t = 0; t < T; t++) if (P[t * 3 + 1] < 0.1 && N[t * 3 + 1] > 0.7) ground.push(t);
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const x = lo[0] + (i + 0.5) * c, z = lo[2] + (k + 0.5) * c; if (kept.some((w) => { const p = w.axis === 'x' ? x : z, q = w.axis === 'x' ? z : x; return (p - w.at) * w.face < 0 && (p - w.at) * w.face > -0.4 && q > w.from && q < w.to && !(w.doors || []).some((e) => Math.abs(e.at - q) < e.w / 2); })) F[k * nx + i] = 0; }
   const floor = [], tint = paint(ground); for (let n = 0; n < 90; n++) { const b = biggest(F, nx, nz); if (b.area * c * c < 0.03) break; for (let k = b.k; k < b.k + b.d; k++) F.fill(0, k * nx + b.i, k * nx + b.i + b.w); floor.push({ x: lo[0] + (b.i + b.w / 2) * c, z: lo[2] + (b.k + b.d / 2) * c, w: b.w * c, d: b.d * c, h: 0.03, color: tint }); }
   return { floor, walls: kept, blocks };
 }
@@ -91,12 +110,12 @@ export function facesOf({ floor, walls, blocks }) {
   const pieces = (w) => { const out = [], add = (a, b, y0, y1) => { if (b - a > 0.02 && y1 - y0 > 0.02) out.push([a, b, y0, y1]); }; let from = w.from; for (const q of w.doors || []) { const a = q.at - q.w / 2, b = q.at + q.w / 2; add(from, a, 0, w.h); add(a, b, q.h, w.h); from = b; } add(from, w.to, 0, w.h); return out; };
   floor.forEach((b, i) => faces.push({ ...flat(b, 'floor'), id: 'floor', side: 0, own: b.own, n0: i }));
   for (const b of blocks) {
-    const color = b.paint || b.color, was = b.src ? box(b.src, color) : null; box(b, color).forEach((f, i) => faces.push({ ...f, id: b.id, side: i, flat: !!(b.paint || b.own), ...(was ? { pic: was[i] } : {}) }));
+    const color = b.paint || b.color, from = b.src || b.like, was = from ? box(from, color) : null; box(b, color).forEach((f, i) => faces.push({ ...f, id: b.id, side: i, flat: !!(b.paint || (b.own && !b.like)), ...(was ? { pic: was[i] } : {}) }));
     const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, u = [[x0, b.h, z0], [x0, b.h, z1], [x1, b.h, z1], [x1, b.h, z0]]; ring(...u); for (const p of u) edges.push(p[0], 0.03, p[2], ...p);
   }
   for (const w of walls) {
-    const color = w.paint || w.color, S = w.src, m = S && ((v) => S.from + ((v - w.from) / (w.to - w.from)) * (S.to - S.from));
-    for (const [a, b, y0, y1] of pieces(w)) faces.push({ ...wall(w.axis, w.at, a, b, y0, y1, w.face, color, 'wall'), id: w.id, side: 0, flat: !!(w.paint || w.own), ...(S ? { pic: wall(S.axis, S.at, m(a), m(b), (y0 / w.h) * S.h, (y1 / w.h) * S.h, S.face, color, 'wall') } : {}) });
+    const color = w.paint || w.color, S = w.src || w.like, m = S && ((v) => S.from + ((v - w.from) / (w.to - w.from)) * (S.to - S.from));
+    for (const [a, b, y0, y1] of pieces(w)) faces.push({ ...wall(w.axis, w.at, a, b, y0, y1, w.face, color, 'wall'), id: w.id, side: 0, flat: !!(w.paint || (w.own && !w.like)), ...(S ? { pic: wall(S.axis, S.at, m(a), m(b), (y0 / w.h) * S.h, (y1 / w.h) * S.h, S.face, color, 'wall') } : {}) });
     const p = (q, y) => (w.axis === 'x' ? [w.at, y, q] : [q, y, w.at]); ring(p(w.from, 0.03), p(w.to, 0.03), p(w.to, w.h), p(w.from, w.h));
     for (const q of w.doors || []) { const a = q.at - q.w / 2, b = q.at + q.w / 2; edges.push(...p(a, 0.03), ...p(a, q.h), ...p(a, q.h), ...p(b, q.h), ...p(b, q.h), ...p(b, 0.03)); }
   }

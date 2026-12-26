@@ -40,7 +40,21 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-26, latest: rooms you can shoot in)
+## Status (2026-12-26, latest: overnight polish for mapping a whole apartment)
+
+Lola asked for improvements until morning, with her mom's apartment as the first real use. How and why: DESIGN.md, "Whole flats, tape marks and
+doorways". 247 lines pass.
+
+- New: doorways found in the video (`doors[].seen`), pictures from above on the result map (`fromAbove`, `out.above`), several measured distances
+  (`bestSize`, `job.known`), "Fly through a doorway" (`throughDoor`, tool `pass`, `doorShot`, `shot.door`), `settings.wallDistance`, `widthAt`,
+  `sharedDoor`/`around`, `copyShape`, and Delete / Ctrl+D / Ctrl+arrows on the chosen wall or box (`tools.key`).
+- Fixed: Delete with a box chosen removed the whole room; the flight check's 🔧 buttons went dead after any room tool was used; a video the
+  browser cannot play now gets a page that stays, not a passing message; 🔧 no longer shrinks a shot to nothing.
+- Everything in the app that listens for `[data-tool]`, `[data-video]` and so on: `body` carries some of these marks too, so say `button[data-…]`.
+- **Not tested: Lola's computer, a real phone's file (HEVC above all), a real walk through several rooms (only made-up flats), a drone through a
+  doorway.**
+
+## Earlier (2026-12-26: rooms you can shoot in)
 
 Lola asked what would make the video-to-place feature soar, then for all 11 tasks on the list. How and why: DESIGN.md, "Rooms". 237 lines pass.
 

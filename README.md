@@ -85,7 +85,9 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   beside the video. People, shots and practice flights work inside it, and the flight check knows its walls and furniture to about 20 cm,
   and which parts the camera never saw. Film slowly, in one take, moving sideways as well as turning, and finish where you began.
   It has three looks: simple shapes wearing the pictures from the video, simple shapes in plain colours, or everything as filmed.
-  A video holds no metres: give the camera's height, or click two points on the map and type the real distance. The first time,
+  A video holds no metres: give the camera's height, or, much better, click two points on the map and type the real distance. Bright tape
+  marks on the floor, 2 m or more apart, are easy to find on the map; measure a second distance to see whether the map is bent. Doorways you
+  walk through while filming stay open. The first time,
   Skycrew fetches the mapping tool (105 MB, once, from huggingface.co); your video never leaves your computer. Honest limits: it is a
   sketch, not a survey. Mirrors, glass, bare walls and moving people confuse it, the light is the light of the video, and it has not
   been used to fly a real drone. Under a roof there is no satellite positioning, so the drone files are for outdoors only.
@@ -93,7 +95,7 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   leaves the part that was filmed, and 🔧 brings it back in. There is a small, slow indoor drone to plan with. A tape measure corrects the
   size of a room at any time. Rooms filmed separately snap together, or join at a doorway you click on both sides; whoever stands in a room,
   and the shots flown in it, go with it. The simple shapes can be moved, resized, painted, deleted or added to, doorways cut, and smears
-  brushed out of the pictures. The flight check believes those changes, so only change what is true of the real room. A finished map is kept
+  brushed out of the pictures. "Fly through a doorway" makes a shot straight through an opening you click. The flight check believes those changes, so only change what is true of the real room. A finished map is kept
   until you use it, and a video that is too fast, dark or blurred is mentioned before the long wait.
 - **Check an imported clip by eye**: on the result screen, "Check it by eye" plays the clip with green dots where
   Skycrew thinks things are; dots that slide about mean the camera is wrong. After it is added, the clip plays in

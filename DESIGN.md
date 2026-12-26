@@ -536,6 +536,30 @@ Lola asked what would make this feature soar. Trying it showed that a room could
 - **Before the long wait** `footage` judges speed, light and sharpness from the quick first look. The limits lie between the test video and copies of it
   that were darkened, blurred and speeded up; no other real video has been tried. It only asks, it never refuses.
 
+### Whole flats, tape marks and doorways (2026-12-26, overnight)
+
+- **Doorways come from the video** (`simpleShapes`): a stretch of wall 0.55 to 2.2 m wide, empty from knee to head, with floor seen on both sides,
+  becomes a doorway marked `seen`. Before this, walking from room to room in one take drew a solid wall across every doorway. Tried on made-up flats
+  with up to 6% noise: a true 0.9 m doorway came out 0.86 to 0.90 m, a 0.8 m one 0.68 to 0.70 m. The flight check goes on using the filmed map there
+  until someone changes that doorway by hand.
+- **The map shows the pictures from above** (`fromAbove`), so marks on the floor can be found and clicked. The office video happens to have two squares
+  of tape on its floor, 3.05 m apart by the camera's true path; the map had them 2.83 m apart, and both can be clicked.
+- **Several distances** (`bestSize`): the best size for all of them together, and how far they disagree. That number is also the honest measure of how
+  bent a map is. In that office the distance between the squares and the camera's whole path disagree by about 6%.
+- **How good is the 1.5 m guess?** On copies of one office with a known camera path, whole clips came out between 0.5% and 19% wrong, short parts of
+  it up to about 18%, once more than double (a desk taken for the floor). So the screen says "can be a fifth out" and asks for a distance.
+- **A doorway found in both videos is a check on size**: joining says so when its two widths differ by more than a fifth.
+- **A joined doorway stays put** (`sharedDoor`, `around`) when either room is resized or turned.
+- **Moves fit the space round the person** (`widthAt`), not the whole mapped flat: the clear width all round for an orbit, the longest clear line for
+  the rest. The person must also be in sight. An orbit is now sized about ten times faster, by trying points of the circle first.
+- **Fly through a doorway** (`throughDoor`, the `pass` tool): click an opening, and the shot runs straight through its middle from your side.
+- **`settings.wallDistance`** (absent = 0.4 m, `WALLS`) is how close the drone may come to walls and furniture in a mapped place. At 0.4 m no ordinary
+  doorway passes the flight check, on purpose: the map is only good to about 20 cm. 🔧 leaves a doorway shot alone rather than bend it away.
+- **The shot sheet** measures indoors to a decimal, from the floor and the person or the room, and sends nobody to a take-off spot outside.
+- **"How to film it"** (`filmGuide`) is reached from New, before there is a video; the advice used to come only after choosing one.
+- **A trap worth knowing:** `body.dataset.tool` exists as soon as a tool has been used, so `closest('[data-tool]')` matched every click on the page and
+  the flight check's 🔧 buttons went dead. Look for `button[data-…]`.
+
 **Limits.** One unbroken take. Glass, mirrors, bare walls and moving things confuse the network. What was not filmed is open, and unknown to the
 flight check. The size is as good as the height or distance the person gives. The model is kept by the browser and saved inside the film file.
 `serve.ps1` sends two headers (COOP, COEP) so the processor route may use several cores; without them it works, slower.

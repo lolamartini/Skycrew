@@ -423,3 +423,4 @@ body[data-draw=on] #stage canvas { cursor: crosshair; }
 .clipview.plot #space-plan { cursor: crosshair; max-height: 46vh; width: auto; max-width: 100%; }
 .mapkey { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin: 0 5px 0 10px; vertical-align: -1px; } .mapkey.wall { background: #efe6da; margin-left: 0; } .mapkey.low { background: #a5794f; } .mapkey.free { background: #3d3947; } .mapkey.path { background: #ff8a5c; }
 dialog .spaceform .row:has(input[type=number]) { grid-template-columns: 150px 110px 1fr; } dialog .spaceform .row:has(input[type=number]) em { text-align: left; font-family: inherit; font-size: 12px; }
+dialog .buttons.stay { position: sticky; bottom: -22px; z-index: 2; background: var(--panel); padding: 12px 0 22px; margin-bottom: -22px; border-top: 1px solid var(--line); }

@@ -20,7 +20,7 @@ import { parseFlightLog, splitAt, smoothTolerance } from './flightlog.js';
 import { createClipImport } from './clipui.js';
 import { createSpaceImport } from './spaceui.js';
 import { isPlace } from './outline.js';
-import { paramsFor, fitMove, roomOf, pickUp, setDown, beside, edgesOf, snapRoom } from './rooms.js';
+import { throughDoor, around, paramsFor, fitMove, roomOf, pickUp, setDown, beside, edgesOf, snapRoom } from './rooms.js';
 import { createTools } from './roomtools.js';
 import { clearSpot } from './space.js';
 import { canFix, fixLabel, fixIssue, canFixTrip, tripLabel, findPad, viewLabel, fixView } from './fixes.js';
@@ -118,7 +118,7 @@ const D = () => derived.get(S.shotId) || { samples: [], issues: [] };
 const deeper = new Map(), NOTHING = { trip: { issues: [] }, notes: [] };
 let padAt = { x: 0, y: 0, z: 0 };
 function deepCheck() {
-  const p = S.project, rest = JSON.stringify([p.things, p.drone, p.settings.ceiling, p.settings.safeDistance, p.settings.takeoff, p.settings.location, p.settings.aspect]);
+  const p = S.project, rest = JSON.stringify([p.things, p.drone, p.settings.ceiling, p.settings.safeDistance, p.settings.wallDistance, p.settings.takeoff, p.settings.location, p.settings.aspect]);
   padAt = takeoffOf(p);
   for (const s of p.shots) {
     const sig = JSON.stringify([s.keys, s.lookAt, s.watch, s.place, s.roll, s.flow, s.clock, s.scene]) + rest;
@@ -376,7 +376,7 @@ function renderInspector() {
       ${th.kind === 'bee' ? '<p class="hint">Drawn about fifteen times life size, so a drone camera can find it.</p>' : ''}
       <p class="hint">Drag the arrows in the 3D view to move it.${pts.length ? ' Before it sets off, that moves its starting mark; once it is on its way, the whole route comes too.' : ''}</p>
       ${p.scenes.length > 1 ? `<div class="row"><span>On set in</span><span class="chips">${p.scenes.map((q, i) => `<button class="${inScene(th, q.id) ? 'on' : ''}" data-inscene="${q.id}" title="${esc(q.name)}: ${inScene(th, q.id) ? 'here. Click to take it out of this scene.' : 'not here. Click to put it in this scene.'}">${roman(i + 1)}</button>`).join('')}<button data-inscene="only" title="Take it out of every other scene">Only this scene</button></span></div>` : ''}
-      ${canMove ? `<h2 class="sub2">Movement</h2>
+      ${canMove && !isPlace(th) ? `<h2 class="sub2">Movement</h2>
         ${pts.length ? `${row('Pace', paceSelect('thing.pace', th.pace || 1.4))}
           ${num('thing.delay', 'Sets off after', th.delay || 0, 0, 3600, 0.5, 's')}
           ${row('At the end', `<select data-c="thing.repeat">${Object.entries(REPEATS).map(([id, name]) => `<option value="${id}" ${id === (th.repeat || 'once') ? 'selected' : ''}>${name}</option>`).join('')}</select>`)}
@@ -449,6 +449,7 @@ function renderInspector() {
       ${num('drone.minutes', 'Time in the air', d.minutes, 1, 240, 1, 'min')}
       ${num('set.ceiling', 'Ceiling', p.settings.ceiling, 2, 500, p.settings.ceiling < 10 ? 0.5 : 5, 'm')}
       ${num('set.safeDistance', 'Stay clear of people', p.settings.safeDistance, 0.3, 50, 0.1, 'm')}
+      ${p.things.some(isPlace) ? num('set.wallDistance', 'Stay clear of walls', p.settings.wallDistance ?? 0.4, 0.1, 5, 0.05, 'm') + '<p class="hint">In a mapped room. An ordinary doorway is 80 to 90 cm wide, so to fly through one this has to be about 20 cm. The map itself is only good to about 20 cm, so treat such a shot as a plan to try by hand, slowly.</p>' : ''}
       ${num('set.floor', 'Stay above the ground', p.settings.floor, 0.1, 50, 0.1, 'm')}
       ${d.profile === 'indoor' ? '<p class="hint">Indoors, 1 m from people is close. Use a small drone with guards round its propellers, fly slowly, and only near people who know and agree.</p>' : ''}
       <h2 class="sub2">Take-off spot</h2>
@@ -468,6 +469,7 @@ function renderChecks() {
 }
 
 // "Fix it" in the flight check (fixes.js finds the change; here it is put in place and explained)
+const TIGHT = 'If a shot flies through a doorway or a tight gap, "Stay clear of walls" in the Drone panel says how close it may come. Lower it only for a small drone with guards round its propellers.';
 function repair(i) {
   const said = [], once = (issue) => {
     const sh = shot(), r = fixIssue(S.project, sh, issue);
@@ -476,10 +478,10 @@ function repair(i) {
     sh.keys = r.shot.keys; if (sh.live && r.shot.live) sh.live = r.shot.live;
     said.push(r.say); recompute(true); return true;
   };
-  if (i != null) { const q = D().issues[i]; if (!q) return; if (!once(q)) return toast(/fast|climb|descend|spin|accel/.test(q.kind) ? 'Skycrew could not settle this by making the shot longer. Try moving the keyframes further apart, or further from whoever the camera follows.' : 'Skycrew found no small change that settles this. Try moving the keyframes, or whatever is in the way.'); }
+  if (i != null) { const q = D().issues[i]; if (!q) return; if (q.kind === 'hit' && shot().door) return toast(TIGHT); if (!once(q)) return toast(/fast|climb|descend|spin|accel/.test(q.kind) ? 'Skycrew could not settle this by making the shot longer. Try moving the keyframes further apart, or further from whoever the camera follows.' : q.kind === 'hit' && forScene(S.project, shot().scene).things.some(isPlace) ? 'No smaller version of this shot fits. ' + TIGHT : 'Skycrew found no small change that settles this. Try moving the keyframes, or whatever is in the way.'); }
   else {
     // where it flies first, how long it takes last, because a detour takes longer
-    for (let n = 0; n < 12; n++) { const list = D().issues.filter((q) => canFix(q.kind) && !q.tried).sort((a, b) => /fast|climb|descend|spin|accel/.test(a.kind) - /fast|climb|descend|spin|accel/.test(b.kind)); if (!list.length) break; if (!once(list[0])) list[0].tried = true; }
+    for (let n = 0; n < 12; n++) { const list = D().issues.filter((q) => canFix(q.kind) && !q.tried && !(q.kind === 'hit' && shot().door)).sort((a, b) => /fast|climb|descend|spin|accel/.test(a.kind) - /fast|climb|descend|spin|accel/.test(b.kind)); if (!list.length) break; if (!once(list[0])) list[0].tried = true; }
     if (!said.length) return toast('Skycrew found no small change that settles these. Try moving the keyframes, or whatever is in the way.');
   }
   S.selKey = null; S.t = Math.min(S.t, shotDuration(shot())); commit();
@@ -513,12 +515,14 @@ function wholeShot(change) {
 // Ctrl and an arrow key: half a metre, in the direction the Director is looking (to the nearest compass line).
 let nudgeTimer = 0;
 function nudge(code, lift) {
-  const v = stage.viewpoint(), a = Math.round(Math.atan2(v.t[0] - v.p[0], -(v.t[2] - v.p[2])) / (Math.PI / 2)) * (Math.PI / 2), d = 0.5, up = code === 'ArrowUp' ? 1 : code === 'ArrowDown' ? -1 : 0, side = code === 'ArrowRight' ? 1 : code === 'ArrowLeft' ? -1 : 0;
+  const v = stage.viewpoint(), a = Math.round(Math.atan2(v.t[0] - v.p[0], -(v.t[2] - v.p[2])) / (Math.PI / 2)) * (Math.PI / 2), d = tools.on === 'shape' ? 0.1 : 0.5, up = code === 'ArrowUp' ? 1 : code === 'ArrowDown' ? -1 : 0, side = code === 'ArrowRight' ? 1 : code === 'ArrowLeft' ? -1 : 0;
   const dy = lift ? up * d : 0, f = lift ? 0 : up * d, dx = r2(Math.sin(a) * f + Math.cos(a) * side * d), dz = r2(-Math.cos(a) * f + Math.sin(a) * side * d), sh = shot(), th = thing(S.selThing);
   const go = (q) => { q.x = r2(q.x + dx); q.z = r2(q.z + dz); };
+  if (tools.on && tools.key([dx, dz, dy])) return true;
   if (S.selShot) wholeShot({ dx, dy, dz });
   else if (S.selKey != null && sh) { byHand(sh); const k = sh.keys[S.selKey]; go(k); k.y = r2(Math.max(0.3, k.y + dy)); }
   else if (th && S.selWalk != null) { const q = th.walk[S.selWalk]; go(q); if (dy && KINDS[th.kind].air) q.y = r2(Math.max(0, (q.y || 0) + dy)); }
+  else if (th && isPlace(th)) { carry(th); go(th); setDown(S.project, CARGO); }
   else if (th) { go(th); if (thingAt(th, storyNow()).dist > 0.01) for (const q of th.walk || []) go(q); if (dy && KINDS[th.kind].air) th.y = r2(Math.max(0, (th.y || 0) + dy)); }
   else return false;
   light(true); renderInspector();
@@ -558,7 +562,7 @@ function applyField(f, el) {
   } else if (group === 'thing') {
     const th = thing(S.selThing);
     if (!th) return;
-    if ((name === 'size' || name === 'turn') && isPlace(th)) { carry(th); if (name === 'turn') th.turn = v; else th.size = clamp(v || 1, 0.01, 1000); setDown(S.project, CARGO); return; }
+    if ((name === 'size' || name === 'turn') && isPlace(th)) { carry(th); around(th, S.project.things.filter((q) => q !== th && isPlace(q)), () => { if (name === 'turn') th.turn = v; else th.size = clamp(v || 1, 0.01, 1000); }); setDown(S.project, CARGO); return; }
     if (name === 'grows') { if (el.checked) th.grow = { to: Math.min(3, r2((th.size || 1) * 2)), start: 0, time: Math.max(4, Math.round(shotDuration(sh || { keys: [] })) || 8) }; else delete th.grow; return; }
     if (name === 'growTo' || name === 'growStart' || name === 'growTime') { th.grow = { ...th.grow, [{ growTo: 'to', growStart: 'start', growTime: 'time' }[name]]: v }; return; }
     if (name === 'face') { if (v === '') delete th.face; else th.face = Number(v); return; }
@@ -1066,7 +1070,7 @@ function keysDialog() {
   openDialog(`<h1>Keys and controller</h1><p class="sub">Everything here can also be done with the mouse. <button data-tour-start>Show me round the screen</button></p>
     <h2>Planning</h2><div class="keys">
       ${k('Space', 'Play or pause the shot')}${k('← →', 'Step through the shot (Shift: a second at a time)')}${k('Home', 'Back to the start of the shot')}
-      ${k('K', 'Add a keyframe here')}${k('Delete', 'Remove the chosen keyframe or thing')}${k('Ctrl ← → ↑ ↓', 'Nudge whatever is chosen half a metre (with Shift: up and down)')}${k('Ctrl+D', 'Duplicate the chosen person or thing')}${k('Esc', 'Let go of whatever is chosen')}${k('V', 'Swap the big picture: Director / drone camera')}
+      ${k('K', 'Add a keyframe here')}${k('Delete', 'Remove the chosen keyframe or thing')}${k('Ctrl ← → ↑ ↓', 'Nudge whatever is chosen half a metre (with Shift: up and down)')}${k('Ctrl+D', 'Duplicate the chosen person or thing')}${k('In a room', 'With ✎ Change shapes open, these three act on the chosen wall or box')}${k('Esc', 'Let go of whatever is chosen')}${k('V', 'Swap the big picture: Director / drone camera')}
       ${k('W A S D', "Move the Director's view across the set")}${k('Q E', 'Turn it')}${k('R C', 'Up and down')}${k('Shift', 'Hold to move faster')}
       ${k('N', "Keep the Director's view near the hero")}${k('G', "Bring the Director's view to whatever is chosen (or double-click it)")}${k('1 2 3 4', 'Go to a saved viewpoint (with Shift: save this view there)')}${k('P', "Put the drone where the Director's view is")}${k('M', 'Mark this moment (keyframes snap to marks)')}${k('B', 'Open or close the Film board')}${k('F', 'Fly the drone yourself')}
       ${k('Ctrl+Z', 'Undo')}${k('Ctrl+Y', 'Redo')}</div>
@@ -1082,6 +1086,22 @@ function keysDialog() {
 }
 $('#keys').onclick = keysDialog;
 dlg.addEventListener('click', (e) => { if (e.target.closest('[data-tour-start]')) { dlg.close(); tour(0); } });
+// What to do before pressing record on the phone. Read before there is a video, so it is not part of the import screens.
+function filmGuide() {
+  openDialog(`<h1>How to film a place</h1><p class="sub">Ten minutes of care here saves a lot of mending afterwards.</p>
+    <h2 class="sub2">Before you film</h2>
+    <ul class="poor"><li><b>One room, one video</b>, half a minute to a minute and a half each. Skycrew joins the rooms afterwards, so film the doorways well.</li>
+    <li><b>Mark a real distance.</b> Put two crosses of bright tape on the floor, 2 m apart or more, out in the open. A video has no metres in it: this is what gives the room its true size. Write the distance down.</li>
+    <li><b>Turn the lights on</b> and open the curtains. Ask people and pets to wait outside.</li>
+    <li><b>iPhone:</b> choose Settings, Camera, Formats, <b>Most Compatible</b> first.</li></ul>
+    <h2 class="sub2">While you film</h2>
+    <ul class="poor"><li><b>Walk slowly round the room in one take</b>, at chest or eye height. Do not zoom.</li>
+    <li><b>Step sideways, do not only turn.</b> Depth comes from seeing the same thing from two places. Turning on the spot shows none.</li>
+    <li><b>Tilt down to the floor and into the corners</b>, and film both tape marks from two sides.</li>
+    <li><b>End where you began</b>, so Skycrew can check itself.</li></ul>
+    <p class="hint">Mirrors, windows and bare white walls confuse it. What the camera never sees stays open. Film at home or where you have permission, and tell the people who live there.</p>
+    <div class="buttons"><span class="grow"></span><button data-close>Close</button><button class="primary" data-new-place>Choose a video…</button></div>`);
+}
 function presetDialog(pid = 'orbit', P = null) {
   const preset = PRESETS.find((p) => p.id === pid), things = S.project.things.filter((t) => inScene(t, S.sceneId));
   const firstPerson = things.find((t) => t.kind === 'person') || things[0];
@@ -1143,7 +1163,7 @@ dlg.addEventListener('click', (e) => {
   const indoors = e.target.closest('[data-indoors]'); if (indoors) { pickDrone(S.project, 'indoor'); commit(); return presetDialog(indoors.dataset.indoors); }
   if (e.target.closest('[data-copy]')) { const box = $('#speed-line'); box.select(); (navigator.clipboard ? navigator.clipboard.writeText(box.value) : Promise.reject()).then(() => toast('Copied.'), () => toast('Select the line and press Ctrl+C.')); return; }
   if (e.target.closest('[data-tovideo]')) return videoDialog();
-  if (e.target.closest('[data-video]')) { const a = [$('#v-scope').value, Number($('#v-size').value), $('#v-type').value]; dlg.close(); startVideo(...a); return; }
+  if (e.target.closest('button[data-video]')) { const a = [$('#v-scope').value, Number($('#v-size').value), $('#v-type').value]; dlg.close(); startVideo(...a); return; }
   if (e.target.closest('[data-sheet]')) return void makeSheet();
   if (e.target.closest('[data-print]')) return void $('#sheet').contentWindow.print();
   if (e.target.closest('[data-sheet-file]')) return download((S.project.name.replace(/[^\w\- ]+/g, '').trim() || 'film') + ' - shot sheet.html', $('#sheet').srcdoc);
@@ -1767,6 +1787,7 @@ function setTransition(id, change) {
   commit();
 }
 dlg.addEventListener('click', (e) => {
+  if (e.target.closest('[data-how-film]')) return filmGuide();
   if (e.target.closest('[data-new-place]')) { spaceImport.begin(() => $('#spacefile').click()); return; }
   const k = e.target.closest('[data-trkind]'), nw = e.target.closest('[data-new]');
   if (k) { setTransition(dlg.dataset.tr, { kind: k.dataset.trkind }); transitionDialog(dlg.dataset.tr); }
@@ -2055,7 +2076,14 @@ const stage = createStage($('#stage'), {
   onMoveEnd: () => { if (!tools.drop()) commit(); },
 });
 stage.setOverlays($('#pip'), $('#frame'));
-const tools = createTools({ S, stage, thing, commit, redraw: () => syncStage(), inspect: () => renderInspector(), toast, esc, director: () => { if (S.view !== 'director') setView('director'); }, carry, settle: () => setDown(S.project, CARGO) });
+// A new shot, straight through a doorway someone clicked (roomtools.js), starting on the side they looked from.
+function doorShot(room, wall, door, eye) {
+  const d = S.project.drone, m = throughDoor(forScene(S.project, S.sceneId).things, room, wall, door, eye[0], eye[2], clamp(24, d.focalMin, d.focalMax), Math.min(0.6, d.maxSpeed), S.project.settings.safeDistance), sh = { id: uid(), scene: S.sceneId, name: 'Through the doorway', door: true, lookAt: null, flow: { in: 1, out: 1 }, keys: m.keys };
+  S.project.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.selThing = null; S.t = 0; commit(); S.playing = true; renderChrome();
+  const cm = Math.round(m.wide * 100), keep = Math.round((S.project.settings.wallDistance ?? 0.4) * 100);
+  toast(!m.seen ? 'Made. The video never showed the far side of this doorway, so the shot stops just beyond it.' : derived.get(sh.id).issues.some((q) => q.kind === 'hit') ? `Made. The doorway is about ${cm} cm wide and your drone keeps ${keep} cm from walls, so the flight check objects. "Stay clear of walls" is in the Drone panel.` : 'Made: straight through the middle of the doorway.');
+}
+const tools = createTools({ pass: doorShot, S, stage, thing, commit, redraw: () => syncStage(), inspect: () => renderInspector(), toast, esc, director: () => { if (S.view !== 'director') setView('director'); }, carry, settle: () => setDown(S.project, CARGO) });
 // the brush has the mouse before the view does, so wiping does not turn the set
 for (const [type, name] of [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up']]) stage.canvas.parentElement.addEventListener(type, (e) => { if (tools.on !== 'wipe' || S.view !== 'director' || (e.target !== stage.canvas && name !== 'up') || (name === 'down' && e.button)) return; if (tools.brush(name, name === 'up' ? null : stage.rayAt(e))) { e.stopPropagation(); if (name === 'down') stage.canvas.setPointerCapture(e.pointerId); } }, true);
 $('#right').addEventListener('change', (e) => { if (e.target.dataset.shape) tools.set(e.target); });
@@ -2074,7 +2102,7 @@ $('#redo').onclick = () => travel(1);
 $('#examples').onclick = () => { $('#new').onclick(); $('#dialog h1, dialog h1').textContent = 'Example films'; $('dialog [data-watch]')?.scrollIntoView({ block: 'center' }); };
 $('#new').onclick = () => openDialog(`<h1>New film</h1><p class="sub">${SHELF.ok ? 'The film you have open is kept: you will find it under <b>Open</b>.' : 'This browser is not letting Skycrew keep films, so save yours as a file first.'}</p>
   <div class="adapters"><div class="adapter"><div><b>An empty film</b><p>One scene, one person on the set, no shots.</p></div><button class="primary" data-new="empty">Start empty</button></div>
-  <div class="adapter"><div><b>A real place, from a video</b><p>Film a walk through a room or a garden. Skycrew builds it in 3D, and you plan shots inside it.</p></div><button data-new-place>Choose a video…</button></div>
+  <div class="adapter"><div><b>A real place, from a video</b><p>Film a walk through a room or a garden. Skycrew builds it in 3D, and you plan shots inside it.</p></div><button data-how-film>How to film it</button><button data-new-place>Choose a video…</button></div>
   </div><h2>Example films</h2><p class="hint">While one plays, <b>D</b> shows the drone at work in a small second picture, and <b>Esc</b> stops.</p><div class="adapters">${EXAMPLES.map((q) => `<div class="adapter"><div><b>${q.name}</b><p>${q.blurb}</p><small>${q.length}</small></div><button data-new="${q.id}" title="Open it to look at how it is made">Open</button><button class="primary" data-new="${q.id}" data-watch="1" title="Open it and play it">▶ Watch</button></div>`).join('')}</div>`);
 $('#save').onclick = saveFilm;
 async function filmsDialog() {
@@ -2431,7 +2459,7 @@ right.addEventListener('click', (e) => {
   if (lift) { wholeShot({ dy: Number(lift.dataset.lift) }); return commit(); }
   if (act && act.dataset.act === 'whole-shot') { S.selKey = null; S.selThing = null; S.selWalk = null; S.selPad = false; S.selShot = S.shotId; S.playing = false; if (S.view !== 'director') setView('director'); renderInspector(); renderThings(); right.querySelector('.ptbox')?.scrollIntoView({ block: 'nearest' }); return light(); }
   if (act && act.dataset.act === 'shot-done') { S.selShot = null; renderInspector(); return light(); }
-  const tb = e.target.closest('[data-tool], [data-tool-do]'); if (tb) { if (S.draw) drawRoute(false); if (tools.act(tb) === 'indoors') { pickDrone(S.project, 'indoor'); commit(); toast('The drone is now a small, slow one that keeps 1 m from people. Change any of it in the Drone panel.'); } return; }
+  const tb = e.target.closest('button[data-tool], button[data-tool-do]'); if (tb) { if (S.draw) drawRoute(false); if (tools.act(tb) === 'indoors') { pickDrone(S.project, 'indoor'); commit(); toast('The drone is now a small, slow one that keeps 1 m from people. Change any of it in the Drone panel.'); } return; }
   if (act && act.dataset.act === 'draw-walk') return drawRoute(!S.draw);
   if (act && act.dataset.act === 'dup-thing') return dupThing();
   if (act && act.dataset.act === 'relink') { S.relink = S.selThing; $('#modelfile').click(); }
@@ -2497,7 +2525,7 @@ window.addEventListener('keydown', (e) => {
   if (ctrl && e.code === 'KeyZ') { e.preventDefault(); return travel(e.shiftKey ? 1 : -1); }
   if (ctrl && e.code === 'KeyY') { e.preventDefault(); return travel(1); }
   if (ctrl && !e.altKey && /^Arrow/.test(e.code) && S.mode !== 'fly' && !S.board && nudge(e.code, e.shiftKey)) return e.preventDefault();
-  if (ctrl && e.code === 'KeyD' && S.selThing && S.mode !== 'fly' && !S.board) { e.preventDefault(); return dupThing(); }
+  if (ctrl && e.code === 'KeyD' && S.selThing && S.mode !== 'fly' && !S.board) { e.preventDefault(); return tools.on && tools.key('copy') ? undefined : dupThing(); }
   if (ctrl || e.altKey) return;
   if (e.code === 'KeyB' && S.mode !== 'fly') return setBoard(!S.board);
   if (S.board) { if (e.code === 'Space') { e.preventDefault(); $('#play-all').click(); } return; }
@@ -2515,7 +2543,7 @@ window.addEventListener('keydown', (e) => {
   if (S.mode === 'fly') { if (e.code === 'KeyR') toggleRecord(); else if (e.code === 'KeyT') rehearse(); else if (e.code === 'KeyG') practise(); else if (e.code === 'Escape' && FLY.prac) endPractice(); else if (e.code === 'Backspace') { e.preventDefault(); tryAgain(); } return; }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if (e.code === 'Escape') { if (tools.on) return tools.stop(); if (S.draw) return drawRoute(false); if (S.selShot) S.selShot = null; else if (S.selKey != null) S.selKey = null; else if (S.selWalk != null) S.selWalk = null; else if (S.selThing || S.selPad) { S.selThing = null; S.selPad = false; } else return; full(); } // one step back at a time
-  else if (e.code === 'Delete' || e.code === 'Backspace') { if (S.selKey != null) delKey(); else if (S.selThing) delThing(); }
+  else if (e.code === 'Delete' || e.code === 'Backspace') { if (tools.on && tools.key('remove')) return; if (S.selKey != null) delKey(); else if (S.selThing) delThing(); }
   else if (e.code === 'ArrowLeft') seek(S.t - (e.shiftKey ? 1 : 0.1));
   else if (e.code === 'ArrowRight') seek(S.t + (e.shiftKey ? 1 : 0.1));
   else if (e.code === 'Home') seek(0);

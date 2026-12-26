@@ -109,7 +109,7 @@ export const ADAPTERS = [
         home: takeoffOnMap(project),
         aspect: aspectOf(project),
         drone: project.drone,
-        limits: { ceiling: project.settings.ceiling, floor: project.settings.floor, safeDistance: project.settings.safeDistance },
+        limits: { ceiling: project.settings.ceiling, floor: project.settings.floor, safeDistance: project.settings.safeDistance, ...(project.settings.wallDistance != null ? { wallDistance: project.settings.wallDistance } : {}) },
         shots: project.shots.map((s) => planShot(project, s)),
       };
       return { filename: safeName(project.name) + this.ext, text: JSON.stringify(plan, null, 1) };

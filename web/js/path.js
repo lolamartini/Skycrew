@@ -3,7 +3,7 @@
 
 import { strideOf } from './gait.js';
 import { KINDS, dimsOf, shotDuration, fovs } from './model.js';
-import { modelHit, isPlace, unseenIn, roofIn, insidePlace } from './outline.js';
+import { WALLS, modelHit, isPlace, unseenIn, roofIn, insidePlace } from './outline.js';
 
 // The landscape the flight happens in. Flat until a location is set (see terrain.js).
 let ground = () => 0, sceneryHit = null;
@@ -368,12 +368,12 @@ export function checkShot(samples, project) {
       const r = k.r * sz + 1;
       // An imported model with an outline (standing still) is tested against its real shape; everything else is an
       // upright box that moves with the thing.
-      const base0 = ground(th.x, th.z), reach = Math.hypot(r, r), still = !(th.walk && th.walk.length) && !(th.y > 0);
+      const base0 = ground(th.x, th.z), reach = Math.hypot(r, r), still = !(th.walk && th.walk.length) && !(th.y > 0), walls = settings.wallDistance ?? WALLS;
       const inside = th.kind === 'model' && th.shape && still
-        ? (s) => Math.abs(s.x - th.x) < reach && Math.abs(s.z - th.z) < reach && modelHit(th, base0, s.x, s.y, s.z, 1)
+        ? (s) => Math.abs(s.x - th.x) < reach && Math.abs(s.z - th.z) < reach && modelHit(th, base0, s.x, s.y, s.z, isPlace(th) ? walls : 1)
         : (s) => { const p = thingAt(th, when(s)), base = ground(p.x, p.z) + p.y, z = th.grow ? sizeAt(th, when(s)) : sz, r = k.r * z + 1; return Math.abs(s.x - p.x) < r && Math.abs(s.z - p.z) < r && s.y < base + k.h * z + 1 && (p.y < 1 || s.y > base - 1); };
       tests.push({ kind: 'hit', v: (s) => (inside(s) ? 1 : 0),
-        bad: (v) => v > 0, msg: () => isPlace(th) ? `Too close to something solid in ${th.name}: keep at least 40 cm from walls and furniture.` : `The path goes through ${th.name}. Move a keyframe around or above it.` });
+        bad: (v) => v > 0, msg: () => isPlace(th) ? `Too close to something solid in ${th.name}: keep at least ${Math.round(walls * 100)} cm from walls and furniture.` : `The path goes through ${th.name}. Move a keyframe around or above it.` });
     }
   }
   for (const th of things) if (th.solid !== false && isPlace(th) && !(th.walk && th.walk.length)) { const base0 = ground(th.x, th.z); tests.push({ kind: 'unseen', v: (s) => (unseenIn(th, base0, s.x, s.y, s.z) ? 1 : 0), bad: (v) => v > 0, msg: () => `This part of ${th.name} was never in the video, so nobody knows what is there. Stay where the camera saw, or check it yourself.` }); }

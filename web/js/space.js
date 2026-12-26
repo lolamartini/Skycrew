@@ -350,6 +350,25 @@ export function dress(mesh, painted, map, rgb) {
   return { parts: [P, B].filter((p) => p.idx.length), cols, rows, mid, size: [hi[0] - lo[0], hi[1], hi[2] - lo[2]], plain: { pos: q, tri }, triangles: T };
 }
 
+// The place seen straight from above, with the pictures on it: { w, h, px (RGBA; see-through where nothing was seen) }, `fine` dots a metre.
+// Only what faces up and is lower than `top`, so a ceiling does not hide the room. `sheet` = the picture sheet { px, w, h }.
+export function fromAbove(parts, sheet, size, { fine = 100, top = 1.9 } = {}) {
+  const W = Math.max(1, Math.ceil(size[0] * fine)), H = Math.max(1, Math.ceil(size[2] * fine)), px = new Uint8ClampedArray(W * H * 4), high = new Float32Array(W * H).fill(-1e9), X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
+  const srgb = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+  for (const { pos, uv, col, idx } of parts) for (let t = 0; t < idx.length; t += 3) {
+    for (let e = 0; e < 3; e++) { const i = idx[t + e] * 3; X[e] = (pos[i] + size[0] / 2) * fine; Y[e] = pos[i + 1]; Z[e] = (pos[i + 2] + size[2] / 2) * fine; }
+    if (Math.max(Y[0], Y[1], Y[2]) > top) continue; const area = (Z[1] - Z[0]) * (X[2] - X[0]) - (X[1] - X[0]) * (Z[2] - Z[0]); if (area < 1e-6) continue; // faces down, or stands upright
+    const x0 = Math.max(0, Math.floor(Math.min(...X))), x1 = Math.min(W - 1, Math.ceil(Math.max(...X))), z0 = Math.max(0, Math.floor(Math.min(...Z))), z1 = Math.min(H - 1, Math.ceil(Math.max(...Z)));
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      const cx = x + 0.5, cz = z + 0.5, a = ((Z[1] - cz) * (X[2] - cx) - (X[1] - cx) * (Z[2] - cz)) / area, b = ((Z[2] - cz) * (X[0] - cx) - (X[2] - cx) * (Z[0] - cz)) / area, c = 1 - a - b; if (a < -0.01 || b < -0.01 || c < -0.01) continue;
+      const y = a * Y[0] + b * Y[1] + c * Y[2], o = z * W + x; if (y <= high[o]) continue; high[o] = y;
+      for (let k = 0; k < 3; k++) if (col) px[o * 4 + k] = srgb(a * col[idx[t] * 3 + k] + b * col[idx[t + 1] * 3 + k] + c * col[idx[t + 2] * 3 + k]); else { const u = a * uv[idx[t] * 2] + b * uv[idx[t + 1] * 2] + c * uv[idx[t + 2] * 2], v = a * uv[idx[t] * 2 + 1] + b * uv[idx[t + 1] * 2 + 1] + c * uv[idx[t + 2] * 2 + 1]; px[o * 4 + k] = sheet.px[(Math.min(sheet.h - 1, Math.floor(v * sheet.h)) * sheet.w + Math.min(sheet.w - 1, Math.floor(u * sheet.w))) * 4 + k]; }
+      px[o * 4 + 3] = 255;
+    }
+  }
+  return { w: W, h: H, px };
+}
+
 // An ordinary .glb (glTF 2.0) holding the parts from dress() and the picture sheet as a JPEG. "Unlit": the light in the room
 // is already in the pictures.
 export function toGLB(parts, jpeg) {
@@ -428,6 +447,14 @@ export function floorPlan(m) {
     const cells = 2.1 / m.cell; out[k * m.nx + i] = low + high > 0.45 * cells && high ? 3 : low ? 2 : air ? 1 : 0;
   }
   return out;
+}
+
+// The size that suits several measured distances best, and how far the worst of them is off then. `list` = [{ gap: as mapped, real: metres }].
+// Long ones count for more, because a click is off by as much on a short one.
+export function bestSize(list) {
+  const ok = list.filter((q) => q.gap > 0.05 && q.real > 0); if (!ok.length) return null;
+  const size = ok.reduce((n, q) => n + q.gap * q.real, 0) / ok.reduce((n, q) => n + q.gap * q.gap, 0);
+  return { size, off: Math.max(...ok.map((q) => Math.abs((q.gap * size) / q.real - 1))), n: ok.length };
 }
 
 // Is this video any good for a map? `look` = moments of it, in order: { t, moved: share of the width the view slid since the one before,

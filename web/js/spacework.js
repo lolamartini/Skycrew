@@ -6,7 +6,7 @@
 // browser. Only the file comes in. Nothing of the video goes out.
 
 import * as ort from '../vendor/onnx/ort.webgpu.min.mjs';
-import { joinGroups, findLoops, upright, fuse, surface, paint, dress, toGLB, solidMap, walkedThrough } from './space.js';
+import { joinGroups, findLoops, upright, fuse, surface, paint, dress, fromAbove, toGLB, solidMap, walkedThrough } from './space.js';
 
 const BASE = 'https://huggingface.co/onnx-community/depth-anything-v3-small/resolve/0b6a7f3bf5595f9950b91389e0da3a0de130324c/onnx/';
 const FILES = [
@@ -81,9 +81,10 @@ async function build(job) {
   const jpeg = new Uint8Array(await (await sheet.convertToBlob({ type: 'image/jpeg', quality: 0.86 })).arrayBuffer());
   const glb = toGLB(d.parts, jpeg), solidity = solidMap(d.plain, vol, d.mid, d.size);
   job.big.forEach((b) => b.close());
+  let above = null; try { const A = fromAbove(d.parts, { px: cx.getImageData(0, 0, sheet.width, sheet.height).data, w: sheet.width, h: sheet.height }, d.size, { fine: Math.min(120, 1400 / Math.max(d.size[0], d.size[2])) }), c = new OffscreenCanvas(A.w, A.h); c.getContext('2d').putImageData(new ImageData(A.px, A.w, A.h), 0, 0); above = await c.convertToBlob(); } catch { /* the plain map will do */ }
   const walk = up.views.map((v) => [v.c[0] - d.mid[0], v.c[1], v.c[2] - d.mid[2], (Math.atan2(v.R[2], -v.R[8]) * 180) / Math.PI, (Math.asin(Math.max(-1, Math.min(1, v.R[5]))) * 180) / Math.PI, v.frame, (v.fx / job.w) * 36].map((x) => Math.round(x * 1000) / 1000));
   const report = { how, seconds: (performance.now() - t0) / 1000, pictures: N, used: kept, groups: starts.length, loops: groups.length - starts.length, floor: up.sureFloor, rough: map.rough, worst: map.worst, cell: vol.cell, triangles: d.triangles, bytes: glb.length };
-  self.postMessage({ type: 'done', glb: glb.buffer, vox: walkedThrough(solidity, walk), size: d.size, walk, report }, [glb.buffer]);
+  self.postMessage({ type: 'done', glb: glb.buffer, vox: walkedThrough(solidity, walk), size: d.size, walk, above, report }, [glb.buffer]);
 }
 self.onmessage = async (e) => {
   const m = e.data;

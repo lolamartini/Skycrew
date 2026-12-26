@@ -61,8 +61,9 @@ export const isPlace = (th) => th.kind === 'model' && !!(th.shape && th.shape.vo
 export const unseenIn = (th, base, x, y, z) => { const p = into(th, base, x, y, z), e = editsOf(th); return wasSeen(th.shape.vox, ...p) === false && !(e && e.open.some((b) => inBox(b, ...p))); };
 export const insidePlace = (th, base, x, y, z) => wasSeen(th.shape.vox, ...into(th, base, x, y, z)) !== null;
 export const roofIn = (th, base, x, y, z) => roofOver(th.shape.vox, ...into(th, base, x, y, z));
-export function modelHit(th, base, x, y, z, margin = 1) {
-  if (th.shape.vox) { const p = into(th, base, x, y, z), m = Math.min(margin, 0.4) / (th.size || 1), e = editsOf(th); return solidNear(th.shape.vox, ...p, m, e && e.open.length ? e.open : null) || !!(e && e.solid.some((b) => nearBox(b, ...p, m))); }
+export const WALLS = 0.4; // how far a drone keeps from walls and furniture in a mapped room, unless the film says otherwise (settings.wallDistance)
+export function modelHit(th, base, x, y, z, margin = isPlace(th) ? WALLS : 1) {
+  if (th.shape.vox) { const p = into(th, base, x, y, z), m = margin / (th.size || 1), e = editsOf(th); return solidNear(th.shape.vox, ...p, m, e && e.open.length ? e.open : null) || !!(e && e.solid.some((b) => nearBox(b, ...p, m))); }
   const s = th.size || 1, a = (-(th.turn || 0) * Math.PI) / 180, dx = x - th.x, dz = z - th.z;
   const lx = Math.cos(a) * dx - Math.sin(a) * dz, lz = Math.sin(a) * dx + Math.cos(a) * dz;
   return outlineHit(th.shape, lx / s, (y - base) / s, lz / s, margin / s);

@@ -4,7 +4,7 @@
 //   3. see the map from above, tell Skycrew how big the place is, and put it in a film
 // The video never leaves the computer. The network that reads it is fetched once, and only after the button that says so.
 
-import { floorPlan, slide, footage, crispness } from './space.js';
+import { floorPlan, bestSize, slide, footage, crispness } from './space.js';
 
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1), fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const EYE = 1.5; // the camera is taken to be held this high until the person says otherwise
@@ -56,7 +56,10 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     openDialog('<h1>Map a place from a video</h1><p class="sub">Opening the video…</p>');
     const ok = await new Promise((res) => { video.onloadeddata = () => res(true); video.onerror = () => res(false); video.src = url; setTimeout(() => res(video.readyState >= 2), 15000); });
     if (job !== me) return;
-    if (!ok || !(video.duration > 0.3) || !video.videoWidth) { close(); dlg.close(); return toast('This browser could not play that video. MP4 (H.264) and WebM files work. iPhone videos: Settings, Camera, Formats, Most Compatible.'); }
+    if (!ok || !(video.duration > 0.3) || !video.videoWidth) {
+      job = null; video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url); // it stays on the screen: this is worth reading slowly
+      return openDialog(`<h1>This video would not open</h1><p class="sub"><b>${esc(file.name)}</b> is in a form this browser cannot play.</p><ul class="poor"><li><b>Filmed with an iPhone?</b> On the phone, choose Settings, Camera, Formats, <b>Most Compatible</b>, and film it again. That setting is only for new videos.</li><li><b>Another phone or camera:</b> look in its video settings for H.264 instead of H.265 or HEVC.</li><li><b>Already filmed it?</b> Try Skycrew in another browser (Chrome, Edge), or save the video again as an MP4 (H.264) with a video program.</li></ul><div class="buttons"><span class="grow"></span><button class="primary" data-close>Close</button></div>`);
+    }
     Object.assign(me, { title: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'My place', dur: video.duration, t0: 0, t1: Math.min(video.duration, 180) });
     me.have = await have(); if (job === me) setup();
   }
@@ -69,7 +72,7 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
       <div class="clipview" id="space-video"></div>
       <div class="clipplay"><button data-space="in" title="Use the video from where it is now">Start here</button><button data-space="out" title="Use the video up to where it is now">End here</button><output id="space-part"></output></div>
       <div class="form clipform"><label class="row"><span>How carefully</span><select id="space-how">${Object.entries(FINE).map(([id, q]) => `<option value="${id}" ${id === job.how ? 'selected' : ''}>${q.name}${id === 'fine' ? ': more pictures, more detail, takes longer' : ''}</option>`).join('')}</select></label></div>
-      <p class="hint"><b>What films well:</b> walk slowly through the place in one unbroken take, moving sideways as well as turning, and end where you began. Point at the floor and the corners too. What the camera never sees stays open. Mirrors, windows, bare white walls and people walking about confuse it.</p>
+      <p class="hint"><b>What films well:</b> walk slowly through the place in one unbroken take, moving sideways as well as turning, and end where you began. Point at the floor and the corners too. What the camera never sees stays open. Mirrors, windows, bare white walls and people walking about confuse it. Before the next one, see New, <b>How to film it</b>.</p>
       ${job.have ? '' : `<p class="warn">The first time, Skycrew has to fetch the mapping tool: <b>105 MB, once</b>, from huggingface.co. It is Depth Anything 3 (small), free and open source (Apache 2.0). After that it works without the internet.</p>`}
       <p class="hint">Your video stays on this computer. Nothing of it is sent anywhere.</p>
       <div class="buttons"><span class="grow"></span><button data-close>Cancel</button><button class="primary" data-space="go">${job.have ? 'Build the place' : 'Fetch the tool and build the place'}</button></div>`);
@@ -162,36 +165,46 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
 
   // ---- screen 3
   function result() {
-    job.stage = 'result'; busy(false); job.size = job.size || 1; job.marks = []; if (!document.hidden) name(null);
+    job.stage = 'result'; busy(false); job.size = job.size || 1; job.marks = []; job.known = []; if (!document.hidden) name(null);
     const { report: r } = job.out, mins = r.seconds < 90 ? `${Math.round(r.seconds)} seconds` : `${f1(r.seconds / 60)} minutes`, notes = [];
     if (r.used < r.pictures) notes.push(`${r.pictures - r.used} of the ${r.pictures} pictures would not join the rest, so part of the video is missing. A cut or a very quick turn does that`);
     if (!r.floor) notes.push('no clear floor was seen, so the level and the size are guesses');
     const bent = r.rough > 0.06 || r.worst > 0.15; if (bent) notes.push('neighbouring pictures do not agree well, so the place has probably come out bent: treat this as a rough sketch, and do not trust it for a flight');
     if (bent && job.hurried) notes.push(`the camera moved quickly for so few pictures${job.how === 'quick' ? '; try Careful, or a shorter part' : '; try a shorter part, or film it again more slowly'}`);
     openDialog(`<h1>Here is the place</h1><p class="sub">Seen from above. Built from ${r.used} pictures in ${mins}${r.loops ? `, with ${r.loops} place${r.loops === 1 ? '' : 's'} checked again where you came back` : ''}.</p>
-      <div class="clipview plot"><canvas id="space-plan" width="1144" height="560"></canvas></div>
-      <p class="hint"><span class="mapkey wall"></span>walls and tall things <span class="mapkey low"></span>furniture and low things <span class="mapkey free"></span>open floor <span class="mapkey path"></span>your walk. Dark: never seen.</p>
+      <div class="clipview plot"><canvas id="space-plan" width="1144" height="${Math.round(Math.min(860, Math.max(500, 1144 * (job.out.size[2] / job.out.size[0]))))}"></canvas></div>
+      <p class="hint" id="space-key"></p>
       ${notes.length ? `<p class="warn">Worth knowing: ${esc(notes.join('; '))}.</p>` : ''}
-      <h2>How big is it?</h2><p class="hint">A video has no metres in it. Skycrew assumed the camera was held ${EYE} m above the floor. If you know a real distance, <b>click its two ends on the map</b> and type it in: that is much better.</p>
+      <h2>How big is it?</h2><p class="hint">A video has no metres in it. Skycrew assumed the camera was held ${EYE} m above the floor, and that guess can be a fifth out. If you know a real distance, <b>click its two ends on the map</b> and type it in: that is much better. The longer the distance, the better.</p>
       <div class="form clipform spaceform"><label class="row"><span>Camera height</span><input type="number" id="space-eye" min="0.2" max="100" step="0.05" value="${(EYE * job.size).toFixed(2)}"><em>m above the floor</em></label>
         <label class="row"><span>Between the clicks</span><input type="number" id="space-known" min="0.1" max="1000" step="0.05" disabled><em id="space-known-say">m (click two points on the map first)</em></label>
+        <p class="hint" id="space-more"></p>
         <label class="row"><span>Name</span><input type="text" id="space-name" maxlength="40" value="${esc(job.title)}"></label></div>
       <p class="hint" id="space-size"></p>
       <div class="form clipform"><label class="row"><span>Look</span><select id="space-look"><option value="dressed">Simple shapes, with the pictures</option><option value="simple">Simple shapes, plain colours</option><option value="film">As filmed (every bump and hole)</option></select></label></div>
       <label class="cliptick"><input type="checkbox" id="space-walk" checked> Add my own walk as a first shot, to compare with the video</label>
-      <div class="buttons"><button data-space="save" title="An ordinary 3D file: Blender, Unreal and most other 3D programs open it">⬇ Save the 3D file</button><span class="grow"></span><button data-space="here">Add to this film</button><button class="primary" data-space="fresh">New film in this place</button></div>`);
-    plan();
+      <div class="buttons stay"><button data-space="save" title="An ordinary 3D file: Blender, Unreal and most other 3D programs open it">⬇ Save the 3D file</button><span class="grow"></span><button data-space="here">Add to this film</button><button class="primary" data-space="fresh">New film in this place</button></div>`);
+    plan(); const me = job; if (job.out.above && !job.photo) createImageBitmap(job.out.above).then((b) => { me.photo = b; me.plain = false; if (job === me && me.stage === 'result') plan(); }, () => {});
   }
   function plan() {
     const cv = $('#space-plan'); if (!cv) return; const x = cv.getContext('2d'), { vox: m, size, walk } = job.out, W = cv.width, H = cv.height, s = Math.min((W - 60) / size[0], (H - 60) / size[2]), P = (a, b) => [W / 2 + a * s, H / 2 + b * s], g = floorPlan(m), C = [null, '#3d3947', '#a5794f', '#efe6da'];
     job.toMap = (px, py) => [(px - W / 2) / s, (py - H / 2) / s];
     x.fillStyle = '#0d0b10'; x.fillRect(0, 0, W, H);
-    for (let k = 0; k < m.nz; k++) for (let i = 0; i < m.nx; i++) { const c = C[g[k * m.nx + i]]; if (!c) continue; const [a, b] = P(m.ox + i * m.cell, m.oz + k * m.cell); x.fillStyle = c; x.fillRect(a, b, m.cell * s + 0.6, m.cell * s + 0.6); }
+    const photo = job.photo && !job.plain; if (photo) { x.imageSmoothingQuality = 'high'; x.drawImage(job.photo, ...P(-size[0] / 2, -size[2] / 2), size[0] * s, size[2] * s); }
+    $('#space-key').innerHTML = `${photo ? '<span class="mapkey wall"></span>walls and tall things <span class="mapkey path"></span>your walk. Dark: never seen.' : '<span class="mapkey wall"></span>walls and tall things <span class="mapkey low"></span>furniture and low things <span class="mapkey free"></span>open floor <span class="mapkey path"></span>your walk. Dark: never seen.'}${job.photo ? ` <button class="mini" data-space="swap">${photo ? 'Show it as a plain map' : 'Show the pictures'}</button>` : ''}`;
+    for (let k = 0; k < m.nz; k++) for (let i = 0; i < m.nx; i++) { const c = C[g[k * m.nx + i]]; if (!c || (photo && g[k * m.nx + i] !== 3)) continue; const [a, b] = P(m.ox + i * m.cell, m.oz + k * m.cell); x.fillStyle = c; x.fillRect(a, b, m.cell * s + 0.6, m.cell * s + 0.6); }
     x.strokeStyle = '#ff8a5c'; x.lineWidth = 3; x.lineJoin = 'round'; x.beginPath(); walk.forEach((q, i) => { const p = P(q[0], q[2]); if (i) x.lineTo(...p); else x.moveTo(...p); }); x.stroke();
     x.fillStyle = '#ff8a5c'; const st = P(walk[0][0], walk[0][2]); x.beginPath(); x.arc(...st, 8, 0, 7); x.fill();
     const bar = [0.5, 1, 2, 5, 10, 20, 50, 100].find((q) => (q / job.size) * s > 70) || 100; x.fillStyle = '#efe6da'; x.fillRect(24, H - 26, (bar / job.size) * s, 4); x.font = '20px system-ui, sans-serif'; x.fillText(`${bar} m`, 24, H - 36);
-    x.strokeStyle = '#7fe0ff'; x.fillStyle = '#7fe0ff'; x.lineWidth = 2; for (const q of job.marks) { x.beginPath(); x.arc(...P(...q), 6, 0, 7); x.fill(); } if (job.marks.length === 2) { x.beginPath(); x.moveTo(...P(...job.marks[0])); x.lineTo(...P(...job.marks[1])); x.stroke(); }
-    $('#space-size').textContent = `The place is ${f1(size[0] * job.size)} by ${f1(size[2] * job.size)} m, and ${f1(size[1] * job.size)} m to the highest thing seen.`;
+    x.strokeStyle = '#7fe0ff'; x.fillStyle = '#7fe0ff'; x.lineWidth = 2; for (const q of job.known) { const [a, b] = [P(...q.a), P(...q.b)]; x.beginPath(); x.moveTo(...a); x.lineTo(...b); x.stroke(); x.fillText(`${q.real} m`, (a[0] + b[0]) / 2 + 8, (a[1] + b[1]) / 2 - 8); }
+    measured();
+    x.lineWidth = 2; for (const q of job.marks) { x.beginPath(); x.arc(...P(...q), 6, 0, 7); x.fill(); } if (job.marks.length === 2) { x.beginPath(); x.moveTo(...P(...job.marks[0])); x.lineTo(...P(...job.marks[1])); x.stroke(); }
+    const tall = size[1] * job.size; $('#space-size').textContent = `The place is ${f1(size[0] * job.size)} by ${f1(size[2] * job.size)} m, and ${f1(size[1] * job.size)} m to the highest thing seen.${tall > 3.6 || tall < 1.9 ? ` That is ${tall > 3.6 ? 'high' : 'low'} for a room: if this is an ordinary one, the size is wrong, so please measure something.` : ''}`;
+  }
+  // What the measurements say together, and the way to add another
+  function measured() {
+    const el = $('#space-more'), now = job.marks.length === 2 && job.real > 0 ? [{ gap: gap(), real: job.real }] : [], B = bestSize([...job.known, ...now]); if (!el) return;
+    el.innerHTML = !B ? 'Marks on the floor, such as bright tape, show up well on this map. Measure between two marks as far apart as you can.' : `${B.n > 1 ? `${B.n} distances, and they agree to within <b>${Math.max(1, Math.round(B.off * 100))}%</b>.${B.off > 0.1 ? ' That is a lot: check the numbers. If they are right, the map is bent there.' : ''}` : 'One distance. A second one, across the first, makes the size surer and shows whether the map is bent.'} ${now.length ? '<button class="mini" data-space="another">＋ Measure another</button>' : ''}${job.known.length ? ' <button class="mini" data-space="nomarks">Clear them</button>' : ''}`;
   }
   const gap = () => Math.hypot(job.marks[0][0] - job.marks[1][0], job.marks[0][1] - job.marks[1][1]);
   function scale(k, from) { if (!(k > 0.02 && k < 200)) return; job.size = k; if (shelf) shelf.size = k; if (from !== 'eye') $('#space-eye').value = (EYE * k).toFixed(2); if (from !== 'known' && job.marks.length === 2) $('#space-known').value = (gap() * k).toFixed(2); plan(); }
@@ -199,14 +212,15 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
   dlg.addEventListener('pointerdown', (e) => {
     if (!job || job.stage !== 'result' || e.target.id !== 'space-plan') return;
     const r = e.target.getBoundingClientRect(), p = job.toMap(((e.clientX - r.left) / r.width) * e.target.width, ((e.clientY - r.top) / r.height) * e.target.height);
-    if (job.marks.length === 2) job.marks = []; job.marks.push(p);
+    if (job.marks.length === 2) { job.marks = []; job.real = 0; } job.marks.push(p);
     const two = job.marks.length === 2 && gap() > 0.05, el = $('#space-known'); el.disabled = !two; el.value = two ? (gap() * job.size).toFixed(2) : ''; $('#space-known-say').textContent = two ? 'm: type the real distance' : 'm (now click the other end)'; plan(); if (two) { e.preventDefault(); el.focus(); el.select(); }
   });
   dlg.addEventListener('input', (e) => {
     if (!job) return;
     if (e.target.id === 'space-how') { job.how = e.target.value; part(); }
+    if (e.target.id === 'space-eye') { job.known = []; job.real = 0; } // the two ways of saying it: the last one counts
     if (e.target.id === 'space-eye') scale(Number(e.target.value) / EYE, 'eye');
-    if (e.target.id === 'space-known' && job.marks.length === 2) scale(Number(e.target.value) / gap(), 'known');
+    if (e.target.id === 'space-known' && job.marks.length === 2) { job.real = Number(e.target.value) || 0; const B = bestSize([...job.known, { gap: gap(), real: job.real }]); if (B) scale(B.size, 'known'); }
   });
   dlg.addEventListener('click', (e) => {
     const b = job && e.target.closest('[data-space]'); if (!b) return; const what = b.dataset.space, now = job.video ? job.video.currentTime : 0;
@@ -214,6 +228,9 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     else if (what === 'out') { job.t1 = Math.max(now, Math.min(3, job.dur)); if (job.t0 > job.t1 - 3) job.t0 = 0; part(); }
     else if (what === 'go') run();
     else if (what === 'stop') { job.stop = true; b.disabled = true; kill(); setup(); }
+    else if (what === 'another') { job.known.push({ a: job.marks[0], b: job.marks[1], gap: gap(), real: job.real }); job.marks = []; job.real = 0; $('#space-known').value = ''; $('#space-known').disabled = true; $('#space-known-say').textContent = 'm (click the two ends of the next one)'; plan(); }
+    else if (what === 'nomarks') { job.known = []; job.marks = []; job.real = 0; $('#space-known').value = ''; $('#space-known').disabled = true; $('#space-known-say').textContent = 'm (click two points on the map first)'; plan(); }
+    else if (what === 'swap') { job.plain = !job.plain; plan(); }
     else if (what === 'back') setup();
     else if (what === 'save') save(`${job.title}.glb`, new Blob([job.out.glb], { type: 'model/gltf-binary' }));
     else if (what === 'here' || what === 'fresh') {
