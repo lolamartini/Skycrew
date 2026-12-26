@@ -18,6 +18,8 @@ import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 import { KINDS, fovs, lookOf, inScene } from './model.js';
 import { thingAt, sizeAt, aimAt, groundAt, routeOf, middleOf } from './path.js';
 import { scenery, fbm, smooth, sunAt } from './terrain.js';
+import { isPlace } from './outline.js';
+import { simpleShapes, facesOf, meshOf, skin as dress } from './simple.js';
 import { outlineBuilder } from './outline.js';
 import { hairGeometry } from './hair.js';
 import { treeGeometry, treeMaterials, rockGeometry, rockMaterial, wind, VARIANTS } from './trees.js';
@@ -420,6 +422,39 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   // Imported 3D models (glTF binary, as Unreal, Blender and most 3D tools export). The loader is only fetched the
   // first time a model is used, so it costs nothing when a film has none.
   const models = new Map(), outline = new THREE.MeshBasicMaterial({ color: 0xff8a5c, wireframe: true });
+  // A place redrawn in simple shapes (simple.js), worked out from its 3D file the first time it is asked for: plain colours, or wearing
+  // the pictures of the video.
+  function simpleOf(m, dressed) {
+    const kind = dressed ? 'dressed' : 'plain'; if (m[kind]) return m[kind].clone(true);
+    if (!m.shapes) {
+      const pos = [], tri = [], col = [], uv = [], v = new THREE.Vector3(); let W = 0, H = 0, px = null; m.holder.updateWorldMatrix(true, true);
+      m.holder.traverse((o) => { const img = o.isMesh && o.material.map && o.material.map.image; if (!img || px) return; const cv = document.createElement('canvas'), k = Math.min(1, 4096 / Math.max(img.width, img.height)); W = cv.width = Math.round(img.width * k); H = cv.height = Math.round(img.height * k); const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, W, H); px = x.getImageData(0, 0, W, H).data; });
+      const film = { pos: [], tri: [], uv: [], px, W, H }; // only the part that has pictures
+      m.holder.traverse((o) => {
+        if (!o.isMesh) return; const p = o.geometry.attributes.position, t = px && o.geometry.attributes.uv, vc = o.geometry.attributes.color, ix = o.geometry.index, base = pos.length / 3, from = film.pos.length / 3;
+        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z); if (t) { film.pos.push(v.x, v.y, v.z); film.uv.push(t.getX(i), t.getY(i)); } }
+        for (let i = 0; i + 2 < ix.count; i += 3) {
+          const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2); tri.push(base + a, base + b, base + c);
+          if (t) { film.tri.push(from + a, from + b, from + c); const s = Math.min(W - 1, Math.max(0, Math.floor(((t.getX(a) + t.getX(b) + t.getX(c)) / 3) * W))), r = Math.min(H - 1, Math.max(0, Math.floor(((t.getY(a) + t.getY(b) + t.getY(c)) / 3) * H))), q = (r * W + s) * 4; col.push(px[q], px[q + 1], px[q + 2]); }
+          else if (vc) col.push(vc.getX(a) * 255, vc.getY(a) * 255, vc.getZ(a) * 255); else col.push(170, 165, 160);
+        }
+      });
+      m.shapes = facesOf(simpleShapes({ pos, tri, col })); m.film = px ? film : null;
+    }
+    const { faces, edges } = m.shapes, geoOf = (d, more) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3)); g.setAttribute(...more); g.setIndex(d.idx); return g; };
+    const out = new THREE.Group(), lines = new THREE.BufferGeometry(); lines.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
+    if (dressed && m.film) {
+      const { side, px } = dress(faces, m.film), cv = document.createElement('canvas'); cv.width = cv.height = side; cv.getContext('2d').putImageData(new ImageData(px, side, side), 0, 0); m.film = null; // done with
+      const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
+      const d = meshOf(faces, side); out.add(new THREE.Mesh(geoOf(d, ['uv', new THREE.Float32BufferAttribute(d.uv, 2)]), new THREE.MeshBasicMaterial({ map, toneMapped: false })));
+    } else {
+      const c = new THREE.Color(), tint = (d) => { for (let i = 0; i < d.col.length; i += 3) { c.setRGB(d.col[i], d.col[i + 1], d.col[i + 2], THREE.SRGBColorSpace); d.col[i] = c.r; d.col[i + 1] = c.g; d.col[i + 2] = c.b; } return geoOf(d, ['color', new THREE.Float32BufferAttribute(d.col, 3)]); };
+      const ground = new THREE.Mesh(tint(meshOf(faces.filter((f) => f.kind === 'floor'))), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })); ground.receiveShadow = true; // people's shadows still fall on it
+      out.add(ground, new THREE.Mesh(tint(meshOf(faces.filter((f) => f.kind !== 'floor'))), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
+    }
+    out.add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: '#2a2228', transparent: true, opacity: dressed ? 0.18 : 0.35 })));
+    m[kind] = out; return out.clone(true);
+  }
   async function addModel(id, buffer) {
     const { GLTFLoader } = await import('../vendor/loaders/GLTFLoader.js');
     const root = (await new GLTFLoader().parseAsync(buffer, '')).scene;
@@ -427,7 +462,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     if (!(size.x + size.y + size.z > 0) || !Number.isFinite(size.y)) throw new Error('The model is empty.');
     root.position.set(root.position.x - mid.x, root.position.y - box.min.y, root.position.z - mid.z); // stand it on the ground, centred
     let triangles = 0;
-    root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    root.traverse((o) => { if (o.isMesh) { const lit = !o.material.isMeshBasicMaterial; o.castShadow = o.receiveShadow = lit; if (!lit) o.material.toneMapped = false; /* a place from a video: the light is already in its pictures */ triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
     // The flight check's outline: every triangle, as it stands on the set, dropped into a grid seen from above.
     root.updateWorldMatrix(true, true);
     const ob = outlineBuilder(size.x, size.z), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
@@ -687,7 +722,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     return cabinParts;
   }
   // a thing's shape is rebuilt when this changes (a person's clothes are only re-tinted, see sync)
-  const sigOf = (th) => th.kind + '|' + (th.kind === 'person' ? JSON.stringify(lookOf(th)) : th.kind === 'tree' ? (th.style || '') + (th.variant ?? '') : th.kind === 'car' ? JSON.stringify([th.color, th.open, th.rider, th.cat]) : th.color) + '|' + (th.kind === 'model' ? models.has(th.model) : '');
+  const sigOf = (th) => th.kind + '|' + (th.kind === 'person' ? JSON.stringify(lookOf(th)) : th.kind === 'tree' ? (th.style || '') + (th.variant ?? '') : th.kind === 'car' ? JSON.stringify([th.color, th.open, th.rider, th.cat]) : th.color) + '|' + (th.kind === 'model' ? models.has(th.model) + (th.look || '') : '');
 
   function buildThing(th) {
     const g = new THREE.Group();
@@ -697,7 +732,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     else if (th.kind === 'model') { // an imported file, or a coral outline of its size until the file has loaded
       const m = models.get(th.model), d = th.dims || KINDS.model;
       g.userData.model = th.model;
-      if (m) g.add(m.holder.clone(true)); else add(new THREE.BoxGeometry(d.r * 2, d.h, d.r * 2), outline, d.h / 2).castShadow = false;
+      if (m) g.add((th.look === 'simple' || th.look === 'dressed') && isPlace(th) ? simpleOf(m, th.look === 'dressed') : m.holder.clone(true)); else add(new THREE.BoxGeometry(d.r * 2, d.h, d.r * 2), outline, d.h / 2).castShadow = false;
     } else if (th.kind === 'block') {
       const C = cabin(), hinge = new THREE.Group(), leaf = new THREE.Mesh(C.door, woodMat);
       for (const [geometry, material, solid] of C) { const m = add(geometry, material, 0); m.castShadow = m.receiveShadow = solid; }
@@ -1160,12 +1195,12 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
     const keys = shot ? shot.keys : [];
     while (keyGroup.children.length > keys.length) keyGroup.remove(keyGroup.children[keyGroup.children.length - 1]);
     while (keyGroup.children.length < keys.length) { const m = new THREE.Mesh(geo.key, mat.key); m.userData.keyIndex = keyGroup.children.length; keyGroup.add(m); }
-    const st = new Float32Array(keys.length * 6);
+    const st = new Float32Array(keys.length * 6), dotSize = project.things.some(isPlace) ? (shot && shot.source && shot.source.kind === 'walk' ? 0.13 : 0.3) : 1; // smaller dots in a real room, and smaller still for a walk, which has many
     keys.forEach((k, i) => {
       const m = keyGroup.children[i];
       if (!(dragging && gizmo.object === m)) m.position.set(k.x, k.y, k.z);
       m.material = i === sel.key ? mat.keySel : mat.key;
-      m.scale.setScalar(i === sel.key ? 1.35 : 1);
+      m.scale.setScalar((i === sel.key ? 1.35 : 1) * dotSize);
       st.set([k.x, k.y, k.z, k.x, groundAt(k.x, k.z), k.z], i * 6);
     });
     stalks.geometry.setAttribute('position', new THREE.BufferAttribute(st, 3));
@@ -1188,7 +1223,7 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
       if (want) { gizmo.attach(want); gizmo.showY = want.userData.grip || want.userData.keyIndex != null || !!(want.userData.walk ? want.userData.walk.air : KINDS[want.userData.kind] && KINDS[want.userData.kind].air); } else gizmo.detach();
     }
     // a selected 3D model shows the outline the flight check uses, as a coral cage
-    const picked = th && th.userData.kind === 'model' ? project.things.find((q) => q.id === sel.thing) : null, shape = picked && picked.solid !== false ? picked.shape : null;
+    const picked = th && th.userData.kind === 'model' ? project.things.find((q) => q.id === sel.thing) : null, shape = picked && picked.solid !== false && picked.shape && !picked.shape.vox ? picked.shape : null;
     if (shape !== cageOf) {
       cageOf = shape || null;
       const v = [];
@@ -1206,7 +1241,7 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
     }
     cage.visible = !!shape;
     if (shape) { cage.position.copy(th.position); cage.rotation.y = th.rotation.y; cage.scale.copy(th.scale); }
-    ring.visible = !!th && th.visible;
+    ring.visible = !!th && th.visible && !project.things.some((q) => q.id === sel.thing && isPlace(q)); // round a whole room it would only be in the way
     if (th) { ring.position.set(th.position.x, th.position.y + 0.08, th.position.z); ring.scale.setScalar(Math.max(1, (KINDS[th.userData.kind].r * th.scale.x) / 0.8)); }
     dirty = true;
   }

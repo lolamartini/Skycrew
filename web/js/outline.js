@@ -8,6 +8,8 @@
 //
 // Model coordinates: metres at size 1, centred on x and z, standing on y = 0, before the model is turned.
 
+import { solidNear, wasSeen, roofOver } from './space.js';
+
 const r1 = (v) => Math.round(v * 10) / 10;
 
 // Start an outline for a model `w` wide (x) and `d` deep (z). Feed it every triangle with add(), then done().
@@ -52,7 +54,14 @@ export function outlineHit(o, x, y, z, margin = 0) {
 
 // The same question for a model standing on the set: `th` has x, z, size, turn (compass degrees) and shape;
 // `base` is the ground height under it. The safety margin is in real metres whatever the model's scale.
+// A place mapped from a video is full of air, so it has its own, finer map (`vox`, see space.js) and a smaller margin: rooms are tight.
+function into(th, base, x, y, z) { const s = th.size || 1, a = (-(th.turn || 0) * Math.PI) / 180, dx = x - th.x, dz = z - th.z; return [(Math.cos(a) * dx - Math.sin(a) * dz) / s, (y - base) / s, (Math.sin(a) * dx + Math.cos(a) * dz) / s]; }
+export const isPlace = (th) => th.kind === 'model' && !!(th.shape && th.shape.vox);
+export const unseenIn = (th, base, x, y, z) => wasSeen(th.shape.vox, ...into(th, base, x, y, z)) === false;
+export const insidePlace = (th, base, x, y, z) => wasSeen(th.shape.vox, ...into(th, base, x, y, z)) !== null;
+export const roofIn = (th, base, x, y, z) => roofOver(th.shape.vox, ...into(th, base, x, y, z));
 export function modelHit(th, base, x, y, z, margin = 1) {
+  if (th.shape.vox) return solidNear(th.shape.vox, ...into(th, base, x, y, z), Math.min(margin, 0.4) / (th.size || 1));
   const s = th.size || 1, a = (-(th.turn || 0) * Math.PI) / 180, dx = x - th.x, dz = z - th.z;
   const lx = Math.cos(a) * dx - Math.sin(a) * dz, lz = Math.sin(a) * dx + Math.cos(a) * dz;
   return outlineHit(th.shape, lx / s, (y - base) / s, lz / s, margin / s);

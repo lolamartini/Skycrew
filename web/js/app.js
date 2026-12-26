@@ -18,6 +18,9 @@ import { createStage } from './stage.js';
 import { createFly, LAYOUTS } from './fly.js';
 import { parseFlightLog, splitAt, smoothTolerance } from './flightlog.js';
 import { createClipImport } from './clipui.js';
+import { createSpaceImport } from './spaceui.js';
+import { isPlace } from './outline.js';
+import { clearSpot } from './space.js';
 import { canFix, fixLabel, fixIssue, canFixTrip, tripLabel, findPad, viewLabel, fixView } from './fixes.js';
 import { planAt, wayTo, sayWay, compareFlight } from './practice.js';
 import { shiftShot, middleOf, wholeFlight } from './path.js';
@@ -63,7 +66,7 @@ function padOverlay() {
 const shot = () => S.project.shots.find((s) => s.id === S.shotId) || null;
 const thing = (id) => S.project.things.find((t) => t.id === id) || null;
 const scene = () => S.project.scenes.find((s) => s.id === S.sceneId) || S.project.scenes[0];
-const SOURCE_WORD = { log: 'real flight', clip: 'clip', sim: 'recording' }; // where a shot's original came from
+const SOURCE_WORD = { log: 'real flight', clip: 'clip', walk: 'walk', sim: 'recording' }; // where a shot's original came from
 const clockOf = (sh) => (sh && sh.clock) || 0; // how far into everyone's planned movement a shot starts
 const storyNow = () => (S.rec ? S.rec.clock + S.rec.t : S.t + clockOf(shot()) + (S.mode === 'fly' ? FLY.t : 0)); // the moment of the story on screen
 
@@ -221,6 +224,7 @@ function loadProject(p, note, fresh = false) {
   fixSelection(); commit();
   if (fresh) SHELF.born = history[hi], clearTimeout(SHELF.timer);
   try { if (fresh) localStorage.setItem(FRESH, S.project.id); else localStorage.removeItem(FRESH); } catch { /* only matters after a reload */ }
+  if (S.project.settings.location === 'plain') lookAtPlace();
   if (note) toast(note);
 }
 function gotoShot(id) {
@@ -345,8 +349,9 @@ function renderInspector() {
     h += `<section><h2>${K.icon} ${K.label}</h2>
       ${row('Name', `<input type="text" data-c="thing.name" value="${esc(th.name)}">`)}
       ${th.kind === 'model' ? `${num('thing.size', 'Scale', th.size || 1, 0.01, 1000, 0.1, '×')}
+        ${isPlace(th) ? row('Look', `<select data-c="thing.look"><option value="dressed" ${th.look === 'dressed' ? 'selected' : ''}>Simple shapes, with the pictures</option><option value="simple" ${th.look === 'simple' ? 'selected' : ''}>Simple shapes, plain colours</option><option value="film" ${th.look !== 'simple' && th.look !== 'dressed' ? 'selected' : ''}>As filmed</option></select>`) : ''}
         ${row('Flight check', `<select data-c="thing.solid"><option value="yes" ${th.solid !== false ? 'selected' : ''}>Keep the drone out of it</option><option value="no" ${th.solid === false ? 'selected' : ''}>Ignore it (a backdrop)</option></select>`)}
-        <p class="hint">${f1(dimsOf(th).r * 2 * (th.size || 1))} m across and ${f1(dimsOf(th).h * (th.size || 1))} m tall. ${th.shape
+        <p class="hint">${f1(dimsOf(th).r * 2 * (th.size || 1))} m across and ${f1(dimsOf(th).h * (th.size || 1))} m tall. ${th.shape && th.shape.vox ? 'A place mapped from a video. The flight check knows its walls and furniture to about 20 cm, and which parts the camera never saw, so a drone can fly inside it. That stays the same in every look. Simple shapes keeps the sizes and tidies the rest: straight walls, a flat floor, a box for each big piece of furniture. Small things are left out.' : th.shape
           ? `The flight check follows its outline (the coral cage), which fills about ${Math.max(1, Math.round(outlineFill(th.shape) * 100))}% of the box around it, so the drone may pass through gaps and under arches.`
           : 'The flight check treats it as a box that size. Choose the file again to give it a closer outline.'}</p>
         ${stage.hasModel(th.model) ? '' : `<p class="warn">The file for this model (${esc(th.file || 'unknown')}) isn't on this computer, so it shows as a coral outline.</p>`}<button data-act="relink">Choose the file again</button>`
@@ -880,6 +885,33 @@ function syncClip() {
   } else { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - want) > 0.03 && !v.seeking) v.currentTime = want; }
 }
 $('#clipside').onclick = (e) => { if (!e.target.closest('button')) return; const c = CLIPS.get(S.shotId); if (c) { URL.revokeObjectURL(c.url); CLIPS.delete(S.shotId); } syncClip(); };
+function lookAtPlace() { // a place is far smaller than a landscape: start near enough to see into it
+  const t = S.project.things.find(isPlace); if (!t) return;
+  const across = Math.max(dimsOf(t).r * 2 * (t.size || 1), 3); stage.goTo({ p: [t.x + across * 0.5, across * 0.85, t.z + across * 0.75], t: [t.x, 0.6, t.z] });
+}
+// A place mapped from a video (spaceui.js). It is an ordinary 3D model with a finer map for the flight check in `shape.vox`.
+const spaceImport = createSpaceImport({ dlg: $('#dlg'), openDialog: (html) => openDialog(html), toast: (m) => toast(m), esc, add: (o) => addSpace(o).catch(() => toast('That place could not be added.')), save: (name, blob) => download(name, blob), busy: (on) => { S.mapping = on; } });
+async function addSpace(o) {
+  const id = uid(), d = await stage.addModel(id, o.glb.slice(0)), k = o.size, away = o.path.map((q) => [q[0], q[2]]), spot = clearSpot(o.vox, away) || clearSpot(o.vox, away, 0.25) || clearSpot(o.vox, away, 0) || { x: 0, z: 0 };
+  asked.add(id); let kept = true; try { await modelStore('readwrite', (s) => s.put(o.glb, id)); } catch { kept = false; loose.set(id, o.glb); }
+  if (o.fresh) {
+    const p = emptyProject(); p.name = o.name; p.settings.location = 'plain'; p.settings.time = 13; p.settings.floor = 0.5; p.things.push({ ...newThing('person', r2(spot.x * k), r2(spot.z * k), 1), name: 'Hero' });
+    loadProject(p, `A new film in ${o.name}. The one you had is under Open.`, true);
+  }
+  const t = { id: uid(), kind: 'model', name: o.name, x: 0, z: 0, size: k, turn: 0, model: id, file: o.name + '.glb', dims: { h: d.h, r: d.r }, shape: { ...d.shape, vox: o.vox }, solid: true, look: o.look || 'dressed' };
+  if (S.project.scenes.length > 1) t.scenes = [S.sceneId]; // a room belongs to the scene that is open, not to the whole story
+  S.project.things.push(t); S.selKey = null; S.selThing = o.walk ? null : t.id;
+  if (o.walk && o.walk.length > 3) {
+    const t0 = o.walk[0][0], samples = o.walk.map((q) => ({ t: r2(q[0] - t0), x: r2(q[1] * k), y: r2(q[2] * k), z: r2(q[3] * k), yaw: r2(q[4]), pitch: r2(q[5]), focal: r2(q[6]) })), dur = samples[samples.length - 1].t;
+    for (let i = 1; i < samples.length; i++) { while (samples[i].yaw - samples[i - 1].yaw > 180) samples[i].yaw -= 360; while (samples[i].yaw - samples[i - 1].yaw < -180) samples[i].yaw += 360; samples[i].focal = samples[0].focal; }
+    const sh = { id: uid(), scene: S.sceneId, name: 'My walk', lookAt: null, keys: simplify(samples, smoothTolerance(4), 60), smooth: 4, source: { kind: 'walk', name: o.file.name, rate: 10, samples: samples.map((q) => [q.t, q.x, q.y, q.z, q.yaw, q.pitch, q.focal]) } };
+    S.project.shots.push(sh); S.shotId = sh.id; S.t = 0; keepClip(sh.id, o.file, o.from + t0, dur);
+  }
+  S.board = false; S.playAll = false; commit();
+  lookAtPlace();
+  toast(`${o.name} is on the set${o.walk ? ', with your own walk as a shot. The video plays in the corner, in time with it' : ''}. Select it under On set to change its look.${kept ? '' : ' It could not be stored, so save the film as a file.'}`);
+  return t;
+}
 const clipImport = createClipImport({ dlg: $('#dlg'), openDialog: (html) => openDialog(html), toast: (m) => toast(m), esc, add: addClipShot });
 
 // Imported 3D models are big, so the files are kept in this browser's own storage (IndexedDB), not inside the film.
@@ -1715,6 +1747,7 @@ function setTransition(id, change) {
   commit();
 }
 dlg.addEventListener('click', (e) => {
+  if (e.target.closest('[data-new-place]')) { $('#spacefile').click(); return; }
   const k = e.target.closest('[data-trkind]'), nw = e.target.closest('[data-new]');
   if (k) { setTransition(dlg.dataset.tr, { kind: k.dataset.trkind }); transitionDialog(dlg.dataset.tr); }
   if (nw) {
@@ -2013,6 +2046,7 @@ $('#redo').onclick = () => travel(1);
 $('#examples').onclick = () => { $('#new').onclick(); $('#dialog h1, dialog h1').textContent = 'Example films'; $('dialog [data-watch]')?.scrollIntoView({ block: 'center' }); };
 $('#new').onclick = () => openDialog(`<h1>New film</h1><p class="sub">${SHELF.ok ? 'The film you have open is kept: you will find it under <b>Open</b>.' : 'This browser is not letting Skycrew keep films, so save yours as a file first.'}</p>
   <div class="adapters"><div class="adapter"><div><b>An empty film</b><p>One scene, one person on the set, no shots.</p></div><button class="primary" data-new="empty">Start empty</button></div>
+  <div class="adapter"><div><b>A real place, from a video</b><p>Film a walk through a room or a garden. Skycrew builds it in 3D, and you plan shots inside it.</p></div><button data-new-place>Choose a video…</button></div>
   </div><h2>Example films</h2><p class="hint">While one plays, <b>D</b> shows the drone at work in a small second picture, and <b>Esc</b> stops.</p><div class="adapters">${EXAMPLES.map((q) => `<div class="adapter"><div><b>${q.name}</b><p>${q.blurb}</p><small>${q.length}</small></div><button data-new="${q.id}" title="Open it to look at how it is made">Open</button><button class="primary" data-new="${q.id}" data-watch="1" title="Open it and play it">▶ Watch</button></div>`).join('')}</div>`);
 $('#save').onclick = saveFilm;
 async function filmsDialog() {
@@ -2047,6 +2081,7 @@ $('#file').onchange = async (e) => {
   if (f) openFilm(f);
 };
 $('#logfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importLog(f); };
+$('#spacefile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) spaceImport.open(f); };
 $('#clipfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) clipImport.open(f); };
 $('#modelfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importModel(f); };
 $('#export').onclick = exportDialog;
@@ -2307,6 +2342,7 @@ document.querySelector('.adders').onclick = (e) => {
   const kind = e.target.dataset.add;
   if (!kind) return;
   if (kind === 'model') { S.relink = null; $('#modelfile').click(); return; }
+  if (kind === 'place') { $('#spacefile').click(); return; }
   const n = S.project.things.filter((t) => t.kind === kind).length + 1, eye = stage.viewpoint().t, room = dimsOf({ kind }).r + 1.5;
   let x = clamp(eye[0], -300, 300), z = clamp(eye[2], -300, 300); // it arrives where the Director is looking, stepping aside for whoever is already there
   for (let i = 1; i < 40 && S.project.things.some((t) => { const q = thingAt(t, storyNow()); return Math.hypot(q.x - x, q.z - z) < room + dimsOf(t).r * (t.size || 1); }); i++) { x = eye[0] + Math.cos(i * 2.4) * i * 0.8; z = eye[2] + Math.sin(i * 2.4) * i * 0.8; }
@@ -2489,5 +2525,6 @@ if (welcome) toast(welcome);
 renderSpots();
 try { if (localStorage.getItem('skycrew-tour') !== 'seen' && !navigator.webdriver) setTimeout(() => tour(0), 900); } catch { /* no tour */ }
 stage.setWind(WIND.on);
-window.skycrew = { feel, droneHere, makeSheet, importMusic, musicDialog, addMark, padDialog, deepOf, TUNE, S, stage, derived, fly, PAD, importLog, clipImport, addClipShot, importModel, saveFilm, openFilm, startVideo, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
+if (S.project.settings.location === 'plain') lookAtPlace();
+window.skycrew = { feel, droneHere, makeSheet, importMusic, musicDialog, addMark, padDialog, deepOf, TUNE, S, stage, derived, fly, PAD, importLog, clipImport, spaceImport, addSpace, addClipShot, importModel, saveFilm, openFilm, startVideo, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
 requestAnimationFrame(frame);

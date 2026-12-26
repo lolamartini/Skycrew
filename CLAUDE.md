@@ -10,12 +10,13 @@ plainly what you couldn't test. Lola uses she/her.
 
 - `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
-- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `examples.js`, `gait.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js`, `fixes.js`, `practice.js`, `mp4.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `examples.js`, `gait.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js`, `fixes.js`, `practice.js`, `mp4.js`, `space.js`, `simple.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
 - `stage.js` does all the drawing; `trees.js` and `hair.js` make shapes for it and are the only other files that use three.js. For `stage.js`: Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
   Lola asked for the engine to be fast: don't add per-frame work or allocations.
 - `clipui.js` is the three screens of "Import a movie clip" (DOM only; the first has playback and the segment picker); `app.js` hands it the dialog and gets a finished move back in `addClipShot`.
+- `spaceui.js` is the three screens of "A real place, from a video"; `spacework.js` is its worker.
 - `app.js` is the interface. `light()` is the cheap update used while dragging; `commit()` records undo, saves to
   localStorage (`skycrew-project`) and redraws everything.
 - `tools/` is for developers: `clip-truth.mjs` (the clip solver) and `mission-export.mjs` + `mission-fly.py` (the drone file in ArduPilot's simulator).
@@ -38,7 +39,20 @@ plainly what you couldn't test. Lola uses she/her.
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-25, latest: eleven more polishing tasks)
+## Status (2026-12-26, latest: a real place from a video)
+
+Lola asked for a video of a space to become a map and a set, with an existing free package if possible. How and why: DESIGN.md, "A real place from a
+video". New: `space.js` (pure), `spacework.js` (worker), `spaceui.js` (screens), `web/vendor/onnx` (ONNX Runtime Web 1.31.1, MIT), location `plain`,
+`addSpace` in `app.js`, `isPlace`/`shape.vox` in `outline.js`. 215 lines pass.
+
+- The network (Depth Anything 3 small, Apache 2.0) is 105 MB, fetched from huggingface.co only on the button, checked by SHA-256, kept in Cache Storage.
+  Do not swap in the large size: its makers call it non-commercial.
+- A test server needs the two headers in `serve.ps1` for speed, and `.mjs` as JavaScript.
+- Lola ran it on her computer with the test video: it works, start file included. She asked for simple shapes, and for them to keep the video's pictures:
+  `simple.js`, `thing.look` ('dressed' for new places, 'simple', or as filmed).
+- **Not tested: which engine her computer used and how fast, a phone video, outdoors, Careful on a long video, a real drone.**
+
+## Earlier (2026-12-25: eleven more polishing tasks)
 
 Lola asked for a second list "following the same guidelines", then "do all of them". The how is at the end of DESIGN.md ("Second round",
 "The drone file in a simulator"). 193 lines pass.

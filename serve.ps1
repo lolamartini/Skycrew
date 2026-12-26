@@ -4,7 +4,7 @@
 param([int]$Port = 8780, [switch]$NoBrowser)
 
 $web = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'web'))
-$mime = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8'
+$mime = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.mjs' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8'
            '.json' = 'application/json; charset=utf-8'; '.svg' = 'image/svg+xml'; '.png' = 'image/png'; '.jpg' = 'image/jpeg'
            '.ico' = 'image/x-icon'; '.txt' = 'text/plain; charset=utf-8'; '.wasm' = 'application/wasm' }
 
@@ -43,6 +43,9 @@ try {
                 if (-not $type) { $type = 'application/octet-stream' }
                 $res.ContentType = $type
                 $res.Headers['Cache-Control'] = 'no-cache'
+                # These two let the browser use all of the processor's cores when it maps a place from a video.
+                $res.Headers['Cross-Origin-Opener-Policy'] = 'same-origin'
+                $res.Headers['Cross-Origin-Embedder-Policy'] = 'require-corp'
                 $res.ContentLength64 = $bytes.Length
                 if ($ctx.Request.HttpMethod -eq 'GET') { $res.OutputStream.Write($bytes, 0, $bytes.Length) }
             }

@@ -74,6 +74,15 @@ the drone's camera will see, fly it yourself with a game controller if you like,
   and end). The move comes in as a shot you can reshape like any other. Drag a box round a person in the clip and they come
   too, walking on your set as they did on screen. You tell Skycrew the size (how far the camera travelled), because
   a clip has no metres in it. Everything happens on your computer; the clip is not uploaded or copied into the film.
+- **Turn a video of a real place into a set**: New → "A real place, from a video" (or "＋ Place from a video…" on the set) builds a room or a
+  garden in 3D from an ordinary walk-through video. You get a coloured 3D set, a map from above, and your own walk as a first shot
+  beside the video. People, shots and practice flights work inside it, and the flight check knows its walls and furniture to about 20 cm,
+  and which parts the camera never saw. Film slowly, in one take, moving sideways as well as turning, and finish where you began.
+  It has three looks: simple shapes wearing the pictures from the video, simple shapes in plain colours, or everything as filmed.
+  A video holds no metres: give the camera's height, or click two points on the map and type the real distance. The first time,
+  Skycrew fetches the mapping tool (105 MB, once, from huggingface.co); your video never leaves your computer. Honest limits: it is a
+  sketch, not a survey. Mirrors, glass, bare walls and moving people confuse it, the light is the light of the video, and it has not
+  been used to fly a real drone. Under a roof there is no satellite positioning, so the drone files are for outdoors only.
   It needs a camera that really travels past things with detail on them; see the honest limits in
   [DESIGN.md](DESIGN.md#camera-moves-from-a-movie-clip). Its accuracy has been measured only on clips filmed inside
   Skycrew itself, where the true camera path is known. On one real clip (a phone-filmed street montage) every shot
@@ -182,8 +191,11 @@ that. Tried on one real DualSense, in Fly mode.
 
 ## For developers
 
-Plain JavaScript modules, no build step, one dependency ([three.js](https://threejs.org), MIT, kept in `web/vendor`,
-including its sky shader and camera controls).
+Plain JavaScript modules, no build step, two dependencies kept in `web/vendor`: [three.js](https://threejs.org) (MIT, with its sky
+shader and camera controls) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT), which is loaded only when a place is
+mapped from a video. The network it runs, [Depth Anything 3 small](https://huggingface.co/depth-anything/DA3-SMALL) by ByteDance Seed
+(Apache 2.0), in [this form for browsers](https://huggingface.co/onnx-community/depth-anything-v3-small), is fetched on request and is
+not part of this repository.
 
 - [DESIGN.md](DESIGN.md): the whole design, architecture and roadmap.
 - [docs/FLIGHT-PLAN-FORMAT.md](docs/FLIGHT-PLAN-FORMAT.md): the open file format drones read.

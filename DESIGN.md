@@ -468,3 +468,52 @@ PX4 has no spline waypoints and gets straight ones, untested.
 
 To run it again after touching `exporters.js`: `tools/mission-export.mjs`, then `tools/mission-fly.py` (developers only; needs
 ArduPilot's source, built for its simulator, and pymavlink).
+
+## A real place from a video (2026-12-26)
+
+Lola: "take in a video of a space and use it to reconstruct a full map of the space and create this space within a programmable
+scene", with an existing free package if one runs efficiently.
+
+**What does the hard part.** Depth Anything 3, small (ByteDance Seed, Apache 2.0). Shown several pictures together, it gives the distance of every
+point and where each picture was taken from. 105 MB, run in the browser by ONNX Runtime Web (MIT), on the graphics card (WebGPU) or
+else the processor. Looked at and not used: Depth Anything 3 large (its makers' table says non-commercial), MapAnything (Apache form is 4.9 GB),
+Pi3X and MoGe-2 (non-commercial), VGGT (commercial form on request), OpenMVS (AGPL), COLMAP and Brush (free, but a separate program
+to install, and Brush needs the camera positions first). The base size of the same network was a little better and three times slower.
+
+**What Skycrew adds** (`space.js`, pure). A small network can only hold a few pictures at a time, so a walk has to be put together:
+
+1. `spaceui.js` picks pictures by how far the view slides (`slide`), not by the clock, the sharpest of each few. This matters most of all: see the table.
+2. `spacework.js` (a worker) shows the network groups of 8, three shared with the next group. Each group has its own size and direction.
+3. `joinGroups` turns, moves and scales every group so the shared pictures agree. `findLoops` finds places the camera came back to, those are
+   shown to the network together as extra groups, and everything is settled again. This is what takes the bend out of a long walk.
+4. `upright`: level from the way cameras are held and the flat surfaces, floor from the lowest broad level, walls squared to the map, size from
+   the camera's height. One over the distance changes evenly across anything flat, which is how flat things are recognised.
+5. `fuse` (signed distances in a grid), `surface` (surface nets), `paint` and `dress` (each patch takes its colours from the picture that saw it best),
+   `toGLB`: an ordinary .glb with one picture, unlit, because the light is already in the video.
+6. `solidMap`: cells of about 20 cm, each solid, seen as air, or unknown. `walkedThrough` frees the air along the walk.
+
+**Simple shapes** (`simple.js`, pure; Lola: "a simple reskin, with simpler geometries … get the general dimensions"). `simpleShapes` finds walls (tall piles
+of upright surface, one height, corners joined, gaps under 1.1 m closed), a floor, and boxes for furniture (largest rectangles of one height). `skin` presses the filmed
+surface near each face flat onto it as a new picture; unfilmed parts are filled softly from round about. `thing.look`: 'dressed', 'simple', or as filmed.
+Made from the 3D file when first shown (`simpleOf` in `stage.js`) and not saved, so any place already built can have it. The flight check always uses
+the filmed map, never the simple shapes. Walls are straight along x and z only: a slanted or round wall comes out wrong or missing.
+
+**In the app** the place is an ordinary 3D model whose `shape.vox` holds the solid map (`isPlace`). `modelHit` uses it with a 0.4 m margin;
+`checkShot` adds `unseen`; `tripOf` says plainly when a shot is under a roof. The location "Plain ground" gives it a bare floor.
+Keyframe dots are smaller while a place is on the set.
+
+**Measured** on real handheld footage with the true path known (TUM RGB-D, CC BY 4.0; for testing only, not in the repository):
+
+| Footage | Pictures | Error along the path, before and after coming back |
+|---|---|---|
+| Round an office desk, 21 m | 60 | 0.20 m, then 0.06 m |
+| Quick turn round a room, 16 m | 96 | 0.18 m, then 0.15 m |
+| The same, too few pictures | 48 | 0.55 m, then 0.37 m: visibly bent |
+| The same | 32 | useless |
+
+Neighbouring groups disagree more when this happens (`rough`, `worst`), and the result screen then says not to trust it. The floor was
+found within 2 degrees of level. A 49 s video took a little over 3 minutes on a processor with four cores.
+
+**Limits.** One unbroken take. Glass, mirrors, bare walls and moving things confuse the network. What was not filmed is open, and unknown to the
+flight check. The size is as good as the height or distance the person gives. The model is kept by the browser and saved inside the film file.
+`serve.ps1` sends two headers (COOP, COEP) so the processor route may use several cores; without them it works, slower.

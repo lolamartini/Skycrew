@@ -4,6 +4,7 @@
 import { shotDuration, forScene } from './model.js';
 import { sampleShot, checkShot, checkView, tripOf, takeoffOf, retime, evenOut, clamp, groundAt } from './path.js';
 import { buildMove } from './presets.js';
+import { isPlace, insidePlace, unseenIn } from './outline.js';
 
 const r1 = (v) => (Math.round(v * 10) / 10).toString(), r2 = (v) => Math.round(v * 100) / 100;
 const SPEED = new Set(['fast', 'climb', 'descend', 'spin', 'accel']), RAISE = new Set(['low', 'hit', 'trees', 'close', 'tilt']);
@@ -40,13 +41,16 @@ export function fixIssue(project, shot, issue) {
     return null;
   }
   if (!RAISE.has(issue.kind)) return null;
+  // Inside a place mapped from a video, up may be a ceiling nobody filmed: a raised shot has to stay in air the camera saw.
+  const places = set.things.filter((t) => t.solid !== false && isPlace(t)), inside = (s, t) => insidePlace(t, groundAt(t.x, t.z), s.x, s.y, s.z), was = places.length ? sampleShot(shot, project.things) : null;
+  const sheltered = (s) => !places.length || sampleShot(s, project.things).every((q, i) => { const o = was[i]; return !o || q.y <= o.y + 0.01 || places.every((t) => !inside(o, t) || (inside(q, t) && !unseenIn(t, groundAt(t.x, t.z), q.x, q.y, q.z))); });
   // Raise the keyframes next to the trouble; if that is not enough, the whole shot.
   const near = shot.keys.map((k, i) => i).filter((i) => (shot.keys[i + 1] ? shot.keys[i + 1].t : Infinity) >= issue.from - 0.05 && (i ? shot.keys[i - 1].t : -Infinity) <= issue.to + 0.05);
   for (const which of [near, shot.keys.map((k, i) => i)]) for (let up = 0.5; up <= settings.ceiling; up += up < 6 ? 0.5 : 1) {
     const s = copy(shot); for (const i of which) s.keys[i].y = r2(s.keys[i].y + up);
     if (s.keys.some((k) => k.y > settings.ceiling)) break;
     evenOut(s);
-    if (clean(s, issue.kind)) return { shot: s, say: `The drone now flies ${r1(up)} m higher ${which.length === shot.keys.length ? 'all through the shot' : 'there'}.`, hand: true };
+    if (sheltered(s) && clean(s, issue.kind)) return { shot: s, say: `The drone now flies ${r1(up)} m higher ${which.length === shot.keys.length ? 'all through the shot' : 'there'}.`, hand: true };
   }
   return null;
 }

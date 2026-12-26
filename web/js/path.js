@@ -3,7 +3,7 @@
 
 import { strideOf } from './gait.js';
 import { KINDS, dimsOf, shotDuration, fovs } from './model.js';
-import { modelHit } from './outline.js';
+import { modelHit, isPlace, unseenIn, roofIn, insidePlace } from './outline.js';
 
 // The landscape the flight happens in. Flat until a location is set (see terrain.js).
 let ground = () => 0, sceneryHit = null;
@@ -373,9 +373,10 @@ export function checkShot(samples, project) {
         ? (s) => Math.abs(s.x - th.x) < reach && Math.abs(s.z - th.z) < reach && modelHit(th, base0, s.x, s.y, s.z, 1)
         : (s) => { const p = thingAt(th, when(s)), base = ground(p.x, p.z) + p.y, z = th.grow ? sizeAt(th, when(s)) : sz, r = k.r * z + 1; return Math.abs(s.x - p.x) < r && Math.abs(s.z - p.z) < r && s.y < base + k.h * z + 1 && (p.y < 1 || s.y > base - 1); };
       tests.push({ kind: 'hit', v: (s) => (inside(s) ? 1 : 0),
-        bad: (v) => v > 0, msg: () => `The path goes through ${th.name}. Move a keyframe around or above it.` });
+        bad: (v) => v > 0, msg: () => isPlace(th) ? `Too close to something solid in ${th.name}: keep at least 40 cm from walls and furniture.` : `The path goes through ${th.name}. Move a keyframe around or above it.` });
     }
   }
+  for (const th of things) if (th.solid !== false && isPlace(th) && !(th.walk && th.walk.length)) { const base0 = ground(th.x, th.z); tests.push({ kind: 'unseen', v: (s) => (unseenIn(th, base0, s.x, s.y, s.z) ? 1 : 0), bad: (v) => v > 0, msg: () => `This part of ${th.name} was never in the video, so nobody knows what is there. Stay where the camera saw, or check it yourself.` }); }
   if (sceneryHit) tests.push({ kind: 'trees', v: (s) => (sceneryHit(s.x, s.y, s.z) ? 1 : 0), bad: (v) => v > 0,
     msg: () => 'The path goes through the trees around the set. Raise it above them or move it.' });
   const issues = [];
@@ -423,13 +424,16 @@ export function tripOf(project, shot, samples) {
   if (!samples.length) return { takeoff: T, height: T.y + 10, seconds: 0, issues: [] };
   const F = shot.roll ? wholeFlight(shot, project.things, drone.maxAccel) : { samples, pre: 0, post: 0 }, clock = (shot.clock || 0) - F.pre;
   const a = F.samples[0], b = F.samples[F.samples.length - 1];
+  const roof = project.things.find((th) => th.solid !== false && isPlace(th) && F.samples.some((s, i) => (i % 5 === 0 || i === F.samples.length - 1) && roofIn(th, ground(th.x, th.z), s.x, s.y, s.z)));
+  if (roof) return { takeoff: T, height: b.y, seconds: b.t, issues: [{ kind: 'trip', about: 'indoors', message: `This shot is indoors, in ${roof.name}. Satellite positioning does not work under a roof, so the drone files are no use here: fly it by hand, slowly, with someone watching the drone.` }], pre: F.pre, post: F.post, from: a, indoors: true };
   const line = (p, q, w) => { const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z))); return Array.from({ length: n + 1 }, (_, i) => ({ t: i, w, x: p.x + ((q.x - p.x) * i) / n, y: p.y + ((q.y - p.y) * i) / n, z: p.z + ((q.z - p.z) * i) / n, hSpeed: 0, vSpeed: 0, yawRate: 0, pitch: 0, focal: drone.focalMin })); };
-  const checked = { close: 1, hit: 1, trees: 1, high: 1 }, wrong = (l) => checkShot(l, project).filter((q) => checked[q.kind]);
+  const checked = { close: 1, hit: 1, trees: 1, high: 1, unseen: 1 }, wrong = (l) => checkShot(l, project).filter((q) => checked[q.kind]);
   const across = (h) => [[{ x: T.x, y: h, z: T.z }, { x: a.x, y: h, z: a.z }, clock], [{ x: b.x, y: h, z: b.z }, { x: T.x, y: h, z: T.z }, clock + b.t]].map((q) => line(...q));
   const top = Math.max(settings.ceiling, a.y, b.y), clear = (h) => across(h).every((l) => l.every((s) => s.y > ground(s.x, s.z) + 3) && !wrong(l).length);
   let h = Math.min(top, Math.max(a.y, b.y, T.y + 10)), good = clear(h);
   while (!good && h < top) { h = Math.min(top, h + 3); good = clear(h); }
-  const issues = [], say = (when, list, about) => { for (const q of list) { const message = `${when}: ${q.message[0].toLowerCase()}${q.message.slice(1)}`; if (!issues.some((o) => o.message === message)) issues.push({ kind: 'trip', about, message }); } };
+  const inDoors = project.things.find((th) => th.solid !== false && isPlace(th) && F.samples.some((s, i) => i % 5 === 0 && insidePlace(th, ground(th.x, th.z), s.x, s.y, s.z)));
+  const issues = inDoors ? [{ kind: 'trip', about: 'indoors', message: `This shot is inside ${inDoors.name}. If that is under a roof, satellite positioning does not work there: leave the drone files alone and fly it by hand. The video did not show a ceiling, so Skycrew cannot tell.` }] : [], say = (when, list, about) => { for (const q of list) { const message = `${when}: ${q.message[0].toLowerCase()}${q.message.slice(1)}`; if (!issues.some((o) => o.message === message)) issues.push({ kind: 'trip', about, message }); } };
   const up = { x: T.x, y: h, z: T.z };
   if (!good) issues.push({ kind: 'trip', about: 'pad', message: 'There is no clear way between the take-off spot and this shot under your ceiling. Move the take-off spot.' });
   if (F.pre) say('Getting up to speed before the shot', checkShot(F.samples.filter((s) => s.t < F.pre), project), 'in');
@@ -449,7 +453,7 @@ export function tripOf(project, shot, samples) {
 
 // True if something solid stands between the camera and a point.
 function blockedBy(from, to, things, when, skip) {
-  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, len = Math.hypot(dx, dy, dz), n = Math.ceil(len / 0.6);
+  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, len = Math.hypot(dx, dy, dz), n = Math.ceil(len / (things.some((o) => isPlace(o.th)) ? 0.15 : 0.6));
   for (let i = 1; i < n - 1; i++) {
     const f = i / n, x = from.x + dx * f, y = from.y + dy * f, z = from.z + dz * f, g = ground(x, z);
     if (y < g - 0.1) return 'the hillside';

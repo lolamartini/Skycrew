@@ -415,3 +415,7 @@ body[data-draw=on] #stage canvas { cursor: crosshair; }
 @media (max-width: 1000px) { body[data-mode=fly] #pad-status { display: none; } .wordrow, .wordrow div { grid-template-columns: 1fr; } }
 #practice.live span { display: none; } #practice.live svg { width: 84px; }
 @media (max-width: 1000px) { #save.unsaved { padding-left: 7px; padding-right: 7px; } #save.unsaved::after { margin-left: 4px; } }
+#space-video video { display: block; max-width: 100%; max-height: 300px; }
+.clipview.plot #space-plan { cursor: crosshair; max-height: 46vh; width: auto; max-width: 100%; }
+.mapkey { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin: 0 5px 0 10px; vertical-align: -1px; } .mapkey.wall { background: #efe6da; margin-left: 0; } .mapkey.low { background: #a5794f; } .mapkey.free { background: #3d3947; } .mapkey.path { background: #ff8a5c; }
+dialog .spaceform .row:has(input[type=number]) { grid-template-columns: 150px 110px 1fr; } dialog .spaceform .row:has(input[type=number]) em { text-align: left; font-family: inherit; font-size: 12px; }

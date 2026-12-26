@@ -53,6 +53,12 @@ export const LOCATIONS = {
     sky: { rayleigh: 1.1, mie: 0.004, clouds: 0.5 },
   },
 };
+LOCATIONS.plain = { // nothing but level ground: for places mapped from a video, which bring their own surroundings
+  name: 'Plain ground', seed: 5, flat: 1e6, hills: 0, water: null, snowLine: 1e9, time: 13,
+  colors: { grass: '#8d8a86', grass2: '#94918c', rock: '#8a857f', snow: '#fff', sand: '#b7ab88', water: '#2c6d8c' },
+  trees: { style: 'round', count: 0, maxHeight: 1, color: '#4c8c4a' }, rocks: 0,
+  sky: { rayleigh: 1.1, mie: 0.004, clouds: 0.3 },
+};
 export const TREE_SHAPES = { pine: { h: 8.4, r: 2.3 }, round: { h: 7, r: 2.6 }, shrub: { h: 1.1, r: 1.1 } };
 
 function makeGround(L) {
