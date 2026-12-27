@@ -3,8 +3,9 @@
 Skycrew is Lola's open-source drone film planner (MIT OR Apache-2.0). Read `README.md` (what it does) and
 `DESIGN.md` (architecture, speed rules, roadmap) before changing anything big.
 
-Lola is a researcher and film-maker, not a programmer. Explain in plain language, test changes yourself, and say
-plainly what you couldn't test. Lola uses she/her.
+Lola is a researcher who has worked as a software developer for years. She hasn't made films yet: Skycrew is how
+she plans to start. Technical detail is welcome, but the app itself is for creatives who aren't technical, so its
+wording stays plain. Test changes yourself and say plainly what you couldn't test. Lola uses she/her.
 
 ## How it fits together
 
