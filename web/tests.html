@@ -644,6 +644,8 @@ try {
   }
 } catch (e) { failed++; lines.push('FAIL  place tests crashed: ' + (e.stack || e)); }
 
+try { await (await import('./tests2.js')).more(ok); } catch (e) { failed++; lines.push('FAIL  the second file of tests crashed: ' + (e.stack || e)); }
+
 lines.push('', failed ? `${failed} FAILED` : `ALL ${lines.length} PASSED`);
 document.getElementById('out').textContent = lines.join('\n');
 </script>

@@ -106,9 +106,57 @@ export function validProject(p) {
 }
 // Fills in anything a film saved by an older Skycrew doesn't have yet.
 export function upgrade(p) {
-  p.settings = { ...emptyProject().settings, ...p.settings };
+  const fresh = emptyProject().settings;
+  p.settings = { ...fresh, ...p.settings };
   p.drone = { ...(DRONES[p.drone.profile] || DRONES.cine), ...p.drone };
+  mend(p, fresh);
   return p;
+}
+// A film file is plain text that anyone, or any other program, may have written or edited. Whatever would stop Skycrew
+// from drawing is put right here, once, when the film is opened: numbers that are not numbers, keyframes out of order,
+// a shot with nothing in it, a camera kept on somebody who is no longer on the set.
+function mend(p, fresh) {
+  const num = Number.isFinite, S = p.settings, base = DRONES[p.drone.profile] || DRONES.cine;
+  if (typeof p.name !== 'string') p.name = 'Untitled film';
+  for (const k of ['ceiling', 'floor', 'safeDistance', 'time']) if (!num(S[k]) || S[k] < 0) S[k] = fresh[k];
+  if (S.time > 24) S.time = fresh.time;
+  if (!S.home || typeof S.home !== 'object') S.home = { lat: null, lon: null };
+  if (!num(S.home.lat) || !num(S.home.lon) || Math.abs(S.home.lat) > 90 || Math.abs(S.home.lon) > 180) S.home = { ...S.home, lat: null, lon: null };
+  for (const k of Object.keys(base)) if (typeof base[k] === 'number' && !(num(p.drone[k]) && p.drone[k] >= 0)) p.drone[k] = base[k];
+  p.things = p.things.filter((t) => t && typeof t === 'object' && KINDS[t.kind] && num(t.x) && num(t.z));
+  const ids = new Set();
+  for (const t of p.things) {
+    if (!t.id || ids.has(t.id)) t.id = uid(); ids.add(t.id);
+    if (!(num(t.size) && t.size > 0)) t.size = 1;
+    if (typeof t.name !== 'string') t.name = KINDS[t.kind].label;
+    if (t.walk !== undefined) { t.walk = Array.isArray(t.walk) ? t.walk.filter((q) => q && num(q.x) && num(q.z)) : []; if (!t.walk.length) delete t.walk; }
+    if (t.pace !== undefined && !(num(t.pace) && t.pace > 0)) delete t.pace;
+  }
+  if (p.scenes !== undefined) { // scenes: real ones, each with its own name tag
+    const tags = new Set();
+    p.scenes = Array.isArray(p.scenes) ? p.scenes.filter((q) => q && typeof q === 'object' && typeof q.id === 'string' && q.id && !tags.has(q.id) && tags.add(q.id)) : [];
+    for (const q of p.scenes) { if (typeof q.name !== 'string') q.name = 'Scene'; if (!num(q.time) || q.time < 0 || q.time > 24) q.time = S.time; if (q.until !== undefined && !(num(q.until) && q.until >= 0 && q.until <= 24)) delete q.until; }
+    for (const t of p.things) if (t.scenes !== undefined) { t.scenes = Array.isArray(t.scenes) ? t.scenes.filter((id) => tags.has(id)) : []; if (!t.scenes.length) delete t.scenes; } // on set in no scene at all would be gone for good
+  }
+  const seen = new Set();
+  p.shots = p.shots.filter((sh) => sh && typeof sh === 'object' && Array.isArray(sh.keys));
+  for (const sh of p.shots) {
+    if (!sh.id || seen.has(sh.id)) sh.id = uid(); seen.add(sh.id);
+    if (typeof sh.name !== 'string') sh.name = 'Shot';
+    const keys = sh.keys.filter((k) => k && num(k.t) && num(k.x) && num(k.y) && num(k.z)).sort((a, b) => a.t - b.t), ok = [];
+    for (const k of keys) {
+      if (ok.length && k.t - ok[ok.length - 1].t < 0.005) continue; // two keyframes at one moment: the first one stays
+      if (!num(k.yaw)) k.yaw = ok.length ? ok[ok.length - 1].yaw : 0;
+      if (!num(k.pitch)) k.pitch = ok.length ? ok[ok.length - 1].pitch : 0;
+      if (!(num(k.focal) && k.focal > 0)) k.focal = ok.length ? ok[ok.length - 1].focal : 24;
+      ok.push(k);
+    }
+    if (ok.length && ok[0].t !== 0) { const t0 = ok[0].t; for (const k of ok) k.t = Math.round((k.t - t0) * 100) / 100; }
+    const whole = ok.length === sh.keys.length && ok.every((k, i) => k === sh.keys[i]);
+    if (!whole) { sh.keys = ok; delete sh.live; delete sh.flow; } // what is left is flown as it stands
+    if (sh.lookAt && !ids.has(sh.lookAt)) sh.lookAt = null;
+  }
+  p.shots = p.shots.filter((sh) => sh.keys.length > 0);
 }
 // How fast people on the set move, in metres a second.
 export const PACES = [{ v: 0.4, label: 'Drift' }, { v: 0.8, label: 'Stroll' }, { v: 1.4, label: 'Walk' }, { v: 3, label: 'Jog' }, { v: 5.5, label: 'Run' }, { v: 8, label: 'Bike' }, { v: 14, label: 'Car' }];

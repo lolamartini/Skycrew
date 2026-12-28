@@ -1037,10 +1037,12 @@ async function openFilm(file) {
         try { await modelStore('readwrite', (s) => s.put(buffer, id)); } catch { loose.set(id, buffer); }
       } catch { bad++; }
     }
+    const size = [p.shots.length, p.things.length]; upgrade(p); // mends what a damaged file would break; say so if anything had to go
+    const gone = [[size[0] - p.shots.length, 'shot'], [size[1] - p.things.length, 'thing']].filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}${n > 1 ? 's' : ''}${w === 'thing' ? ' on the set' : ''}`).join(' and ');
     // an older copy of a film that is on the shelf must not take its place
     const had = p.id && (p.id === S.project.id ? { json: history[hi] } : await shelf.get(p.id).catch(() => null));
     if (had && had.json !== JSON.stringify(tidyFilm(upgrade(JSON.parse(JSON.stringify(p)))))) { delete p.id; }
-    loadProject(p, `Opened ${p.name}${n ? ` with ${n} 3D model${n > 1 ? 's' : ''}` : ''}.${bad ? ` ${bad} model${bad > 1 ? 's' : ''} inside it could not be read.` : ''} The film you had open is under Open.`);
+    loadProject(p, `Opened ${p.name}${n ? ` with ${n} 3D model${n > 1 ? 's' : ''}` : ''}.${bad ? ` ${bad} model${bad > 1 ? 's' : ''} inside it could not be read.` : ''}${gone ? ` The file was damaged: ${gone} could not be read and ${/^1 \w+( on the set)?$/.test(gone) ? 'was' : 'were'} left out.` : ''} The film you had open is under Open.`);
   } catch { toast("That file isn't a Skycrew film (.skycrew.json)."); }
 }
 
@@ -2513,7 +2515,7 @@ tl.addEventListener('pointercancel', endDrag);
 window.addEventListener('keydown', (e) => {
   if (S.video) { if (e.code === 'Escape') stopVideo(true); e.preventDefault(); return; }
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || dlg.open) return;
-  if ((e.code === 'Enter' || e.code === 'Space') && e.target.matches('.card')) { e.preventDefault(); return e.target.click(); }
+  if ((e.code === 'Enter' || e.code === 'Space') && e.target.matches?.('.card')) { e.preventDefault(); return e.target.click(); }
   if (e.code === 'Escape' && S.playAll) return document.fullscreenElement ? document.exitFullscreen() : leaveFilm(); // the first Esc only leaves full screen: the film plays on
   if (S.playAll && !e.ctrlKey && !e.metaKey && !e.altKey) { // a film is on: the keys move through the film, not the shot
     const k = e.code;

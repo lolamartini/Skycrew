@@ -148,6 +148,8 @@ export function removeScene(p, sceneId) {
   if (p.scenes.length < 2) return false;
   p.scenes = p.scenes.filter((s) => s.id !== sceneId);
   p.shots = p.shots.filter((s) => s.scene !== sceneId);
+  // whoever was on set only in that scene leaves with it; the others are no longer listed for it
+  p.things = p.things.filter((t) => !Array.isArray(t.scenes) || (t.scenes = t.scenes.filter((q) => q !== sceneId)).length);
   return true;
 }
 export const roman = (n) => ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][n - 1] || String(n);

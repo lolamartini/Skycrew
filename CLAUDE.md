@@ -26,6 +26,11 @@ wording stays plain. Test changes yourself and say plainly what you couldn't tes
 
 ## Testing
 
+- Quickest: `node tools/test.mjs` runs every check of `tests.html` without a browser, in about 35 s (Node is at
+  `%APPDATA%\fnm\node-versions\v26.15.1\installation\node.exe`; it is not on the PATH of the tools' shells). The pure modules import
+  straight into Node, so a throwaway script that feeds them made-up input is the fastest way to hunt for bugs.
+- `web/tests2.js` holds the property checks (made-up input from a fixed seed). A new pure function gets a line in `tests.html`; a new
+  kind of input from outside (a file, a number box) gets its awkward cases in `tests2.js`.
 - Start a test server on another port: `powershell -NoProfile -ExecutionPolicy Bypass -File serve.ps1 -Port 8790 -NoBrowser`,
   open `/tests.html` (every line `ok`), then the app. Stop only the server you started.
 - `window.skycrew` exposes `S`, `stage` and `derived` for checks from the console.
@@ -41,7 +46,26 @@ wording stays plain. Test changes yourself and say plainly what you couldn't tes
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-26, latest: overnight polish for mapping a whole apartment)
+## Status (2026-12-28, latest: hardening and 61 more checks)
+
+Lola asked for the current features to be polished and for many more test cases. 308 lines pass (247 before), in the browser and in Node.
+
+- New: `tools/test.mjs` and `web/tests2.js` (see Testing). Run against the code as it was, 17 of the new lines fail.
+- `upgrade` now calls `mend` (`model.js`): a film file with numbers that are not numbers, keyframes out of order or at one moment, empty
+  shots, unknown things, bad scenes or settings opens anyway, and `openFilm` says what was left out. A good film is not changed by it
+  (a test compares every example). Anything new that is stored in a film and would crash if it were nonsense gets a line in `mend`.
+- `parseFlightLog`: empty boxes are "not known" and take the row before (they were read as 0), decimal commas with `;` or tabs, times in
+  thousandths of a second found by their step, clocks like `00:01:12.5`, the date line, rows far from all the others left out.
+- `angDiff` is right for any size of angle (it returned -280 for -1000); `poseAt` takes a time that is not a number as 0; `retime` keeps
+  keyframes at different moments and ignores a length that is not a number; `splitAt` always gives two keyframes a part; `removeScene`
+  takes whoever was on set only in that scene; `ago(NaN)` is ''.
+- Looked at in the browser: the app at 1024 and 800 px, every top-bar dialog, the three examples shot by shot, every move from New shot,
+  cut, copy, delete, a new scene, then undo and redo all the way; every number box with empty, negative, huge and text input; a messy log
+  and three damaged films through the real Open and Import. No errors.
+- **Not tested: Lola's computer, a real drone's log (the made-up ones copy the shapes real tools write), a real controller, the newer
+  features that need a video or a phone (clip import, places from a video), motion at real speed.**
+
+## Earlier (2026-12-26: overnight polish for mapping a whole apartment)
 
 Lola asked for improvements until morning, with her mom's apartment as the first real use. How and why: DESIGN.md, "Whole flats, tape marks and
 doorways". 247 lines pass.

@@ -60,6 +60,7 @@ web/
   js/fly.js         flight simulator input: controller and keyboard
   js/app.js         the interface and the glue: lists, inspector, timeline, dialogs, undo, saving
   tests.html        checks for model, path, terrain, presets, exporters and the clip solver
+  tests2.js         more checks, run by tests.html: awkward flight logs, damaged films, and made-up shots, routes and edits from a fixed seed
   vendor/           three.js (MIT)
 serve.ps1           tiny local web server for Windows (localhost only)
 tools/              for developers only: films a known shot in Skycrew and checks the clip solver against it (needs Node and Playwright)

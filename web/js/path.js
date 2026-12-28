@@ -81,7 +81,7 @@ export function routeOf(th) {
 // can grow while the film runs.
 export function sizeAt(th, t = 0) {
   const a = th.size || 1, g = th.grow;
-  return g ? a + (g.to - a) * Math.min(1, Math.max(0, (t - (g.start || 0)) / g.time)) : a;
+  return g ? a + (g.to - a) * Math.min(1, Math.max(0, (t - (g.start || 0)) / (g.time > 0 ? g.time : 1e-9))) : a;
 }
 // Where a person or thing is at time t: x, z, y (height above the ground) and `heading`, the compass direction
 // it is moving in (null if it never moves).
@@ -139,7 +139,7 @@ export function middleOf(shot) {
 }
 
 // Smallest signed difference between two headings, in degrees.
-export const angDiff = (a, b) => ((a - b + 540) % 360) - 180;
+export const angDiff = (a, b) => ((((a - b + 540) % 360) + 360) % 360) - 180; // the short way from b to a, -180 to 180, whatever the size of the angles
 
 export function dirFromYawPitch(yaw, pitch) {
   const y = yaw * DEG, p = pitch * DEG;
@@ -265,6 +265,7 @@ export function evenOut(shot) {
 // Where the drone is, where it points and how far it is zoomed at time t.
 // `shot.clock` is how far into everyone's planned motion the shot begins, so a story can carry on across shots.
 export function poseAt(shot, at, things, prep) {
+  if (!(at === at)) at = 0; // not a number: an emptied box, a clock that has not started
   const p = prep || prepare(shot), t = p.us ? between(p.ds, p.us, covered(at, p.T, ...p.ease) * p.total) : at;
   const pos = { x: curve(p.t, p.x, t, p.bend, p.roll), y: curve(p.t, p.y, t, p.bend, p.roll), z: curve(p.t, p.z, t, p.bend, p.roll) };
   const focal = clamp(curve(p.t, p.focal, t, null, p.roll), 8, 400);
@@ -529,8 +530,9 @@ function toKey(s) {
 // Stretch or squeeze a shot to a new length.
 export function retime(shot, newDuration) {
   const d = shotDuration(shot);
-  if (d <= 0 || newDuration <= 0) return;
+  if (!(d > 0) || !(newDuration > 0)) return;
   for (const k of shot.keys) k.t = r2((k.t * newDuration) / d);
+  for (let i = 1; i < shot.keys.length; i++) if (shot.keys[i].t <= shot.keys[i - 1].t) shot.keys[i].t = r2(shot.keys[i - 1].t + 0.01); // squeezed very short, two keyframes must still not share a moment
 }
 
 // For drones: east / north / up in metres from the take-off point.

@@ -21,6 +21,7 @@ export function filmCard(project, json, when, picture) {
 }
 // "just now", "5 minutes ago", "yesterday", "12 March"
 export function ago(when, now = Date.now()) {
+  if (!Number.isFinite(when)) return '';
   const m = Math.round((now - when) / 60000), day = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }, days = Math.round((day(now) - day(when)) / 86400000);
   if (m < 1) return 'just now';
   if (m < 60) return `${m} minute${m === 1 ? '' : 's'} ago`;

@@ -208,7 +208,7 @@ not part of this repository.
 - [DESIGN.md](DESIGN.md): the whole design, architecture and roadmap.
 - [docs/FLIGHT-PLAN-FORMAT.md](docs/FLIGHT-PLAN-FORMAT.md): the open file format drones read.
 - [docs/ADAPTERS.md](docs/ADAPTERS.md): how to add support for another drone.
-- Tests: open `/tests.html` while Skycrew is running; every line should say `ok`.
+- Tests: open `/tests.html` while Skycrew is running; every line should say `ok`. With Node installed, `node tools/test.mjs` runs the same checks from a terminal in about half a minute (`--all` lists every line).
 
 ## Safety
 
