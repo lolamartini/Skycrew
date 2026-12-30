@@ -376,7 +376,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   orbit.minPolarAngle = LOW; orbit.maxPolarAngle = HIGH; orbit.minDistance = 0.5; orbit.maxDistance = 900;
   orbit.addEventListener('change', () => { dirty = true; });
   const gizmo = new TransformControls(dirCam, renderer.domElement);
-  gizmo.setSize(0.75);
+  gizmo.setSize(matchMedia('(pointer: coarse)').matches ? 1.1 : 0.75); // arrows a finger can hold
   const gizmoObj = gizmo.getHelper ? gizmo.getHelper() : gizmo;
   scene.add(gizmoObj);
   let dragging = false;
@@ -404,17 +404,20 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   // ---- picking: a click (not a drag) on a keyframe dot, a walk point or a thing selects it
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
   let down = null;
-  renderer.domElement.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+  renderer.domElement.addEventListener('pointerdown', (e) => { down = e.isPrimary ? { x: e.clientX, y: e.clientY } : null; }); // a second finger means a pinch, not a tap
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (!down || view !== 'director' || dragging || gizmo.axis) { down = null; return; }
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     down = null;
-    if (moved > 4) return;
+    const finger = e.pointerType === 'touch';
+    if (moved > (finger ? 10 : 4)) return;
     const b = renderer.domElement.getBoundingClientRect();
     ptr.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
     ray.setFromCamera(ptr, dirCam);
     if (hooks.onRay(aimed())) return; // one of the room tools
     if (hooks.onGround(groundHit())) return; // drawing a route
+    const dot = finger && dotNear(e.clientX - b.left, e.clientY - b.top, b);
+    if (dot) return hooks.onPick(dot.keyIndex != null ? { key: dot.keyIndex } : { thing: dot.walk.id, walk: dot.walk.i });
     const hit = ray.intersectObjects([...keyGroup.children, ...walkGroup.children, ...thingGroup.children.filter((g) => g.visible), pad], true)[0];
     if (!hit) return hooks.onPick(null);
     let o = hit.object;
@@ -422,6 +425,20 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     if (!o) return hooks.onPick(null);
     hooks.onPick(o.userData.pad ? { pad: true } : o.userData.keyIndex != null ? { key: o.userData.keyIndex } : o.userData.walk ? { thing: o.userData.walk.id, walk: o.userData.walk.i } : { thing: o.userData.thingId });
   });
+
+  // A finger is wider than a keyframe's dot: the nearest dot within 22 pixels of the tap counts as touched.
+  const dotAt = new THREE.Vector3();
+  function dotNear(x, y, b) {
+    let best = null, far = 22;
+    for (const o of [...keyGroup.children, ...walkGroup.children]) {
+      if (!o.visible || (o.userData.keyIndex == null && !o.userData.walk)) continue;
+      o.getWorldPosition(dotAt).project(dirCam);
+      if (dotAt.z > 1) continue; // behind the view
+      const d = Math.hypot((dotAt.x + 1) / 2 * b.width - x, (1 - dotAt.y) / 2 * b.height - y);
+      if (d < far) { far = d; best = o.userData; }
+    }
+    return best;
+  }
 
   // For the room tools: where the ray starts, which way it goes, and what it meets first (only looked up if asked for).
   const aimed = () => ({ o: ray.ray.origin.toArray(), d: ray.ray.direction.toArray(), hit() {
@@ -1463,6 +1480,7 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
   }
   function grab(cv) {
     dirty = true;
+    if (!capture && (el.clientWidth !== W || el.clientHeight !== H)) resize(); // the page has just changed shape and the observer has not said so yet
     if (!render() || !lastDrone) return false;
     const k = renderer.domElement.width / W, x = cv.getContext('2d');
     x.drawImage(renderer.domElement, lastDrone.x * k, lastDrone.y * k, lastDrone.w * k, lastDrone.h * k, 0, 0, cv.width, cv.height);

@@ -50,7 +50,18 @@ wording stays plain. Test changes yourself and say plainly what you couldn't tes
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-30, latest: The Getaway first, AI agents over MCP, the front page)
+## Status (2026-12-30, latest: a layout for phones)
+
+Lola asked for the app to work on a phone without changing the desktop view. How and why: DESIGN.md, "Phones".
+
+- The phone layout is the last part of `styles.css`; `PHONE` in `app.js` asks the same media query, so change both together. `TOUCH` is any coarse pointer
+  (tablets too): it brings the sticks in Fly, bigger handles and touch wording. New desktop rules go above that part, or they win over it.
+- `#panels` is the bar at the bottom, `body[data-panel]` the open panel (`openPanel`), `#menu` holds the file buttons (`display: contents` on a desktop).
+- `fly.touch` is the on-screen sticks; `sticks()` in `fly.js` gives them and a controller the same meaning in both layouts.
+- Checked by script: every element of five desktop screens (Plan, Fly, Film board, Export, a film) sits where it did, at 1440 and 800 px.
+- **Not tested: any real phone (speed above all, and Safari on an iPhone), saving a video on a phone, importing a clip or a place on a phone, tablets, the room tools by touch.**
+
+## Earlier (2026-12-30: The Getaway first, AI agents over MCP, the front page)
 
 Lola likes "The Getaway" best and asked for it to be the default, for pictures of the camera path to choose from, for full agent support, and for the
 GitHub page to be prepared but not launched. How and why: DESIGN.md, "AI agents".

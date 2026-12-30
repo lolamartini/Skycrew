@@ -619,3 +619,14 @@ open app, and in the tests.
 - **Not agent tools:** importing videos, clips, models, music and logs, the room tools, flying, and making the video. They need a person's files or eyes.
 - **It cannot fly anything.** `export_plan` always says that no plan has been flown on a real drone, and names the shots that fail the check.
 
+## Phones
+
+The desktop layout keeps three things side by side. A phone has room for two, so the picture always stays on screen and one panel at a time
+opens under it (beside it when the phone is on its side). It is a panel, not a sheet laid over the picture: a slider for the light or a person's
+coat is useless if it hides what it changes. The bar at the bottom names what "Edit" would change, and counts what the flight check found.
+
+- The markup is the desktop's. A few buttons are wrapped in `#menu`, which has `display: contents` on a desktop and so changes nothing there.
+- A film plays with nothing else on the screen. iPhones cannot put this page in full screen, so the full-screen buttons are hidden there.
+- Flying needs two thumbs: two sticks and four buttons, which mean what a controller's do in the layout chosen in the settings.
+- A finger is wide: a tap within 22 pixels of a keyframe's dot counts, and a pinch is never taken for a tap.
+- On a phone the set opens near whoever the shot is about; the wide opening view shows mostly empty ground in a narrow picture.

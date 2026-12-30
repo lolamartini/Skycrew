@@ -155,9 +155,8 @@ dialog .close { position: absolute; right: 14px; top: 14px; border: 0; backgroun
 .adapter > div { flex: 1; } .adapter p { margin: 2px 0; color: var(--dim); font-size: 12px; } .adapter small { color: var(--dim); font-family: var(--mono); font-size: 11px; }
 .tag { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; background: #33281a; color: var(--amber); border-radius: 10px; padding: 1px 7px; margin-left: 8px; }
 
-/* narrow windows: panels shrink, then the side lists hide. Skycrew is a desktop tool; phones are not a target yet. */
+/* narrow windows: panels shrink, then (at the end of this file) the phone layout takes over. */
 @media (max-width: 1100px) { main { grid-template-columns: 190px 1fr 240px; } .pick { display: none; } #export { white-space: nowrap; } #export .wide { display: none; } #bar { gap: 6px; } #proj-name { min-width: 60px; flex: 0 1 150px; text-overflow: ellipsis; } }
-@media (max-width: 760px) { main { grid-template-columns: 1fr; } #left, #right { display: none; } .ghost { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 [hidden] { display: none !important; }
@@ -429,3 +428,126 @@ dialog .buttons.stay { position: sticky; bottom: -22px; z-index: 2; background: 
 #agent { position: fixed; z-index: 45; right: 10px; top: 54px; display: flex; gap: 12px; align-items: center; max-width: 46vw; background: #1b1620; color: #fff; border: 1px solid var(--accent); border-radius: 12px; padding: 7px 8px 7px 14px; font-size: 13px; box-shadow: 0 8px 28px rgba(0,0,0,.5); }
 #agent[hidden] { display: none; } #agent.off { border-color: #6d6474; color: #cfc8d6; } #agent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #agent button { flex: none; padding: 4px 12px; border-radius: 8px; }
+
+/* ---------------------------------------------------------------- fingers: anything without a mouse, tablets included */
+.ph, #more, #panels, #sticks { display: none; } #menu { display: contents; }
+@media (hover: none) { .card .x { opacity: 1; } .nudge { display: flex; } .nudge button { padding: 0 12px; line-height: 28px; } }
+@media (pointer: coarse) {
+  button, .card, .tab { touch-action: manipulation; } input[type=range] { touch-action: pan-y; min-height: 28px; }
+  #roam-hint { display: none; } .key::after { inset: -15px; }
+  /* flying: two sticks at the thumbs, buttons between them */
+  body[data-mode=fly]:not([data-video]) #sticks { display: flex; }
+  #sticks { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: 12px; justify-content: space-between; align-items: end; pointer-events: none; z-index: 4; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .stick { position: relative; flex: none; width: min(122px, 28vw); aspect-ratio: 1; border-radius: 50%; background: rgba(22,19,26,.5); border: 1px solid rgba(255,255,255,.3); pointer-events: auto; touch-action: none; }
+  .stick i { position: absolute; inset: 32%; border-radius: 50%; background: var(--accent); box-shadow: 0 3px 12px rgba(0,0,0,.5); }
+  .stick span { position: absolute; left: 0; right: 0; bottom: 100%; padding-bottom: 5px; text-align: center; font-size: 12px; color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; }
+  .stick-keys { display: grid; grid-template-columns: repeat(2, min(58px, 15vw)); gap: 5px; pointer-events: auto; }
+  .stick-keys button { min-width: 0; white-space: nowrap; display: grid; justify-items: center; align-content: center; height: 50px; padding: 0; line-height: 1.15; background: rgba(22,19,26,.6); border-color: rgba(255,255,255,.22); touch-action: none; } .stick-keys small { font-size: 11px; color: var(--dim); }
+  body[data-mode=fly] #pip { bottom: auto; top: 14px; } body[data-mode=fly] #pip-label { top: auto; bottom: -26px; }
+  body[data-mode=fly] #toast { bottom: 156px; } body[data-mode=fly] #fly-warn { bottom: 172px; }
+}
+
+/* ---------------------------------------------------------------- phones: the picture on top, one panel at a time under it */
+/* app.js asks the same question in PHONE; keep the two in step. */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  html { -webkit-text-size-adjust: 100%; } html, body { overscroll-behavior: none; }
+  body, body[data-board=on] { height: 100dvh; grid-template: auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr); font-size: 14px; }
+  .ph { display: inline; }
+  input[type=text], input[type=number], input.ghost, select, textarea, [data-credits=text] { font-size: 16px; } /* under 16, iPhones zoom the page in when a box is touched */
+
+  /* top bar: the film's files move into a menu */
+  #bar { gap: 6px; height: calc(50px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 10px 0; }
+  .brand { margin: 0; } .brand span { display: none; }
+  #proj-name { flex: 1 1 0; min-width: 0; width: 0; padding: 5px 4px; text-overflow: ellipsis; } #bar .grow { display: none; }
+  .seg button { padding: 6px 13px; } #bar > button.icon { width: 40px; height: 38px; padding: 0; flex: none; } #more { display: block; }
+  #menu { display: none; position: absolute; z-index: 30; right: 8px; top: calc(48px + env(safe-area-inset-top)); width: 220px; max-height: calc(100dvh - 60px); overflow-y: auto; padding: 8px; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.65); }
+  body[data-menu=on] #menu { display: grid; } #menu > button { display: block; min-height: 42px; text-align: left; font-size: 15px; padding: 8px 14px; } #menu #keys { order: 9; } #menu .pick { display: flex; padding: 0 4px 2px 14px; } #menu .pick select { flex: 1; min-height: 38px; }
+
+  #tabs { padding: 0 8px; } .tab { height: 38px; }
+
+  /* the picture, and the open panel under it */
+  main { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  #left, #right { display: none; grid-area: 2 / 1; border: 0; border-top: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; padding: 4px 14px 14px; }
+  body:is([data-panel=shots], [data-panel=set], [data-panel=scene], [data-panel=edit], [data-panel=check]):not([data-film=on], [data-filmboard=on], [data-mode=fly]) main { grid-template-rows: minmax(0, 1fr) minmax(0, 1.15fr); }
+  body:is([data-panel=shots], [data-panel=set], [data-panel=scene]) #left, body:is([data-panel=edit], [data-panel=check]) #right { display: block; }
+  body[data-film=on] :is(#left, #right), body[data-filmboard=on] :is(#left, #right), body[data-mode=fly] :is(#left, #right) { display: none !important; }
+  #left > section { display: none; border: 0 !important; } body[data-panel=shots] #left > :nth-child(1), body[data-panel=set] #left > :nth-child(2), body[data-panel=scene] #left > :nth-child(3) { display: block; }
+  #insp, #checks { display: none; max-height: none; padding: 0; border: 0; background: none; overflow: visible; } body[data-panel=edit] #insp, body[data-panel=check] #checks { display: block; }
+  body[data-panel=check] #checks:empty { display: block; } #checks:empty::before { content: "Make a shot first. Then this says whether a drone could fly it."; display: block; color: var(--dim); padding: 14px 0; }
+  #shots, #things { max-height: none; }
+  aside h2 { min-height: 34px; } aside button { min-height: 38px; } aside button.mini { font-size: 13px; padding: 6px 12px; }
+  #shots .card, .card.slim { flex-wrap: nowrap; padding: 4px 6px 4px 12px; min-height: 46px; background: var(--raise); margin-bottom: 5px; } .card.on, .card.slim.on { background: #32232c; }
+  #shots .card .nm { flex: 1; } #shots .card .dur { flex: none; } #shots .card .x, .card .x { min-width: 38px; height: 38px; }
+  .adders button { font-size: 13px; padding: 6px 12px; } .issue { font-size: 13px; } .hint { font-size: 13px; }
+  .row { min-height: 38px; } .row select, .row input:not([type=range], [type=checkbox]) { min-height: 38px; } .onoff { min-height: 34px; } input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+  .swatches { gap: 8px; } .swatches .sw, aside .swatches .sw { width: 32px; height: 32px; min-height: 0; } .card .sw { min-height: 0; } .grid9 { grid-template-columns: repeat(3, 52px); } aside .grid9 button { height: 34px; min-height: 0; } .pt b { flex: none; }
+
+  /* over the picture */
+  #view-label { left: 10px; top: 12px; } #pip-label { white-space: nowrap; left: auto; right: 0; } #near { left: 142px; top: 8px; } #viewbar { left: 10px; right: 10px; top: 46px; gap: 5px; } #viewbar button { padding: 4px 9px; }
+  body[data-mode=fly] :is(#near, #view-label, #hud-top) { display: none; } body[data-mode=fly] #hud { bottom: auto; top: 6px; } body[data-mode=fly] #pip { width: 36% !important; height: auto !important; max-height: 40%; right: 10px; top: 10px; }
+  #near, #viewbar button { min-height: 32px; font-size: 13px; } #near .wide, #viewbar .wide { display: none; } #spots button { min-width: 32px; }
+  #pip { right: 10px; bottom: 10px; } #hud, #frame.small #hud, #frame.small #hud-top { font-size: 11px; } #frame.small #hud, #frame.small #hud-top { display: none; }
+  #toast { width: max-content; max-width: calc(100% - 24px); border-radius: 14px; font-size: 13px; line-height: 1.35; }
+  #tool-bar, #draw-bar { left: 10px; right: 10px; bottom: 10px; transform: none; max-width: none; border-radius: 14px; flex-wrap: wrap; justify-content: space-between; padding: 8px 12px; }
+  #fly-help { left: 10px; top: 10px; max-width: 52%; line-height: 1.5; } #practice { left: 10px; top: 44px; }
+  #clipside { right: 10px; top: 10px; width: 40%; }
+
+  /* play and the timeline */
+  #dock, body[data-board=on] #dock { display: block; }
+  #transport, #dock #transport { gap: 6px; padding: 6px 10px; } #dock #transport button { height: 40px; padding: 0 11px; font-size: 14px; } #dock #transport .big { width: 48px; padding: 0; }
+  #clock { min-width: 58px; } #play-scene { order: 3; } #fullscreen { order: 4; } #board-toggle { order: 5; } #video, body[data-mode=plan] #pad-settings, #pad-status { display: none; }
+  #timeline { height: 58px; margin: 0 10px 8px; } #board { padding: 0 10px 8px; }
+  body:is([data-panel=shots], [data-panel=set], [data-panel=scene], [data-panel=check]) #dock, body[data-panel=edit] #dock :is(#transport, #board) { display: none; } body[data-panel=edit] #timeline { margin-top: 8px; }
+  body[data-mode=fly] #dock { display: block !important; } body[data-mode=fly] :is(#board, #timeline, #panels, #pad-overlay) { display: none !important; }
+  body[data-mode=fly] #transport { display: flex !important; flex-wrap: wrap; padding-bottom: calc(8px + env(safe-area-inset-bottom)); } body[data-mode=fly] :is(#record, #clock, #pad-settings) { order: -1; } body[data-mode=fly] #dock #transport button { flex: 1 1 auto; padding: 0 8px; font-size: 13.5px; } body[data-mode=fly] #add-key { order: -1; } body[data-mode=fly] #pad-tools { display: none; }
+  body[data-filmboard=on] #dock { display: none; }
+
+  #panels { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 0 4px env(safe-area-inset-bottom); background: #1a1517; border-top: 1px solid var(--line); }
+  #panels button { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; height: 54px; padding: 0 2px; border: 0; border-radius: 0; background: none; color: var(--dim); font-size: 11.5px; }
+  #panels svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; } #panels span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #panels .picked { color: var(--amber); } #panels .on { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); } body[data-filmboard=on] #panels .on { color: var(--dim); box-shadow: none; }
+  #panels b { position: absolute; top: 5px; left: calc(50% + 6px); min-width: 17px; height: 17px; border-radius: 9px; background: var(--bad); color: #fff; font: 700 11px/17px var(--mono); }
+
+  /* a film plays with nothing else on the screen */
+  body[data-film=on] :is(#bar, #tabs, #dock, #panels) { display: none; }
+  body[data-film=on] { grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding-top: env(safe-area-inset-top); }
+  #filmbar { flex-wrap: wrap; justify-content: center; gap: 6px; padding: 30px 14px calc(14px + env(safe-area-inset-bottom)); } #fb-track { order: -1; flex: 0 0 100%; }
+  #filmbar button, #filmbar button.big { width: min(42px, 10.4vw); height: 42px; } #filmbar button.big { width: min(56px, 13vw); } #filmbar [data-fb=close] { width: auto; padding: 0 12px; } #filmbar [data-fb=close] .wide { display: inline; } #filmbar #fb-time { display: none; }
+  body[data-film=on][data-filmpip=on] #pip { bottom: 120px; }
+
+  /* the film board */
+  #filmboard { padding: 14px 12px; } .b-head { gap: 6px; } .b-head > div { flex: 0 0 100%; } .b-head .grow { display: none; } .b-head button { min-height: 38px; }
+  .bundle > header { gap: 6px; } .bundle .ghost { flex: 1; min-width: 90px; } .bundle .mini { flex: 1; min-width: 40px; padding: 0 2px; min-height: 36px; font-size: 14px; } .bundle .grow { display: none; } .strip { height: 18px; } .lightpick { flex: 1 1 calc(100% - 90px); margin: 0; } .lightpick input { flex: 1; min-width: 40px; width: 40px; } .bundle .onoff { gap: 5px; }
+
+  /* dialogs fill the width, with labels above their boxes */
+  dialog, dialog.roomy, dialog.sheetbox { width: 100%; max-width: 100%; max-height: calc(100dvh - 24px); margin: auto 0 0; border-radius: 18px 18px 0 0; border-width: 1px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  dialog h1 { padding-right: 40px; } dialog h1 + .sub { padding-right: 30px; } dialog .close { position: sticky; float: right; top: -10px; right: 0; margin: -10px -8px -34px 0; width: 44px; height: 44px; font-size: 16px; z-index: 3; background: var(--panel); border-radius: 50%; } dialog button { min-height: 40px; }
+  dialog .form .row, dialog .form .row:has(input[type]), dialog .clipform .row:has(input[type]), dialog .spaceform .row:has(input[type]) { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; margin: 10px 0; }
+  dialog .form .row > :is(select, input[type=text], input[type=range]) { grid-column: 1 / 3; grid-row: 2; } dialog .form .row > .chips, dialog .form .row > em.wide { grid-column: 1 / 3; }
+  dialog .form .row > input[type=number] { grid-column: 1; grid-row: 2; } dialog .form .row > input[type=number] + em { grid-column: 2; grid-row: 2; }
+  .adapter { flex-wrap: wrap; } .adapter > div { flex: 1 1 100%; } .adapter > div:has(+ button + button) { flex-basis: 100%; } .adapter button { flex: 1; } .adapter .need { max-width: none; }
+  .film img, .film .nopic { width: 84px; } .adapter.film > div { flex: 1 1 60%; }
+  .preview { gap: 8px; } #pv-map svg { width: 110px; height: 110px; } .gallery { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; } .cliptick { margin-left: 0; } .clipbox { grid-template-columns: 22px minmax(0, 1fr) auto; } .keys { grid-template-columns: minmax(74px, auto) 1fr; } .buttons > * { flex: 1 1 auto; } .buttons > .grow { display: none; }
+  @media (max-width: 360px) { .brand { display: none; } #filmbar [data-fb=close] .wide { display: none !important; } .seg button { padding: 6px 10px; } }
+  #other { flex-wrap: wrap; } #agent { max-width: calc(100vw - 20px); }
+}
+
+/* a phone on its side: scenes beside the film's name, the panel beside the picture, the panel buttons down the edge */
+@media (max-height: 500px) and (pointer: coarse) and (orientation: landscape), (max-height: 500px) and (max-width: 760px) and (orientation: landscape) {
+  body, body[data-board=on] { grid-template: auto minmax(0, 1fr) auto / minmax(0, 370px) minmax(0, 1fr) auto; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  #bar { grid-area: 1 / 1; height: 42px; padding: 0 8px; border: 0; } #bar > button.icon { height: 34px; width: 36px; } #tabs { grid-area: 1 / 2; border: 0; } main { grid-area: 2 / 1 / 3 / 3; border-top: 1px solid var(--line); } #dock { grid-area: 3 / 1 / 4 / 3; } #menu { top: 40px; left: 40px; right: auto; width: 370px; } body[data-menu=on] #menu { grid-template-columns: 1fr 1fr; } #menu .pick { grid-column: 1 / 3; }
+  #panels { grid-area: 1 / 3 / 4 / 4; grid-template: repeat(6, minmax(0, 1fr)) / 62px; padding: 0; border: 0; border-left: 1px solid var(--line); } #panels button { height: auto; font-size: 10.5px; gap: 0; } #panels svg { width: 19px; height: 19px; } #panels .on { box-shadow: inset 2px 0 0 var(--accent); }
+  #left, #right { grid-area: 1 / 2; border: 0; border-left: 1px solid var(--line); }
+  body:is([data-panel=shots], [data-panel=set], [data-panel=scene], [data-panel=edit], [data-panel=check]):not([data-film=on], [data-filmboard=on], [data-mode=fly]) main { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 300px); }
+  body:not([data-mode=fly]) #dock, body[data-board=on]:not([data-mode=fly]) #dock { display: grid; grid-template: auto / auto minmax(0, 1fr); align-items: center; } body:not([data-mode=fly], [data-film=on], [data-filmboard=on]) #dock #transport { display: flex; } #play-scene, #fullscreen, #board-toggle, body[data-board=on] #board { display: none; }
+  body[data-filmboard=on]:not([data-mode=fly]) #dock, body[data-film=on]:not([data-mode=fly]) #dock { display: none; }
+  #timeline, body[data-panel=edit] #timeline { height: 40px; margin: 5px 10px 5px 0; } #dock #transport { padding: 5px 4px 5px 10px; } #dock #transport button { height: 36px; }
+  body[data-film=on] { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } body[data-film=on] main { grid-area: 1 / 1; border: 0; }
+  #view-label { display: none; } #near { top: 8px; } #near { left: 10px; } #viewbar { left: 92px; top: 8px; }
+  #filmbar { flex-wrap: nowrap; padding-top: 24px; padding-bottom: 10px; } #fb-track { order: 0; flex: 1 1 0; } body[data-film=on][data-filmpip=on] #pip { bottom: 66px; }
+  body[data-mode=fly] #dock #transport { flex-wrap: nowrap; padding-bottom: 5px; } body[data-mode=fly] #pip { width: 21% !important; } body[data-mode=fly] #pip-label { display: none; } body[data-mode=fly] #hud { top: 44px; } .stick { width: 112px; }
+  dialog, dialog.roomy, dialog.sheetbox { max-height: calc(100dvh - 10px); width: min(620px, 100%); margin: auto auto 0; border-width: 1px 1px 0; }
+}
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) { body[data-mode=fly] #practice span { display: none; } }
+/* a short upright phone (or a tall one with a big browser bar): the strip of pictures gives its room to the set */
+@media (max-width: 760px) and (max-height: 640px) and (orientation: portrait) { body[data-board=on] #board { display: none; } #board-toggle { display: none; } }

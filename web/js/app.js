@@ -50,9 +50,12 @@ let history = [], hi = -1, drag = null, lastT = -1, lastLook = '', padSeen = nul
 // Controller choices belong to this computer, not to the film, so they live in the browser's own storage.
 const PAD = { layout: 'game', invertY: false, overlay: true, move: 1, look: 1, zoom: 1, rumble: true, rumbleLevel: 0.5, triggers: true, count: true, warn: true };
 let filmFrom = null; // the big picture before a film took it over
+let panel = '', panelsShown = ''; // phones: which panel is open under the picture
 let viewBefore = 'director'; // the big picture before Fly mode took it over
 try { Object.assign(PAD, JSON.parse(localStorage.getItem('skycrew-pad')) || {}); } catch { /* keep the defaults */ }
 if (!LAYOUTS[PAD.layout]) PAD.layout = 'game';
+// The phone layout (the last part of styles.css asks the same question), and whether fingers do the pointing.
+const PHONE = matchMedia('(max-width: 760px), (max-height: 500px) and (pointer: coarse)'), TOUCH = matchMedia('(pointer: coarse)');
 // Wind is also a per-computer choice: it makes Skycrew redraw continuously, which slower computers may not like.
 const WIND = { on: localStorage.getItem('skycrew-wind') === 'on' }; // off unless switched on
 const BOARD = { on: localStorage.getItem('skycrew-board') !== 'off' }; // the storyboard strip, shown unless hidden
@@ -359,6 +362,7 @@ const outText = {
 const paced = (sh) => !!(!sh.flow && sh.live && sh.live.target && thing(sh.live.target) && (thing(sh.live.target).walk || []).length);
 function renderInspector() {
   if (S.draw && S.draw !== S.selThing) { S.draw = null; document.body.dataset.draw = 'off'; $('#draw-bar').hidden = true; }
+  queueMicrotask(renderPanels);
   if (S.selShot && (S.selKey != null || S.selThing || S.selPad || !shot() || S.selShot !== S.shotId)) S.selShot = null; // choosing anything else lets go of the whole shot
   const p = S.project, sh = shot(), { drone: d, settings: set } = rig(), th = thing(S.selThing);
   let h = '';
@@ -483,6 +487,7 @@ function renderChecks() {
     : '<p class="okay">✓ This shot looks flyable for this drone.</p>'}${notes.map((q, i) => `<div class="fixrow"><button class="issue pic" data-seek="${q.from}"><b>${q.to - q.from > 0.15 ? fmtT(q.from) + '–' + fmtT(q.to) : 'PICTURE'}</b>${esc(q.message)}</button><button class="mini fix" data-fixview="${i}" title="Undo takes it back.">🔧 ${viewLabel(q, sh)}</button></div>`).join('')}</section>`;
   const el = document.querySelector(`#shots [data-shot="${S.shotId}"] .dot`);
   if (el) el.outerHTML = dot(S.shotId);
+  renderPanels();
 }
 
 // "Fix it" in the flight check (fixes.js finds the change; here it is put in place and explained)
@@ -604,7 +609,7 @@ function renderTimeline() {
   const tl = $('#timeline'), sh = shot();
   if (!sh || !sh.keys.length) { tl.innerHTML = '<div class="tl-empty">Fly or frame the drone, then press <b>＋ Keyframe</b> to start a shot.</div>'; return; }
   const dur = tlDur(), pc = (t) => (t / dur) * 100;
-  const step = [0.5, 1, 2, 5, 10, 15, 30, 60].find((s) => dur / s <= 12) || 120;
+  const step = [0.5, 1, 2, 5, 10, 15, 30, 60].find((s) => dur / s <= (PHONE.matches ? 6 : 12)) || 120;
   let ticks = '';
   for (let t = 0; t <= dur + 1e-6; t += step) ticks += `<i class="tick" style="left:${pc(t)}%"><b>${t % 1 ? t.toFixed(1) : t}s</b></i>`;
   tl.innerHTML = `<div class="tl-inner"><canvas class="tl-speed"></canvas>${ticks}
@@ -693,8 +698,9 @@ function delKey() {
 function drawRoute(on) {
   S.draw = on && S.selThing ? S.selThing : null;
   if (S.draw && S.view !== 'director') setView('director');
+  if (S.draw) panel = ''; // on a phone, the whole picture to draw on
   document.body.dataset.draw = S.draw ? 'on' : 'off';
-  $('#draw-bar').hidden = !S.draw; if (S.draw) $('#draw-say').textContent = `Click the ground where ${thing(S.draw).name} should go next`;
+  $('#draw-bar').hidden = !S.draw; if (S.draw) $('#draw-say').textContent = `${TOUCH.matches ? 'Tap' : 'Click'} the ground where ${thing(S.draw).name} should go next`;
   renderInspector(); light();
 }
 function addWalk(spot) {
@@ -736,6 +742,7 @@ function setMode(m) {
   if (S.rec) stopRecording();
   if (FLY.prac) endPractice(); if (S.draw) drawRoute(false);
   S.mode = m; S.playing = false; FLY.on = false; FLY.t = 0; FLY.count = 0; FLY.home = null; FLY.last = ''; $('#fly-warn').hidden = true;
+  panel = '';
   if (m === 'fly') { viewBefore = S.view; S.flyPose = { ...currentPose(), speed: 0 }; FLY.home = { ...S.flyPose }; setView('drone'); }
   else setView(viewBefore); // back to the view it was, so the sticks and keys move the Director's view again
   fly.setActive(m === 'fly');
@@ -1104,7 +1111,10 @@ dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest(
 // Every key in one place, because nothing else on screen says they exist.
 function keysDialog() {
   const k = (keys, what) => `<span class="k">${keys.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</span><span>${what}</span>`;
-  openDialog(`<h1>Keys and controller</h1><p class="sub">Everything here can also be done with the mouse. <button data-tour-start>Show me round the screen</button></p>
+  openDialog(`<h1>${TOUCH.matches ? 'Help' : 'Keys and controller'}</h1><p class="sub">${TOUCH.matches ? 'By touch, and with a keyboard or controller if you connect one.' : 'Everything here can also be done with the mouse.'} <button data-tour-start>Show me round the screen</button></p>
+    ${TOUCH.matches ? `<h2>By touch</h2><div class="keys">
+      ${k('Drag', 'Look round the set')}${k('Pinch', 'Come closer, or back off')}${k('Two\u00a0fingers', 'Move across the set')}${k('Tap', 'Choose a person, a prop or a keyframe. Tap the sky to let go')}
+      ${k('Small\u00a0picture', 'Tap it to swap it with the big one')}${k('1–4', 'Saved viewpoints: tap to go there, hold to save again')}${k('In\u00a0a\u00a0film', 'Tap to pause, and the controls appear')}${k('Flying', 'Two sticks, and buttons for up, down and zoom')}</div>` : ''}
     <h2>Planning</h2><div class="keys">
       ${k('Space', 'Play or pause the shot')}${k('← →', 'Step through the shot (Shift: a second at a time)')}${k('Home', 'Back to the start of the shot')}
       ${k('K', 'Add a keyframe here')}${k('Delete', 'Remove the chosen keyframe or thing')}${k('Ctrl ← → ↑ ↓', 'Nudge whatever is chosen half a metre (with Shift: up and down)')}${k('Ctrl+D', 'Duplicate the chosen person or thing')}${k('In a room', 'With ✎ Change shapes open, these three act on the chosen wall or box')}${k('Esc', 'Let go of whatever is chosen')}${k('V', 'Swap the big picture: Director / drone camera')}
@@ -1216,7 +1226,7 @@ dlg.addEventListener('click', (e) => {
     for (const el of dlg.querySelectorAll('[data-p]')) P[el.dataset.p] = Number(el.value);
     const sh = makeShot(preset, $('#p-target').value, P);
     S.project.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.selThing = null; S.t = 0; S.board = false; S.playAll = false;
-    dlg.close(); commit(); S.playing = true; renderChrome();
+    dlg.close(); commit(); S.playing = true; panel = ''; renderChrome();
     return;
   }
   if (run) {
@@ -1690,14 +1700,16 @@ function renderChrome() {
   $('#pip-label').textContent = S.view === 'director' ? 'Drone camera' : "Director's view";
   const pa = S.view === 'director' ? a : 16 / 9;
   pip.style.aspectRatio = String(pa);
-  if (pa >= 1) { pip.style.width = 'clamp(200px, 32%, 440px)'; pip.style.height = 'auto'; } else { pip.style.height = 'min(62%, 420px)'; pip.style.width = 'auto'; }
+  if (pa >= 1) { pip.style.width = PHONE.matches ? 'clamp(120px, 40%, 210px)' : 'clamp(200px, 32%, 440px)'; pip.style.height = 'auto'; } else { pip.style.height = PHONE.matches ? '46%' : 'min(62%, 420px)'; pip.style.width = 'auto'; }
   $('#frame').classList.toggle('small', S.view === 'director');
   $('#hud-name').textContent = fly_ ? 'Free flight' : shot() ? shot().name : '';
   $('#pad-tools').hidden = !fly_;
   $('#pad-layout').value = PAD.layout;
   $('#pad-overlay').classList.toggle('on', PAD.overlay);
   $('#fly-help').classList.toggle('wide', fly_ && !!padSeen && PAD.overlay);
-  $('#fly-help').innerHTML = !fly_ ? '' : padSeen ? (PAD.overlay ? padOverlay() : `<b>You're flying ✦</b> ${LAYOUTS[PAD.layout].name} layout · <kbd>H</kbd> shows the controls`) : `<b>You're flying ✦</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Q</kbd><kbd>E</kbd> turn · <kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>↑</kbd><kbd>↓</kbd> tilt camera · <kbd>Z</kbd><kbd>X</kbd> zoom · <kbd>K</kbd> keyframe · <kbd>R</kbd> record · <kbd>T</kbd> rehearse with the actors · <kbd>G</kbd> practise the planned shot · <kbd>Backspace</kbd> try again <span class="dimmer">· or plug in a controller</span>`;
+  $('#fly-help').innerHTML = !fly_ ? '' : TOUCH.matches && !padSeen ? `<b>You're flying ✦</b> Push the sticks with your thumbs.` : padSeen ? (PAD.overlay ? padOverlay() : `<b>You're flying ✦</b> ${LAYOUTS[PAD.layout].name} layout · <kbd>H</kbd> shows the controls`) : `<b>You're flying ✦</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Q</kbd><kbd>E</kbd> turn · <kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>↑</kbd><kbd>↓</kbd> tilt camera · <kbd>Z</kbd><kbd>X</kbd> zoom · <kbd>K</kbd> keyframe · <kbd>R</kbd> record · <kbd>T</kbd> rehearse with the actors · <kbd>G</kbd> practise the planned shot · <kbd>Backspace</kbd> try again <span class="dimmer">· or plug in a controller</span>`;
+  if (TOUCH.matches && fly_) stickWords();
+  renderPanels();
   stage.invalidate();
 }
 function updateHud(pose) {
@@ -2139,8 +2151,8 @@ const tools = createTools({ pass: doorShot, S, stage, thing, commit, redraw: () 
 for (const [type, name] of [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up']]) stage.canvas.parentElement.addEventListener(type, (e) => { if (tools.on !== 'wipe' || S.view !== 'director' || (e.target !== stage.canvas && name !== 'up') || (name === 'down' && e.button)) return; if (tools.brush(name, name === 'up' ? null : stage.rayAt(e))) { e.stopPropagation(); if (name === 'down') stage.canvas.setPointerCapture(e.pointerId); } }, true);
 $('#right').addEventListener('change', (e) => { if (e.target.dataset.shape) tools.set(e.target); });
 let pressed = null;
-stage.canvas.addEventListener('pointerdown', (e) => { pressed = [e.clientX, e.clientY]; });
-stage.canvas.addEventListener('click', (e) => { if (S.playAll && !S.video && !(pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 4)) togglePlay(); }); // (letting go after looking round is not a click)
+stage.canvas.addEventListener('pointerdown', (e) => { pressed = [e.clientX, e.clientY, e.pointerType === 'touch' ? 10 : 4]; });
+stage.canvas.addEventListener('click', (e) => { if (S.playAll && !S.video && !(pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > pressed[2])) togglePlay(); }); // (letting go after looking round is not a click)
 // a film is on: a click on the picture pauses and plays, like any video
 
 $('#right').innerHTML = '<div id="insp"></div><div id="checks"></div>';
@@ -2154,7 +2166,7 @@ $('#examples').onclick = () => { $('#new').onclick(); $('#dialog h1, dialog h1')
 $('#new').onclick = () => openDialog(`<h1>New film</h1><p class="sub">${SHELF.ok ? 'The film you have open is kept: you will find it under <b>Open</b>.' : 'This browser is not letting Skycrew keep films, so save yours as a file first.'}</p>
   <div class="adapters"><div class="adapter"><div><b>An empty film</b><p>One scene, one person on the set, no shots.</p></div><button class="primary" data-new="empty">Start empty</button></div>
   <div class="adapter"><div><b>A real place, from a video</b><p>Film a walk through a room or a garden. Skycrew builds it in 3D, and you plan shots inside it.</p></div><button data-how-film>How to film it</button><button data-new-place>Choose a video…</button></div>
-  </div><h2>Example films</h2><p class="hint">While one plays, <b>D</b> shows the drone at work in a small second picture, and <b>Esc</b> stops.</p><div class="adapters">${EXAMPLES.map((q) => `<div class="adapter"><div><b>${q.name}</b><p>${q.blurb}</p><small>${q.length}</small></div><button data-new="${q.id}" title="Open it to look at how it is made">Open</button><button class="primary" data-new="${q.id}" data-watch="1" title="Open it and play it">▶ Watch</button></div>`).join('')}</div>`);
+  </div><h2>Example films</h2><p class="hint">${TOUCH.matches ? 'While one plays, tap the picture to pause; <b>◰</b> shows the drone at work in a small second picture, and <b>✎</b> stops.' : 'While one plays, <b>D</b> shows the drone at work in a small second picture, and <b>Esc</b> stops.'}</p><div class="adapters">${EXAMPLES.map((q) => `<div class="adapter"><div><b>${q.name}</b><p>${q.blurb}</p><small>${q.length}</small></div><button data-new="${q.id}" title="Open it to look at how it is made">Open</button><button class="primary" data-new="${q.id}" data-watch="1" title="Open it and play it">▶ Watch</button></div>`).join('')}</div>`);
 $('#save').onclick = saveFilm;
 async function filmsDialog() {
   await shelve(history[hi], true);
@@ -2266,7 +2278,7 @@ function viewSpot(i, save) {
   if (save || !views[i]) {
     p.settings.views = [0, 1, 2, 3].map((n) => (n === i ? stage.viewpoint() : views[n] || null));
     commit(); renderSpots();
-    return toast(`Viewpoint ${i + 1} saved. Press ${i + 1} to come back here; Shift+${i + 1} saves it again somewhere else.`);
+    return toast(TOUCH.matches ? `Viewpoint ${i + 1} saved. Tap ${i + 1} to come back here; hold it to save it again somewhere else.` : `Viewpoint ${i + 1} saved. Press ${i + 1} to come back here; Shift+${i + 1} saves it again somewhere else.`);
   }
   if (S.view !== 'director') setView('director');
   if (NEAR.on) toggleNear();
@@ -2276,11 +2288,17 @@ function renderSpots() {
   const views = S.project.settings.views || [];
   $('#spots').innerHTML = [0, 1, 2, 3].map((i) => `<button data-spot="${i}" class="${views[i] ? 'on' : ''}" title="${views[i] ? `Go to viewpoint ${i + 1} (key ${i + 1}). Shift-click to save it again from where you are now.` : `Save this view as viewpoint ${i + 1}, to come back to with key ${i + 1}`}">${i + 1}</button>`).join('');
 }
-$('#spots').onclick = (e) => { const b = e.target.closest('[data-spot]'); if (b) viewSpot(+b.dataset.spot, e.shiftKey); };
+{ // a click goes there; Shift-click, or holding a finger on it, saves it again from where you are now
+  let hold = 0, saved = false; const stop = () => clearTimeout(hold);
+  $('#spots').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-spot]'); saved = false; stop(); if (b && e.pointerType === 'touch') hold = setTimeout(() => { saved = true; viewSpot(+b.dataset.spot, true); }, 600); });
+  for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('#spots').addEventListener(n, stop);
+  $('#spots').oncontextmenu = (e) => { if (TOUCH.matches) e.preventDefault(); };
+  $('#spots').onclick = (e) => { const b = e.target.closest('[data-spot]'); if (b && !saved) viewSpot(+b.dataset.spot, e.shiftKey); saved = false; };
+}
 $('#frame-it').onclick = frameSelection;
 
 // A short walk round the screen for a first visit. It blocks nothing: the app works underneath it.
-const TOUR = [
+const DESK_TOUR = [
   ['#stage', 'This is your set', "The big picture is the Director's view. Drag to look round, scroll to come closer, and W A S D walk you across the set. The small picture is what the drone's camera sees."],
   ['#add-shot', 'A shot is one camera move', 'Start one from a ready-made move such as Orbit or Reveal, then reshape it. You can also fly it by hand, or bring one in from a flight log or a movie clip.'],
   ['#timeline', 'Keyframes', 'Each ◆ is a moment where you decide where the drone is and where its camera looks. Click one to change it, or drag its dot in the picture.'],
@@ -2289,9 +2307,17 @@ const TOUR = [
   ['#checks', 'Will it fly?', 'The flight check always sits here. ! means the drone can’t or shouldn’t fly that part; i is a note about the picture, such as someone hidden behind a tree.'],
   ['#keys', 'Stuck?', 'This button lists every key and the controller, and can show this walk round again.'],
 ];
+const PHONE_TOUR = [
+  ['#stage', 'This is your set', 'Drag to look round, pinch to come closer, and drag with two fingers to move across the set. The small picture is what the drone’s camera sees: tap it to swap the two.'],
+  ['#play-all', 'Watch it', '▶ plays this shot. Film plays the whole film with its fades and titles; tap the picture to pause.'],
+  ['#panels [data-panel=shots]', 'A shot is one camera move', 'Every panel opens from this bar and sits under the picture. In Shots, start one from a ready-made move such as Orbit or Reveal.'],
+  ['#panels [data-panel=edit]', 'Change it', 'Tap a person, a prop or a ◆ keyframe, then open this to change it.'],
+  ['#panels [data-panel=check]', 'Will it fly?', 'The flight check. A red number here means the drone can’t or shouldn’t fly part of this shot.'],
+  ['#more', 'Your films', 'Example films, New, Open, Save and Export are in this menu, and Help can show this walk round again.'],
+];
 let tourAt = -1;
 function tour(i) {
-  const el = $('#tour');
+  const el = $('#tour'), TOUR = PHONE.matches ? PHONE_TOUR : DESK_TOUR;
   document.querySelector('.tour-on')?.classList.remove('tour-on');
   tourAt = i;
   if (i < 0 || i >= TOUR.length) { el.hidden = true; tourAt = -1; try { localStorage.setItem('skycrew-tour', 'seen'); } catch { /* it will offer itself again */ } return; }
@@ -2349,7 +2375,7 @@ function leaveFilm() { S.playAll = false; S.playing = false; if (document.fullsc
 async function toggleFull() {
   const el = $('#stage');
   if (document.fullscreenElement) return document.exitFullscreen();
-  if (!el.requestFullscreen) return toast('This browser cannot go full screen from here. Press F11 instead.');
+  if (!el.requestFullscreen) return toast(TOUCH.matches ? 'This browser cannot go full screen.' : 'This browser cannot go full screen from here. Press F11 instead.');
   try { await el.requestFullscreen(); } catch { toast('The browser would not go full screen. Press F11 instead.'); }
 }
 $('#filmbar').onclick = (e) => {
@@ -2418,6 +2444,61 @@ $('#pad-layout').innerHTML = Object.entries(LAYOUTS).map(([id, L]) => `<option v
 $('#pad-layout').onchange = (e) => { PAD.layout = e.target.value; PAD.overlay = true; savePad(); e.target.blur(); };
 $('#pad-settings').onclick = () => padDialog();
 $('#pad-overlay').onclick = () => { PAD.overlay = !PAD.overlay; savePad(); };
+// ---------------------------------------------------------------- phones: one panel at a time under the picture, a menu, and sticks to fly with
+
+function openPanel(id) {
+  if (S.board) setBoard(false);
+  panel = id; panelsShown = ''; renderPanels();
+}
+function renderPanels() { // the bar at the bottom: which panel is open, what "Edit" would change, and how much the flight check found
+  const sh = shot(), th = thing(S.selThing), n = sh && sh.keys.length ? toFix(sh.id) : 0;
+  const what = th ? th.name : S.selKey != null ? `◆ ${S.selKey + 1}` : S.selPad ? 'Take-off' : 'Edit', key = `${panel}|${what}|${n}`;
+  if (key === panelsShown) return; // called while dragging: nothing to do most of the time
+  panelsShown = key;
+  document.body.dataset.panel = panel;
+  for (const b of $('#panels').children) { b.classList.toggle('on', b.dataset.panel === panel); b.setAttribute('aria-pressed', b.dataset.panel === panel); }
+  const edit = $('#panels [data-panel=edit]'); edit.classList.toggle('picked', what !== 'Edit'); $('span', edit).textContent = what;
+  const badge = $('#panels b'); badge.hidden = !n; badge.textContent = n;
+}
+$('#panels').onclick = (e) => { const b = e.target.closest('button[data-panel]'); if (b) openPanel(b.dataset.panel === panel ? '' : b.dataset.panel); };
+const menu = (on) => { document.body.dataset.menu = on ? 'on' : 'off'; $('#more').setAttribute('aria-expanded', !!on); };
+$('#more').onclick = () => menu(document.body.dataset.menu !== 'on');
+$('#menu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.press) $(b.dataset.press).click(); if (b) menu(false); });
+window.addEventListener('pointerdown', (e) => { if (document.body.dataset.menu === 'on' && !e.target.closest('#menu, #more')) menu(false); }, true);
+window.addEventListener('keydown', (e) => { if (e.code === 'Escape') menu(false); });
+function phoneOrDesk() { // turning the phone, or making the window narrow
+  if (PHONE.matches) $('#menu').prepend($('.pick')); else $('#bar > .grow').before($('.pick'));
+  menu(false); renderTimeline(); renderChrome();
+}
+PHONE.addEventListener('change', phoneOrDesk); TOUCH.addEventListener('change', () => renderChrome());
+if (!$('#stage').requestFullscreen) for (const b of [$('#fullscreen'), $('#filmbar [data-fb=full]')]) b.hidden = true; // iPhones only do this for plain videos
+
+function stickWords() { // what each stick does depends on the layout chosen in the controller settings
+  const L = LAYOUTS[PAD.layout], [up, down] = document.querySelectorAll('[data-hold=up]'), key = PAD.layout;
+  if ($('#sticks').dataset.for === key) return;
+  $('#sticks').dataset.for = key;
+  $('[data-stick=l] span').textContent = L.left; $('[data-stick=r] span').textContent = L.right;
+  up.innerHTML = `▲<small>${L.r1.replace('camera ', '')}</small>`; down.innerHTML = `▼<small>${L.l1.replace('camera ', '')}</small>`;
+}
+for (const el of document.querySelectorAll('.stick')) { // each stick keeps the finger that took hold of it, so both can be pushed at once
+  const s = el.dataset.stick, knob = $('i', el); let id = null;
+  const push = (e) => {
+    const b = el.getBoundingClientRect(), R = b.width * 0.36; let x = (e.clientX - b.left - b.width / 2) / R, y = (e.clientY - b.top - b.height / 2) / R;
+    const d = Math.hypot(x, y); if (d > 1) { x /= d; y /= d; }
+    fly.touch[s + 'x'] = x; fly.touch[s + 'y'] = y; knob.style.transform = `translate(${x * R}px, ${y * R}px)`;
+  };
+  const drop = (e) => { if (e.pointerId !== id) return; id = null; fly.touch[s + 'x'] = fly.touch[s + 'y'] = 0; knob.style.transform = ''; };
+  el.addEventListener('pointerdown', (e) => { if (id !== null) return; id = e.pointerId; el.setPointerCapture(id); push(e); e.preventDefault(); });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId === id) push(e); });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, drop);
+}
+for (const b of document.querySelectorAll('[data-hold]')) {
+  const k = b.dataset.hold;
+  b.addEventListener('pointerdown', (e) => { fly.touch[k] = Number(b.dataset.by); b.setPointerCapture(e.pointerId); });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => { fly.touch[k] = 0; });
+}
+$('#sticks').oncontextmenu = (e) => e.preventDefault(); // a long press is flying, not a menu
+
 function togglePlay() {
   const sh = shot();
   if (!sh || sh.keys.length < 2 || S.mode === 'fly') return;
@@ -2444,6 +2525,7 @@ $('#things').onclick = (e) => {
   const t = thing(S.selThing), at = thingAt(t, storyNow()); // where they are at this moment: the playhead stays put
   stage.focusOn({ x: at.x, y: groundAt(at.x, at.z) + at.y + (KINDS[t.kind].air ? 0.2 : 2), z: at.z });
   renderInspector(); renderThings(); light();
+  if (PHONE.matches) openPanel('edit'); // there is no panel beside the list to show it in
 };
 document.querySelector('.adders').onclick = (e) => {
   const kind = e.target.dataset.add;
@@ -2672,6 +2754,7 @@ S.project = knowMaps(tidyFilm(mine ? upgrade(saved) : EXAMPLES[0].make())); // t
 if (!S.project.id) S.project.id = uid() + uid();
 try { if (!mine) localStorage.setItem(FRESH, S.project.id); if (localStorage.getItem(FRESH) === S.project.id) SHELF.born = JSON.stringify(S.project); } catch { /* it simply goes on the shelf */ }
 fixSelection();
+phoneOrDesk();
 commit();
 if (SHELF.born) { SHELF.born = history[hi]; clearTimeout(SHELF.timer); }
 // a film put aside by an earlier version moves to "Your films"; its old copy goes only once the new one is safely there
@@ -2684,6 +2767,7 @@ renderSpots();
 try { if (localStorage.getItem('skycrew-tour') !== 'seen' && !navigator.webdriver) setTimeout(() => tour(0), 900); } catch { /* no tour */ }
 stage.setWind(WIND.on);
 if (placeOf(S.project, S.sceneId) === 'plain') lookAtPlace();
+else if (PHONE.matches && heroOf(shot())) { const h = heroOf(shot()), at = thingAt(h, storyNow()); stage.stayNear(at.x, groundAt(at.x, at.z) + (at.y || 0) + 1.2, at.z, 22); } // a small, narrow picture would open on empty ground
 window.skycrew = { agentDoes, tools, feel, droneHere, makeSheet, importMusic, musicDialog, addMark, padDialog, deepOf, TUNE, S, stage, derived, fly, PAD, importLog, clipImport, spaceImport, addSpace, addClipShot, importModel, saveFilm, openFilm, startVideo, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
 AGENT.link = startAgentLink({ bar: $('#agent'), does: agentDoes, toast });
 requestAnimationFrame(frame);

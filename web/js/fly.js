@@ -11,6 +11,8 @@
 //   Browsers hide a controller until one of its buttons is pressed, so the first press "wakes" it.
 // Keyboard: W S A D move, Q E turn, Space up, Shift down, arrow up/down tilt, Z X zoom.
 //
+// Touch screens: two sticks and four buttons over the picture (`touch`; app.js draws them), laid out like the controller.
+//
 // Outside Fly mode the same keys and sticks can move the Director's view instead ("roaming", see `roam`):
 //   W S A D move, Q E turn, R up, C down, Shift faster. Controller: left stick moves, right stick looks round,
 //   R1 / L1 up and down, R2 / L2 closer and further. Space and the arrows are left alone: they play and step the shot.
@@ -47,12 +49,20 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
 
   const vel = { f: 0, r: 0, u: 0, yaw: 0 };
   let prevButtons = [], padKnown = false;
+  const touch = { lx: 0, ly: 0, rx: 0, ry: 0, up: 0, zoom: 0 }; // from -1 to 1, like a controller's; `up` stands for R1 / L1
+  const letGo = () => { for (const a in touch) touch[a] = 0; };
   const k = (a, b) => (held.has(a) ? 1 : 0) - (held.has(b) ? 1 : 0);
 
   function pad() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const p of pads) if (p && p.connected && p.axes.length >= 4) return p;
     return null;
+  }
+
+  function sticks(inp, cfg, lx, ly, rx, ry, bumpers) { // what two sticks and the shoulder buttons mean in the chosen layout
+    const m = sens(cfg.move), l = sens(cfg.look);
+    if (cfg.layout === 'drone') { inp.yaw += lx * l; inp.u += -ly * m; inp.r += rx * m; inp.f += -ry * m; inp.tilt += bumpers * l; }
+    else { inp.r += lx * m; inp.f += -ly * m; inp.yaw += rx * l; inp.tilt += (cfg.invertY ? ry : -ry) * 1.3 * l; inp.u += bumpers * m; }
   }
 
   // Reads the controls. `pressed` lists buttons that went down since the last read.
@@ -63,11 +73,8 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
     if (p) {
       padKnown = true;
       const b = p.buttons.map((x) => x.value || (x.pressed ? 1 : 0));
-      const cfg = settings(), lx = dead(p.axes[0]), ly = dead(p.axes[1]), rx = dead(p.axes[2]), ry = dead(p.axes[3]);
-      const bumpers = (b[5] || 0) - (b[4] || 0);
-      const m = sens(cfg.move), l = sens(cfg.look);
-      if (cfg.layout === 'drone') { inp.yaw += lx * l; inp.u += -ly * m; inp.r += rx * m; inp.f += -ry * m; inp.tilt += bumpers * l; }
-      else { inp.r += lx * m; inp.f += -ly * m; inp.yaw += rx * l; inp.tilt += (cfg.invertY ? ry : -ry) * 1.3 * l; inp.u += bumpers * m; }
+      const cfg = settings();
+      sticks(inp, cfg, dead(p.axes[0]), dead(p.axes[1]), dead(p.axes[2]), dead(p.axes[3]), (b[5] || 0) - (b[4] || 0));
       inp.zoom += (squeeze(b[7]) - squeeze(b[6])) * sens(cfg.zoom);
       inp.pressed.key = b[0] > 0.5 && !(prevButtons[0] > 0.5);
       inp.pressed.rec = b[3] > 0.5 && !(prevButtons[3] > 0.5);
@@ -76,6 +83,7 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
       inp.pressed.practise = b[12] > 0.5 && !(prevButtons[12] > 0.5);
       prevButtons = b;
     }
+    sticks(inp, settings(), dead(touch.lx), dead(touch.ly), dead(touch.rx), dead(touch.ry), touch.up); inp.zoom += touch.zoom * 0.6;
     for (const a of ['f', 'r', 'u', 'yaw', 'zoom']) inp[a] = clamp(inp[a], -2, 2);
     inp.tilt = clamp(inp.tilt, -2.6, 2.6);
     return inp;
@@ -126,5 +134,5 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
   // How far the sticks and triggers are pushed right now, for the settings screen.
   function raw() { const p = pad(); return p ? { id: p.id, axes: [...p.axes].slice(0, 4), l2: p.buttons[6]?.value || 0, r2: p.buttons[7]?.value || 0 } : null; }
 
-  return { halt() { vel.f = vel.r = vel.u = vel.yaw = 0; }, raw, read, step, roam, still, setActive(v) { active = v; held.clear(); vel.f = vel.r = vel.u = vel.yaw = 0; } };
+  return { halt() { vel.f = vel.r = vel.u = vel.yaw = 0; }, raw, read, step, roam, still, touch, setActive(v) { active = v; held.clear(); letGo(); vel.f = vel.r = vel.u = vel.yaw = 0; } };
 }
