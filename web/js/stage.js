@@ -15,8 +15,9 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import { TransformControls } from '../vendor/TransformControls.js';
 import { Sky } from '../vendor/Sky.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-import { KINDS, fovs, lookOf, inScene } from './model.js';
-import { thingAt, sizeAt, aimAt, groundAt, routeOf, middleOf } from './path.js';
+import { KINDS, fovs, lookOf, inScene, placeOf } from './model.js';
+import { thingAt, sizeAt, aimAt, groundAt, routeOf, middleOf, setWorld as standOn } from './path.js';
+import { drawPlace, lamplight } from './landdraw.js';
 import { scenery, fbm, smooth, sunAt } from './terrain.js';
 import { isPlace } from './outline.js';
 import { simpleShapes, facesOf, meshOf, skin as dress } from './simple.js';
@@ -51,6 +52,27 @@ function puffPicture() { // one soft, round puff
     puffMap = new THREE.CanvasTexture(c);
   }
   return puffMap;
+}
+// The flight path as a line of the same width on the screen from near and far, which the graphics card's own lines cannot do (they are always
+// one pixel). Each piece between two samples is a flat strip that the shader turns towards the viewer; positions and colours are only written
+// when the path changes.
+function ribbon(thick = 1.9) {
+  const g = new THREE.InstancedBufferGeometry(), wide = new THREE.Vector4();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0;
+  const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, uniforms: { size: { value: new THREE.Vector3(1, 1, 3) } },
+    vertexShader: `uniform vec3 size; attribute vec3 a, b, ca, cb; varying vec3 tint;
+      void main() {
+        vec4 p = modelViewMatrix * vec4(a, 1.), q = modelViewMatrix * vec4(b, 1.); float near = -0.12;
+        if (p.z > near && q.z > near) { gl_Position = vec4(2., 2., 2., 1.); return; }
+        if (p.z > near) p = mix(q, p, (near - q.z) / (p.z - q.z)); else if (q.z > near) q = mix(p, q, (near - p.z) / (q.z - p.z));
+        vec4 u = projectionMatrix * p, v = projectionMatrix * q; vec2 way = (v.xy / v.w - u.xy / u.w) * size.xy; float len = length(way); way = len > 1e-4 ? way / len : vec2(1., 0.);
+        vec4 o = position.x < .5 ? u : v; float w = size.z;
+        o.xy += (vec2(-way.y, way.x) * position.y + way * (position.x * 2. - 1.) * .6) * w / size.xy * o.w; tint = position.x < .5 ? ca : cb; gl_Position = o;
+      }`,
+    fragmentShader: 'varying vec3 tint; void main() { gl_FragColor = vec4(tint, 1.);\n#include <colorspace_fragment>\n}' });
+  const l = new THREE.Mesh(g, m); l.frustumCulled = false; l.raycast = () => {};
+  l.onBeforeRender = (r) => { r.getCurrentViewport(wide); m.uniforms.size.value.set(wide.z / 2, wide.w / 2, thick * r.getPixelRatio() * (wide.z < 420 * r.getPixelRatio() ? 0.6 : 1)); m.uniformsNeedUpdate = true; };
+  return l;
 }
 const SIZE = 3400, SEG = 300; // the landscape: 3.4 km across
 
@@ -149,20 +171,27 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   geo.wingB.computeVertexNormals();
   geo.collarRound = geo.collar(0.5); geo.collarOpen = geo.collar(1.1); delete geo.collar;
 
-  // ---- the landscape: rebuilt only when the location changes
-  const world = new THREE.Group();
-  scene.add(world);
-  let cur = null, water = null;
+  // ---- the landscape: built once for each place, and kept for the four used last, so a film can cut between places without waiting
+  const land_ = new THREE.Group(), lands = new Map(); // what scenery() gave -> the group drawn for it, the one used last at the end
+  scene.add(land_);
+  let cur = null;
   function setWorld(id) {
-    const sc = scenery(id);
+    const sc = scenery(id); standOn(sc); // the sums and the picture are always about the same ground
     if (cur === sc) return;
+    if (cur) lands.get(cur).group.visible = false;
     cur = sc;
-    for (const o of [...world.children]) { world.remove(o); if (o.isInstancedMesh) o.dispose(); else o.geometry.dispose(); }
+    const kept = lands.get(sc);
+    if (kept) { lands.delete(sc); lands.set(sc, kept); kept.group.visible = true; if (sc.L.water != null) mat.water.color.set(sc.L.colors.water); renderer.shadowMap.needsUpdate = true; envDirty = true; dirty = true; return; }
+    if (lands.size > 3) { const [old, q] = lands.entries().next().value; lands.delete(old); land_.remove(q.group); for (const o of q.group.children) { if (o.isInstancedMesh) o.dispose(); else o.geometry.dispose(); for (const m of o.userData.own || []) { if (m.map) m.map.dispose(); m.dispose(); } } }
+    const world = new THREE.Group(); lands.set(sc, { group: world }); land_.add(world);
     const L = sc.L, g = sc.ground, C = Object.fromEntries(Object.entries(L.colors).map(([k, v]) => [k, new THREE.Color(v)]));
+    const c = new THREE.Color();
+    if (sc.real) for (const m of drawPlace(sc, detail.image, mat.land)) world.add(m);
+    else {
     const land = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG).rotateX(-Math.PI / 2), pos = land.attributes.position;
     for (let i = 0; i < pos.count; i++) pos.setY(i, g(pos.getX(i), pos.getZ(i)));
     land.computeVertexNormals();
-    const nor = land.attributes.normal, col = new Float32Array(pos.count * 3), c = new THREE.Color();
+    const nor = land.attributes.normal, col = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ny = nor.getY(i), v = fbm(x / 37, z / 37, L.seed + 3, 3);
       c.copy(C.grass).lerp(C.grass2, smooth(0.35, 0.7, v));
@@ -176,10 +205,10 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     const ground = new THREE.Mesh(land, mat.land);
     ground.receiveShadow = true; ground.matrixAutoUpdate = false;
     world.add(ground);
-    water = null;
+    }
     if (L.water != null) {
       mat.water.color.set(L.colors.water);
-      water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 1.6, SIZE * 1.6).rotateX(-Math.PI / 2), mat.water);
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 1.6, SIZE * 1.6).rotateX(-Math.PI / 2), mat.water);
       water.position.y = L.water; water.updateMatrix(); water.matrixAutoUpdate = false;
       world.add(water);
     }
@@ -198,7 +227,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     };
     // Trees you can get close to are grown in full detail, in several variants, and cast shadows.
     // Trees far away use a simple version of the same recipe: at that distance the difference can't be seen.
-    const near = (t) => Math.hypot(t.x, t.z) < 160, pick = (t) => Math.floor(t.tint * 7919) % VARIANTS;
+    const near = (t) => (t.fine === undefined ? Math.hypot(t.x, t.z) < 160 : t.fine), pick = (t) => Math.floor(t.tint * 7919) % VARIANTS;
     for (let v = 0; v < VARIANTS; v++) {
       plant(sc.trees.filter((t) => near(t) && pick(t) === v), treeGeometry(L.trees.style, L.trees.color, v, true), treeMaterials(L.trees.style, true), '#ffffff', true);
       if (v < 2) plant(sc.trees.filter((t) => !near(t) && pick(t) % 2 === v), treeGeometry(L.trees.style, L.trees.color, v, false), treeMaterials(L.trees.style, false), '#ffffff', false);
@@ -225,10 +254,10 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     mix3(hemi.groundColor, '#2a3048', '#6c6b55', '#7c5a47', day, warm);
     hemi.intensity = 1.5 + 0.5 * day;
     mix3(scene.fog.color, '#2c3a5c', '#b4cde8', '#f1b697', day, warm);
-    night = 1 - day; cabinLight(); // windows, lantern and fairy lights come up as the daylight goes
+    night = 1 - day; cabinLight(); lamplight(night); // windows, lantern and fairy lights come up as the daylight goes
     renderer.toneMappingExposure = 1.05 - 0.27 * day - 0.2 * (1 - warm) * day; // blue hour is exposed up, like a camera would
     renderer.shadowMap.needsUpdate = true;
-    envKey = L.name + '|' + hours;
+    envKey = cur.id + '|' + hours;
     if (settled) envDirty = true;
     dirty = true;
   }
@@ -270,12 +299,15 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   helpers.add(drone);
   const line = (m, segments) => { const l = new (segments ? THREE.LineSegments : THREE.Line)(new THREE.BufferGeometry(), m); l.frustumCulled = false; helpers.add(l); return l; };
   const lm = (color, opacity = 1) => new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, toneMapped: false });
-  const frustum = line(lm(0xffffff, 0.8), true);
-  frustum.geometry.setAttribute('position', new THREE.Float32BufferAttribute(
-    [0, 0, 0, -1, 1, -1, 0, 0, 0, 1, 1, -1, 0, 0, 0, -1, -1, -1, 0, 0, 0, 1, -1, -1, -1, 1, -1, 1, 1, -1, 1, 1, -1, 1, -1, -1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, -1], 3));
+  const frustum = ribbon(1.2); helpers.add(frustum); // what the camera sees: four edges from the lens and the frame at their ends
+  {
+    const ends = new THREE.InstancedInterleavedBuffer(new Float32Array([0, 0, 0, -1, 1, -1, 0, 0, 0, 1, 1, -1, 0, 0, 0, -1, -1, -1, 0, 0, 0, 1, -1, -1, -1, 1, -1, 1, 1, -1, 1, 1, -1, 1, -1, -1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1, -1]), 6, 1), g = frustum.geometry;
+    g.setAttribute('a', new THREE.InterleavedBufferAttribute(ends, 3, 0)); g.setAttribute('b', new THREE.InterleavedBufferAttribute(ends, 3, 3)); g.instanceCount = ends.count;
+    for (const k of ['ca', 'cb']) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(ends.count * 3).fill(0.9), 3));
+  }
   const aimLine = line(lm(ACCENT, 0.55));
   aimLine.geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 3));
-  const pathLine = line(new THREE.LineBasicMaterial({ vertexColors: true, toneMapped: false }));
+  const pathLine = ribbon(); helpers.add(pathLine);
   const groundLine = line(lm(0x1c1820, 0.4));
   const stalks = line(lm(0xffffff, 0.4), true);
   const walkLines = line(lm(0xffffff, 0.75), true);
@@ -1089,7 +1121,8 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
     lastThings = allThings.every((t) => inScene(t, sceneNow)) ? allThings : allThings.filter((t) => inScene(t, sceneNow));
     for (const th of allThings) { const g = thingMeshes.get(th.id), on = inScene(th, sceneNow) || !!(fused && inScene(th, fused.from)); if (g && g.visible !== on) { g.visible = on; if (!on) hush(g.userData); renderer.shadowMap.needsUpdate = true; dirty = true; } }
   }
-  function setScene(id) { if (id === sceneNow && !allThings.length) return; sceneNow = id; cast(); }
+  let film = null; // the film being shown: a scene may be somewhere else than the one before
+  function setScene(id) { if (id === sceneNow && !allThings.length) return; sceneNow = id; if (film) setWorld(placeOf(film, id)); cast(); }
 
   // Two scenes melting into each other during one unbroken move: same place, same light, same camera. Only the people
   // and props that differ need to change, so the set is drawn once and just those are faded, instead of drawing the
@@ -1145,9 +1178,11 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
   }
   // Before a film starts: draw everything in it once, out of sight, and prepare the sky's reflections for each hour, so
   // that nothing has to be made at the moment of a cut.
-  function warm(hours) {
+  function warm(hours) { // { place: [hours of the day] }
+    const places = Object.keys(hours);
     if (!cur) return;
-    for (const h of hours) { setTime(h, true); bakeEnv(); }
+    if (places.length > 1) for (const id of places.slice(-4)) { setWorld(id); for (const h of hours[id] || []) { setTime(h, true); bakeEnv(); } vp({ x: 0, y: 0, w: 2, h: 2 }); renderer.render(scene, droneCam); }
+    else for (const h of hours[places[0]]) { setTime(h, true); bakeEnv(); }
     const seen = [], shown_ = [];
     for (const g of thingMeshes.values()) { shown_.push([g, g.visible]); g.visible = true; g.traverse((m) => { if (m.isMesh && m.frustumCulled) { seen.push(m); m.frustumCulled = false; } }); }
     renderer.shadowMap.needsUpdate = true;
@@ -1160,7 +1195,7 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
   // Bring the 3D set in line with the project. Cheap to call often: it only touches what changed.
   function sync(project, shot, samples, issues, selection, t) {
     sel = selection;
-    setWorld(project.settings.location);
+    film = project; setWorld(placeOf(project, sceneNow));
     allThings = project.things; cast();
     const seen = new Set();
     for (const th of project.things) {
@@ -1197,21 +1232,21 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
     const n = samples.length;
     if (n > cap) {
       cap = Math.max(256, n * 2);
-      pathPos = new THREE.BufferAttribute(new Float32Array(cap * 3), 3);
-      pathCol = new THREE.BufferAttribute(new Float32Array(cap * 3), 3);
+      pathPos = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 3), 3, 1); // each piece reads its own sample and the next one
+      pathCol = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 3), 3, 1);
       groundPos = new THREE.BufferAttribute(new Float32Array(cap * 3), 3);
-      pathLine.geometry.setAttribute('position', pathPos); pathLine.geometry.setAttribute('color', pathCol);
+      pathLine.geometry.dispose(); for (const [k, from, at] of [['a', pathPos, 0], ['b', pathPos, 3], ['ca', pathCol, 0], ['cb', pathCol, 3]]) pathLine.geometry.setAttribute(k, new THREE.InterleavedBufferAttribute(from, 3, at));
       groundLine.geometry.setAttribute('position', groundPos);
     }
     const good = cA.set(ACCENT), bad = cB.set(BAD);
     for (let i = 0; i < n; i++) {
       const s = samples[i];
-      pathPos.setXYZ(i, s.x, s.y, s.z); groundPos.setXYZ(i, s.x, groundAt(s.x, s.z) + 0.07, s.z);
+      pathPos.array[i * 3] = s.x; pathPos.array[i * 3 + 1] = s.y; pathPos.array[i * 3 + 2] = s.z; groundPos.setXYZ(i, s.x, groundAt(s.x, s.z) + 0.07, s.z);
       const c = issues.some((q) => s.t >= q.from - 0.05 && s.t <= q.to + 0.05) ? bad : good;
-      pathCol.setXYZ(i, c.r, c.g, c.b);
+      pathCol.array[i * 3] = c.r; pathCol.array[i * 3 + 1] = c.g; pathCol.array[i * 3 + 2] = c.b;
     }
     if (cap) { pathPos.needsUpdate = pathCol.needsUpdate = groundPos.needsUpdate = true; }
-    pathLine.geometry.setDrawRange(0, n); groundLine.geometry.setDrawRange(0, n);
+    pathLine.geometry.instanceCount = Math.max(0, n - 1); groundLine.geometry.setDrawRange(0, n);
 
     const src = shot && shot.source ? shot.source.samples : null;
     if (src !== ghostOf) { ghostOf = src; ghost.geometry.setAttribute('position', new THREE.Float32BufferAttribute(src ? src.flatMap((q) => [q[1], q[2], q[3]]) : [], 3)); }

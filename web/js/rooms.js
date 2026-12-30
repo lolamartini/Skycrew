@@ -2,7 +2,7 @@
 // room is moved, and putting rooms together. Pure.
 
 import { isPlace, insidePlace, modelHit, WALLS } from './outline.js';
-import { dimsOf, forScene } from './model.js';
+import { dimsOf, forScene, atPlace } from './model.js';
 import { sampleShot, checkShot, checkView, thingAt, groundAt, evenOut } from './path.js';
 import { clearSpot } from './space.js';
 import { PRESETS, defaults, buildMove } from './presets.js';
@@ -31,7 +31,8 @@ export function paramsFor(preset, room, wide = null) {
 }
 // The numbers with which a move stays inside the room and clear of everything in it: the biggest that fits, or the least bad.
 // Returns { P, clean }.
-export function fitMove(project, sceneId, id, targetId, clock = 0) {
+export function fitMove(film, sceneId, id, targetId, clock = 0) {
+  const project = atPlace(film, sceneId);
   const set = forScene(project, sceneId), target = set.things.find((t) => t.id === targetId) || null, room = roomOf(set.things, target, clock), preset = PRESETS.find((p) => p.id === id);
   if (!room) return { P: defaults(preset), clean: true, room: null };
   const spot = target ? thingAt(target, clock) : { x: 0, z: 0 }, wide = widthAt(room, spot.x, spot.z, id !== 'orbit'), params = paramsFor(preset, room, wide), d = Object.fromEntries(params.map((p) => [p.key, p.def])), { high } = span(room), across = wide, has = (k) => params.some((p) => p.key === k), top = high - 0.45, list = [];
@@ -57,7 +58,8 @@ export function fitMove(project, sceneId, id, targetId, clock = 0) {
 // A shot shaped by hand that wanders out of the room, or into something: pulled in towards the middle of where it is fine,
 // only as much as it takes. Null if that does not help.
 // If hardly any movement would be left (60 cm), that is no answer.
-export function pullIn(project, shot, kinds) {
+export function pullIn(film, shot, kinds) {
+  const project = atPlace(film, shot.scene);
   const set = forScene(project, shot.scene), trouble = (s) => checkShot(sampleShot(s, project.things), set).filter((q) => kinds.has(q.kind)).reduce((n, q) => n + 0.1 + q.to - q.from, 0);
   const S = sampleShot(shot, project.things, 0.25), rooms = set.things.filter((t) => t.solid !== false && isPlace(t)), who = set.things.find((t) => t.id === shot.lookAt), clear = S.filter((s) => rooms.some((t) => insidePlace(t, base(t), s.x, s.y, s.z) && !modelHit(t, base(t), s.x, s.y, s.z, project.settings.wallDistance ?? WALLS)));
   const spots = []; if (clear.length) spots.push(clear[clear.length >> 1], { x: clear.reduce((n, q) => n + q.x, 0) / clear.length, y: clear.reduce((n, q) => n + q.y, 0) / clear.length, z: clear.reduce((n, q) => n + q.z, 0) / clear.length });
@@ -115,7 +117,7 @@ export const THICK = 0.1; // a wall between two rooms, in metres
 // The room's four outside edges in its own metres (before scale): { x0, x1, z0, z1 }
 export function edgesOf(shapes, vox) {
   const e = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 }, put = (a, v) => { if (v < e[a + 0]) e[a + 0] = v; if (v > e[a + 1]) e[a + 1] = v; };
-  if (shapes) { for (const w of shapes.walls) { const o = w.axis === 'x' ? 'z' : 'x'; put(w.axis, w.at); put(o, w.from); put(o, w.to); } for (const f of shapes.floor) { put('x', f.x - f.w / 2); put('x', f.x + f.w / 2); put('z', f.z - f.d / 2); put('z', f.z + f.d / 2); } }
+  if (shapes) { for (const b of shapes.bends || []) b.line.forEach((v, i) => put(i % 2 ? 'z' : 'x', v)); for (const w of shapes.walls) { const o = w.axis === 'x' ? 'z' : 'x'; put(w.axis, w.at); put(o, w.from); put(o, w.to); } for (const f of shapes.floor) { put('x', f.x - f.w / 2); put('x', f.x + f.w / 2); put('z', f.z - f.d / 2); put('z', f.z + f.d / 2); } }
   return e.x1 > e.x0 && e.z1 > e.z0 ? e : { x0: vox.ox, x1: vox.ox + vox.nx * vox.cell, z0: vox.oz, z1: vox.oz + vox.nz * vox.cell };
 }
 // A room's edges in directions turned by `turn` (its own turn must be a quarter turn from that)

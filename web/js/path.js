@@ -7,7 +7,9 @@ import { WALLS, modelHit, isPlace, unseenIn, roofIn, insidePlace } from './outli
 
 // The landscape the flight happens in. Flat until a location is set (see terrain.js).
 let ground = () => 0, sceneryHit = null;
-export function setWorld(world) { ground = world ? world.ground : () => 0; sceneryHit = world ? world.hit : null; }
+let world_ = null;
+export const worldNow = () => world_;
+export function setWorld(world) { world_ = world || null; ground = world ? world.ground : () => 0; sceneryHit = world ? world.hit : null; }
 export const groundAt = (x, z) => ground(x, z);
 // The shape of the picture (width divided by height), needed to know where in the frame a subject falls.
 let picture = 16 / 9;
@@ -386,7 +388,12 @@ export function checkShot(samples, project) {
     tests.push({ kind: 'left', v: (s) => (inAny(s.x, s.y, s.z) || (rooms.length > 1 && [[gap, 0], [-gap, 0], [0, gap], [0, -gap]].some(([a, b]) => inAny(s.x + a, s.y, s.z + b))) ? 0 : 1), bad: (v) => v > 0,
       msg: () => `The drone is outside ${name} here. The video never showed what is there, and the real place may have a wall or ceiling in the way.` });
   }
-  if (sceneryHit) tests.push({ kind: 'trees', v: (s) => (sceneryHit(s.x, s.y, s.z) ? 1 : 0), bad: (v) => v > 0,
+  const met = new Map(), meets = (s) => { if (!met.has(s)) met.set(s, sceneryHit(s.x, s.y, s.z)); return met.get(s); }; // a real place says what is in the way
+  if (world_ && world_.real) {
+    tests.push({ kind: 'building', v: (s) => ({ building: 1, guess: 2 }[meets(s)] || 0), bad: (v) => v > 0, msg: (p) => `The path goes into a building, or within 2 m of one.${p > 1 ? ' Its height is not on the map, so Skycrew guessed it: look at the real one.' : ''}` });
+    tests.push({ kind: 'wires', v: (s) => (meets(s) === 'wires' ? 1 : 0), bad: (v) => v > 0, msg: () => 'A power line or cable runs here, and the path comes close to it or under it. Wires are hard to see and this is where many drones are lost: stay well away.' });
+    tests.push({ kind: 'trees', v: (s) => (meets(s) === 'trees' ? 1 : 0), bad: (v) => v > 0, msg: () => 'The path goes through trees. The wood is real, but where each tree stands is made up: go over it, or look at the place first.' });
+  } else if (sceneryHit) tests.push({ kind: 'trees', v: (s) => (sceneryHit(s.x, s.y, s.z) ? 1 : 0), bad: (v) => v > 0,
     msg: () => 'The path goes through the trees around the set. Raise it above them or move it.' });
   const issues = [];
   for (const test of tests) {
@@ -420,7 +427,7 @@ export function takeoffOf(project) {
   }
   for (let d = 0; d <= 90; d += 3) for (let i = 0, n = d ? 16 : 1; i < n; i++) {
     const a = ((180 + (i * 360) / n) % 360) * DEG, x = Math.round(Math.sin(a) * d * 10) / 10, z = Math.round(-Math.cos(a) * d * 10) / 10, y = ground(x, z);
-    if (Math.abs(ground(x + 2, z) - y) + Math.abs(ground(x, z + 2) - y) > 0.5 || (sceneryHit && sceneryHit(x, y + 1, z))) continue;
+    if (Math.abs(ground(x + 2, z) - y) + Math.abs(ground(x, z + 2) - y) > 0.5 || (sceneryHit && sceneryHit(x, y + 1, z)) || (world_ && world_.wet && world_.wet(x, z))) continue;
     if (marks.every((m) => Math.hypot(m[0] - x, m[1] - z) >= m[2])) return { x, z, y, chosen: false };
   }
   return { x: 0, z: 0, y: ground(0, 0), chosen: false };
@@ -467,7 +474,8 @@ function blockedBy(from, to, things, when, skip) {
   for (let i = 1; i < n - 1; i++) {
     const f = i / n, x = from.x + dx * f, y = from.y + dy * f, z = from.z + dz * f, g = ground(x, z);
     if (y < g - 0.1) return 'the hillside';
-    if (sceneryHit && Math.hypot(x, z) > 74 && sceneryHit(x, y + 1, z)) return 'the trees';
+    if (world_ && world_.real) { const what = sceneryHit(x, y, z, 0); if (what) return what === 'trees' ? 'the trees' : 'a building'; }
+    else if (sceneryHit && Math.hypot(x, z) > 74 && sceneryHit(x, y + 1, z)) return 'the trees';
     for (const o of things) {
       if (o.th === skip) continue;
       const h = y - o.base;
@@ -539,7 +547,11 @@ export function retime(shot, newDuration) {
 export const toENU = (p) => ({ e: p.x, n: -p.z, u: p.y });
 // Small-area conversion from metres to latitude and longitude. Fine across a film set, not across a country.
 export function toLatLon(home, e, n) {
-  const lat = home.lat + n / 111320;
-  const lon = home.lon + e / (111320 * Math.cos(home.lat * DEG));
-  return { lat, lon };
+  const K = metresPerDegree(home.lat);
+  return { lat: home.lat + n / K.lat, lon: home.lon + e / K.lon };
+}
+// The Earth is not quite a ball, so a degree is not equally long everywhere: up to 0.7% matters on a map (WGS 84, series form).
+export function metresPerDegree(lat) {
+  const a = lat * DEG;
+  return { lat: 111132.954 - 559.822 * Math.cos(2 * a) + 1.175 * Math.cos(4 * a), lon: 111412.84 * Math.cos(a) - 93.5 * Math.cos(3 * a) + 0.118 * Math.cos(5 * a) };
 }

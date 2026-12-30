@@ -2,7 +2,8 @@
 // To support another drone, add an object to ADAPTERS with the same shape. See docs/ADAPTERS.md.
 
 import { sampleShot, wholeFlight, toENU, toLatLon, dirFromYawPitch, aimAt, takeoffOf, tripOf, angDiff } from './path.js';
-import { aspectOf, shotDuration, forScene } from './model.js';
+import { aspectOf, shotDuration, forScene, manyPlaces, atPlace } from './model.js';
+import { withPlace, scenery } from './terrain.js';
 
 const r = (v, d = 2) => Number(v.toFixed(d));
 const safeName = (s) => (s || 'shot').trim().replace(/[^\w\-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'shot';
@@ -18,7 +19,9 @@ export function takeoffOnMap(project, T = takeoffOf(project)) {
 }
 
 // One shot in the open Skycrew flight plan form (docs/FLIGHT-PLAN-FORMAT.md).
-export function planShot(project, shot, rate = 10) {
+export const planShot = (project, shot, rate = 10) => withPlace(project, shot.scene, (p) => planOne(p, shot, rate, manyPlaces(project)));
+const limitsOf = (s) => ({ ceiling: s.ceiling, floor: s.floor, safeDistance: s.safeDistance, ...(s.wallDistance != null ? { wallDistance: s.wallDistance } : {}) });
+function planOne(project, shot, rate, many) {
   const T = takeoffOf(project), map = fromTakeoff(T);
   const target = shot.lookAt && project.things.find((t) => t.id === shot.lookAt), { samples: list, pre, post } = wholeFlight(shot, project.things, project.drone.maxAccel, 1 / rate);
   const aim = target ? aimAt(target, (shot.clock || 0) - pre) : null, moving = !!(target && target.walk && target.walk.length);
@@ -27,6 +30,7 @@ export function planShot(project, shot, rate = 10) {
     ...(pre || post ? { film: { from: r(pre), to: r(pre + shotDuration(shot)) } } : {}), // the drone gets up to speed before, and slows down after
    
     travelHeight: r(tripOf(forScene(project, shot.scene), shot, list).height - T.y, 1),
+    ...(many ? { place: scenery(project.settings.location).L.name, home: takeoffOnMap(project), drone: project.drone, limits: limitsOf(project.settings) } : {}), // a film in several places: each has its own drone and take-off spot
     lookAt: aim ? { name: target.name, moving, centred: !shot.place, ...map(aim) } : null,
     keyframes: shot.keys.map((k) => ({ t: r(k.t + pre), ...map(k), focal35: k.focal })),
     samples: list.map((s) => {
@@ -109,7 +113,7 @@ export const ADAPTERS = [
         home: takeoffOnMap(project),
         aspect: aspectOf(project),
         drone: project.drone,
-        limits: { ceiling: project.settings.ceiling, floor: project.settings.floor, safeDistance: project.settings.safeDistance, ...(project.settings.wallDistance != null ? { wallDistance: project.settings.wallDistance } : {}) },
+        limits: limitsOf(project.settings),
         shots: project.shots.map((s) => planShot(project, s)),
       };
       return { filename: safeName(project.name) + this.ext, text: JSON.stringify(plan, null, 1) };
@@ -135,4 +139,7 @@ export const ADAPTERS = [
   },
 ];
 
-export const canRun = (adapter, project) => !adapter.needsHome || hasHome(project);
+// A shot's file is made at the shot's own place, with that place's drone, landscape and take-off spot.
+for (const a of ADAPTERS) if (a.scope === 'shot') for (const k of ['run', 'warn']) if (a[k]) { const f = a[k]; a[k] = (project, shot) => withPlace(project, shot.scene, (p) => f.call(a, p, shot)); }
+
+export const canRun = (adapter, project, shot) => !adapter.needsHome || hasHome(shot ? atPlace(project, shot.scene) : project);

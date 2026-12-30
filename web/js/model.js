@@ -129,6 +129,7 @@ function mend(p, fresh) {
     if (!t.id || ids.has(t.id)) t.id = uid(); ids.add(t.id);
     if (!(num(t.size) && t.size > 0)) t.size = 1;
     if (typeof t.name !== 'string') t.name = KINDS[t.kind].label;
+    if (t.shapes && t.shapes.bends !== undefined) t.shapes.bends = Array.isArray(t.shapes.bends) ? t.shapes.bends.filter((b) => b && typeof b.id === 'string' && Array.isArray(b.line) && b.line.length > 3 && b.line.length % 2 === 0 && b.line.every(num) && b.h > 0 && Array.isArray(b.color)) : []; // slanted walls
     if (t.walk !== undefined) { t.walk = Array.isArray(t.walk) ? t.walk.filter((q) => q && num(q.x) && num(q.z)) : []; if (!t.walk.length) delete t.walk; }
     if (t.pace !== undefined && !(num(t.pace) && t.pace > 0)) delete t.pace;
   }
@@ -136,6 +137,18 @@ function mend(p, fresh) {
     const tags = new Set();
     p.scenes = Array.isArray(p.scenes) ? p.scenes.filter((q) => q && typeof q === 'object' && typeof q.id === 'string' && q.id && !tags.has(q.id) && tags.add(q.id)) : [];
     for (const q of p.scenes) { if (typeof q.name !== 'string') q.name = 'Scene'; if (!num(q.time) || q.time < 0 || q.time > 24) q.time = S.time; if (q.until !== undefined && !(num(q.until) && q.until >= 0 && q.until <= 24)) delete q.until; }
+    for (const q of p.scenes) if (q.location !== undefined && (typeof q.location !== 'string' || !q.location || q.location === S.location)) delete q.location;
+    const spots = S.spots && typeof S.spots === 'object' ? S.spots : {}; delete S.spots;
+    for (const q of p.scenes) if (q.location) { // every place away from the film's own has a drone and limits that are numbers
+      const n = spots[q.location] && typeof spots[q.location] === 'object' ? spots[q.location] : {}, kind = n.drone && DRONES[n.drone.profile] ? n.drone.profile : p.drone.profile, std = DRONES[kind] || DRONES.cine;
+      n.drone = { ...std, ...(n.drone && typeof n.drone === 'object' ? n.drone : p.drone), profile: kind };
+      for (const k of Object.keys(std)) if (typeof std[k] === 'number' && !(num(n.drone[k]) && n.drone[k] >= 0)) n.drone[k] = std[k];
+      for (const k of ['ceiling', 'floor', 'safeDistance']) if (!num(n[k]) || n[k] < 0) n[k] = S[k];
+      if (n.wallDistance !== undefined && !(num(n.wallDistance) && n.wallDistance > 0)) delete n.wallDistance;
+      if (n.takeoff && !(num(n.takeoff.x) && num(n.takeoff.z))) delete n.takeoff;
+      if (!n.home || !num(n.home.lat) || !num(n.home.lon) || Math.abs(n.home.lat) > 90 || Math.abs(n.home.lon) > 180) n.home = { lat: null, lon: null };
+      (S.spots = S.spots || {})[q.location] = n;
+    }
     for (const t of p.things) if (t.scenes !== undefined) { t.scenes = Array.isArray(t.scenes) ? t.scenes.filter((id) => tags.has(id)) : []; if (!t.scenes.length) delete t.scenes; } // on set in no scene at all would be gone for good
   }
   const seen = new Set();
@@ -164,7 +177,56 @@ export const REPEATS = { once: 'Stops at the end', loop: 'Goes round again', pin
 
 // Who is on set in a scene. A thing with no `scenes` list is there for the whole film; otherwise only in the scenes listed.
 export const inScene = (th, sceneId) => !Array.isArray(th.scenes) || !sceneId || th.scenes.includes(sceneId);
-export const forScene = (project, sceneId) => (project.things.every((t) => inScene(t, sceneId)) ? project : { ...project, things: project.things.filter((t) => inScene(t, sceneId)) });
+export const forScene = (project, sceneId) => { const p = atPlace(project, sceneId); return p.things.every((t) => inScene(t, sceneId)) ? p : { ...p, things: p.things.filter((t) => inScene(t, sceneId)) }; };
+
+// Where a scene is. `settings.location` is the film's own place; a scene somewhere else says so in `scene.location`. Everything that belongs to
+// a place and not to the film (its drone and limits, its take-off spot, where it is on the map) is kept in `settings.spots[place]`, and for the
+// film's own place in the settings themselves, where it was before films could have several places.
+const OWN = ['ceiling', 'floor', 'safeDistance', 'wallDistance', 'takeoff', 'home'];
+export const placeOf = (p, sceneId) => { const sc = p.scenes && p.scenes.find((s) => s.id === sceneId); return (sc && sc.location) || p.settings.location; };
+export const manyPlaces = (p) => !!p.scenes && p.scenes.some((s) => s.location && s.location !== p.settings.location);
+// The drone and the settings that hold in a scene, as the very objects they are kept in: what is changed here is changed for that place.
+export function rigOf(p, sceneId) {
+  const loc = placeOf(p, sceneId), spot = loc !== p.settings.location && p.settings.spots && p.settings.spots[loc];
+  return spot ? { drone: spot.drone, settings: spot } : { drone: p.drone, settings: p.settings };
+}
+export function droneOf(p, sceneId) { // the same without making anything new, for the loop that runs every screen refresh
+  if (!p.settings.spots) return p.drone;
+  for (const s of p.scenes) if (s.id === sceneId) return s.location && p.settings.spots[s.location] ? p.settings.spots[s.location].drone : p.drone;
+  return p.drone;
+}
+// The film as it is at the place of one scene: its settings, and only the shots flown there and what stands there.
+export function atPlace(p, sceneId) {
+  if (!manyPlaces(p)) return p;
+  const loc = placeOf(p, sceneId), rig = rigOf(p, sceneId), here = p.scenes.filter((s) => placeOf(p, s.id) === loc).map((s) => s.id), settings = { ...p.settings, location: loc };
+  for (const k of OWN) settings[k] = rig.settings[k];
+  return { ...p, settings, drone: rig.drone, shots: p.shots.filter((s) => here.includes(s.scene)), things: p.things.filter((t) => here.some((id) => inScene(t, id))) };
+}
+// Puts one scene somewhere else, or every scene when `sceneId` is null. A mapped room stays behind in its own scenes, and says so: returns the
+// names of what stayed. A place that is new to the film starts with the drone of the place the scene leaves.
+export function setPlace(p, sceneId, loc) {
+  const was = p.settings.location, where = new Map(p.scenes.map((s) => [s.id, placeOf(p, s.id)])), all = { ...(p.settings.spots || {}) }, plain = (v) => JSON.parse(JSON.stringify(v)), stayed = [];
+  all[was] = { drone: p.drone }; for (const k of OWN) if (p.settings[k] !== undefined) all[was][k] = p.settings[k];
+  const from = sceneId ? where.get(sceneId) : was;
+  if (!p.scenes.length || (sceneId && from === undefined)) return stayed;
+  for (const s of p.scenes) if (!sceneId || s.id === sceneId) where.set(s.id, loc);
+  const used = new Set(where.values()), alone = used.size === 1;
+  if (!all[loc]) {
+    const n = plain(all[from] || all[was]), real = (id) => !!(p.maps && p.maps[id]);
+    if (!alone || real(loc) || real(from)) { delete n.takeoff; n.home = real(loc) ? { lat: p.maps[loc].lat, lon: p.maps[loc].lon } : { lat: null, lon: null }; }
+    if (!alone && n.drone.profile === 'indoor' && loc !== 'plain') pickDrone({ drone: n.drone, settings: n }, 'cine');
+    all[loc] = n;
+  }
+  if (!alone && sceneId) for (const t of p.things) if (t.shape && t.shape.vox && inScene(t, sceneId) && p.scenes.some((s) => s.id !== sceneId && inScene(t, s.id))) { t.scenes = p.scenes.map((s) => s.id).filter((id) => id !== sceneId && inScene(t, id)); stayed.push(t.name); }
+  const own = used.has(was) ? was : where.get(p.scenes[0].id);
+  p.settings.location = own; p.drone = all[own].drone;
+  for (const k of OWN) if (all[own][k] === undefined) delete p.settings[k]; else p.settings[k] = all[own][k];
+  p.settings.spots = {};
+  for (const id of used) if (id !== own) p.settings.spots[id] = all[id];
+  if (alone) delete p.settings.spots;
+  for (const s of p.scenes) { const at = where.get(s.id); if (at === own) delete s.location; else s.location = at; }
+  return stayed;
+}
 
 export const shotDuration = (shot) => (shot.keys.length ? shot.keys[shot.keys.length - 1].t : 0);
 

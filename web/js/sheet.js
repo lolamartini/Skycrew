@@ -5,7 +5,8 @@ import { isPlace, insidePlace } from './outline.js';
 import { floorPlan } from './space.js';
 import { editsOf, inBox } from './reshape.js';
 import { toSet } from './rooms.js';
-import { shotDuration, inScene } from './model.js';
+import { shotDuration, inScene, manyPlaces } from './model.js';
+import { withPlace, scenery } from './terrain.js';
 import { thingAt, takeoffOf, groundAt } from './path.js';
 import { compassName } from './presets.js';
 import { intoOf, transitionLabel } from './film.js';
@@ -57,19 +58,20 @@ export function planSVG(project, shot, samples, size = 230) {
 // `items`: one for every shot, { shot, samples, height, problems: [text], pics: [three pictures as data URLs] }.
 export function shotSheet(project, items, today = '') {
   let n = 0;
-  const T = takeoffOf(project), inside = items.length > 0 && items.every((q) => roomFor(project, q.shot, q.samples));
+  const T = takeoffOf(project), many = manyPlaces(project), inside = items.length > 0 && items.every((q) => withPlace(project, q.shot.scene, (p) => roomFor(p, q.shot, q.samples)));
+  const pad = (t) => `${n0(Math.hypot(t.x, t.z))} m ${Math.hypot(t.x, t.z) < 1 ? 'from' : compassName(bearing({ x: 0, z: 0 }, t)) + ' of'} the middle of the set`, where = (sc) => (many ? withPlace(project, sc.id, (p) => `<p class="note">At ${esc(scenery(p.settings.location).L.name)}. The take-off spot is ${pad(takeoffOf(p))}.</p>`) : '');
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(project.name)}: shot sheet</title><style>
   body{font:13px/1.45 "Segoe UI",system-ui,sans-serif;color:#1d1a18;background:#fff;margin:24px auto;max-width:860px;padding:0 16px} h1{font:600 28px Georgia,serif;margin:0} h2{font:600 18px Georgia,serif;margin:26px 0 4px;border-bottom:1px solid #bbb;padding-bottom:4px}
   article{break-inside:avoid;border:1px solid #ccc;border-radius:8px;padding:12px 14px;margin:12px 0} h3{margin:0;font-size:15px} h3 small{font-weight:400;color:#666;margin-left:8px} .pics{display:flex;gap:6px;margin:8px 0} .pics img{flex:1;min-width:0;max-height:200px;object-fit:contain}
   .cols{display:flex;gap:14px} .cols>div{flex:1;min-width:0} svg{flex:none;border:1px solid #ddd} table{border-collapse:collapse;width:100%;font-size:11.5px;margin-top:6px} td,th{text-align:left;padding:2px 6px 2px 0;border-bottom:1px solid #e5e0d8} p{margin:4px 0} .bad{color:#a3171f;font-weight:600} .note{color:#666} .tick{float:right;color:#444}
   @media print{body{margin:0;max-width:none}} </style>
-  <h1>${esc(project.name)}</h1><p class="note">Shot sheet${today ? ` · ${esc(today)}` : ''} · ${items.length} shot${items.length === 1 ? '' : 's'} · ${inside ? 'Heights are above the floor.' : `Heights are above the take-off spot (H on the plans), which is ${n0(Math.hypot(T.x, T.z))} m ${Math.hypot(T.x, T.z) < 1 ? 'from' : compassName(bearing({ x: 0, z: 0 }, T)) + ' of'} the middle of the set.${items.some((q) => roomFor(project, q.shot, q.samples)) ? ' In a mapped room they are above the floor.' : ''}`} Orange is the drone: filled dot = start, open dot = end.</p>
+  <h1>${esc(project.name)}</h1><p class="note">Shot sheet${today ? ` · ${esc(today)}` : ''} · ${items.length} shot${items.length === 1 ? '' : 's'} · ${inside ? 'Heights are above the floor.' : `Heights are above the take-off spot (H on the plans), which is ${many ? 'given for each scene' : pad(T)}.${items.some((q) => withPlace(project, q.shot.scene, (p) => roomFor(p, q.shot, q.samples))) ? ' In a mapped room they are above the floor.' : ''}`} Orange is the drone: filled dot = start, open dot = end.</p>
   <p class="note">Skycrew's plans have not been flown on a real drone yet. You are the pilot: look before every move, keep the drone in sight, and follow the rules where you fly.</p>
-  ${project.scenes.map((sc, i) => { const mine = items.filter((q) => q.shot.scene === sc.id); return mine.length ? `<h2>Scene ${i + 1}: ${esc(sc.name)} <small class="note">${esc(timeName(sc.time))}</small></h2>${mine.map((q) => {
-    n++; const f = shotFacts(project, q.shot, q.samples, q.height);
+  ${project.scenes.map((sc, i) => { const mine = items.filter((q) => q.shot.scene === sc.id); return mine.length ? `<h2>Scene ${i + 1}: ${esc(sc.name)} <small class="note">${esc(timeName(sc.time))}</small></h2>${where(sc)}${mine.map((q) => {
+    n++; const f = withPlace(project, sc.id, (p) => shotFacts(p, q.shot, q.samples, q.height));
     return `<article><span class="tick">☐ done&nbsp; take ____</span><h3>${n}. ${esc(q.shot.name)}<small>${n1(f.dur)} s · top speed ${n1(f.top)} m/s · ${esc(transitionLabel(intoOf(project, q.shot), n === 1 ? 'start' : 'mid'))}</small></h3>
       <div class="pics">${q.pics.map((u) => `<img src="${u}" alt="">`).join('')}</div>
       <div class="cols"><div><p><b>${esc(f.start)}</b></p><p>${esc(f.move)}</p><p>${esc(f.camera)}</p><p class="note">${f.room ? `In ${esc(f.room.name)}. The room was mapped from a video and is only good to about 20 cm: walk the path first.` : `Travel to and from this shot at ${n0(f.travel)} m.`}</p>${q.problems.map((m) => `<p class="bad">⚠ ${esc(m)}</p>`).join('')}
-      <table><tr><th>Time</th><th>Where</th><th>Up</th><th>Facing</th><th>Tilt</th><th>Lens</th><th>Speed</th></tr>${f.rows.map((r) => `<tr><td>${clock(r.t)}</td><td>${esc(r.place)}</td><td>${n1(r.up)} m</td><td>${n0(r.face)}°</td><td>${n0(r.tilt)}°</td><td>${n0(r.focal)} mm</td><td>${n1(r.speed)}</td></tr>`).join('')}</table></div>${planSVG(project, q.shot, q.samples)}</div></article>`;
+      <table><tr><th>Time</th><th>Where</th><th>Up</th><th>Facing</th><th>Tilt</th><th>Lens</th><th>Speed</th></tr>${f.rows.map((r) => `<tr><td>${clock(r.t)}</td><td>${esc(r.place)}</td><td>${n1(r.up)} m</td><td>${n0(r.face)}°</td><td>${n0(r.tilt)}°</td><td>${n0(r.focal)} mm</td><td>${n1(r.speed)}</td></tr>`).join('')}</table></div>${withPlace(project, sc.id, (p) => planSVG(p, q.shot, q.samples))}</div></article>`;
   }).join('')}` : ''; }).join('')}</html>`;
 }

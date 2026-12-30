@@ -120,8 +120,8 @@ try {
   const rows = wpl.slice(1).map((l) => l.split('\t'));
   ok('MAVLink file: header, 12 columns per row, numbered from 0', wpl[0] === 'QGC WPL 110' && rows.every((r, i) => r.length === 12 && Number(r[0]) === i));
   ok('MAVLink file: home, take-off, look-at, waypoints, landing', rows[0][3] === '16' && rows[1][3] === '22' && rows[4][3] === '201' && rows[rows.length - 1][3] === '21' && rows.filter((r) => r[3] === '16' || r[3] === '82').length === 29);
-  const g = toLatLon({ lat: 40, lon: -3 }, 0, 111.32);
-  ok('111.32 m north is one thousandth of a degree of latitude', near(g.lat, 40.001, 1e-9) && g.lon === -3);
+  const g = toLatLon({ lat: 40, lon: -3 }, 0, 111.035);
+  ok('at 40° north, 111.035 m north is one thousandth of a degree of latitude', near(g.lat, 40.001, 1e-8) && g.lon === -3);
   { // even speed: one speed between the easing at the ends, whatever the keyframes' spacing
     const K = (t, x, y, z) => ({ t, x, y, z, yaw: 90, pitch: 0, focal: 24 }), sh = { lookAt: null, flow: { in: 2, out: 3 }, keys: [K(0, 0, 5, 0), K(3, 8, 5, 2), K(5, 20, 7, 5), K(9, 24, 9, 14), K(12, 40, 9, 16)] };
     evenOut(sh);
@@ -209,7 +209,7 @@ try {
   // flight logs, cutting and shaping
   {
     let csv = 'time(millisecond),latitude,longitude,height_above_takeoff(feet),compass_heading(degrees)\n';
-    for (let i = 0; i <= 200; i++) csv += `${i * 100},${45 + (i * 0.5) / 110540},7,${10 / 0.3048},0\n`; // 100 m due north in 20 s, 10 m up
+    for (let i = 0; i <= 200; i++) csv += `${i * 100},${45 + (i * 0.5) / 111131.8},7,${10 / 0.3048},0\n`; // 100 m due north in 20 s, 10 m up
     const log = parseFlightLog(csv), last = log.samples.at(-1);
     ok('flight log: 20 s read as ten samples a second', log.samples.length === 201 && Math.abs(log.duration - 20) < 0.01, log.samples.length);
     ok('flight log: north is -z, feet become metres', Math.abs(last.z + 100) < 0.5 && Math.abs(last.x) < 0.01 && Math.abs(last.y - 10) < 0.05, JSON.stringify(last));

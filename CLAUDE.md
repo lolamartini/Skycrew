@@ -11,12 +11,16 @@ wording stays plain. Test changes yourself and say plainly what you couldn't tes
 
 - `web/` is the whole app: plain JavaScript modules, no build step, no Node. `web/vendor/` holds three.js 0.188
   (`three.module.js` + `three.core.js`, OrbitControls, TransformControls, Sky), loaded through the import map in `index.html`.
-- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `examples.js`, `gait.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js`, `fixes.js`, `practice.js`, `mp4.js`, `space.js`, `simple.js`, `rooms.js`, `reshape.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
+- `model.js`, `path.js`, `terrain.js`, `presets.js`, `film.js`, `demo.js`, `exporters.js`, `flightlog.js`, `examples.js`, `gait.js`, `outline.js`, `clip.js`, `music.js`, `sheet.js`, `fixes.js`, `practice.js`, `mp4.js`, `space.js`, `simple.js`, `rooms.js`, `reshape.js`, `bends.js`, `maptiles.js`, `realmap.js`, `agent.js` are pure (no DOM, no three.js) and covered by `web/tests.html`.
   Keep them pure; add a test line for anything new.
-- `stage.js` does all the drawing; `trees.js` and `hair.js` make shapes for it and are the only other files that use three.js. For `stage.js`: Its speed rules are at the top of the file: draw only when
+- `stage.js` does all the drawing; `trees.js`, `hair.js` and `landdraw.js` make shapes for it and are the only other files that use three.js. For `stage.js`: Its speed rules are at the top of the file: draw only when
   `dirty`, one canvas for both views, shared geometry and materials, shadows redrawn only when the set changes.
   Lola asked for the engine to be fast: don't add per-frame work or allocations.
 - `clipui.js` is the three screens of "Import a movie clip" (DOM only; the first has playback and the segment picker); `app.js` hands it the dialog and gets a finished move back in `addClipShot`.
+- `agent.js` is what an AI agent can do with a film (`TOOLS`, `runTool`); `tools/mcp.mjs` offers it over MCP, and `agentlink.js` with `agentDoes` in
+  `app.js` carries it out in the open app. A new tool goes in `TOOLS` and `RUN`. Guide: `docs/AGENTS.md`.
+- `index.html` at the root is the front page for GitHub Pages (**not launched**: Pages is off until Lola says so); its pictures are in `docs/pictures`.
+- `mapui.js` is the dialog of "A real place, from a map".
 - `roomtools.js` is the four tools for mapped rooms (tape measure, join, change shapes, wipe).
 - `spaceui.js` is the three screens of "A real place, from a video"; `spacework.js` is its worker.
 - `app.js` is the interface. `light()` is the cheap update used while dragging; `commit()` records undo, saves to
@@ -46,7 +50,37 @@ wording stays plain. Test changes yourself and say plainly what you couldn't tes
   unless checked against the maker's documentation.
 - Be honest in the app and docs about what has not been flown on real hardware.
 
-## Status (2026-12-28, latest: hardening and 61 more checks)
+## Status (2026-12-30, latest: The Getaway first, AI agents over MCP, the front page)
+
+Lola likes "The Getaway" best and asked for it to be the default, for pictures of the camera path to choose from, for full agent support, and for the
+GitHub page to be prepared but not launched. How and why: DESIGN.md, "AI agents".
+
+- The default film is `EXAMPLES[0]`, now The Getaway. A film already saved in a browser is still what opens there.
+- The flight path is `ribbon()` in `stage.js`: strips that keep one width on the screen (it was a one-pixel line). Written only when the path changes.
+  The box of what the camera sees (`frustum`) is a thinner one. Lola wants that box clearly visible in pictures: show it from the side, not head-on.
+- README rewritten shorter, with pictures. The version is 0.5 in the README and in `tools/mcp.mjs`: keep them the same.
+- The repository is `lolamartini/skycrew`, lower case like Lola's others (renamed 2026-12-30). The program is
+  still written Skycrew. Pages addresses care about the case.
+- The front page's "Turn a room into a set" waits for a picture: a frame of Lola's own room video beside the room in plain colours (the look with the
+  video's pictures is too smeared for advertising).
+- Pictures with a mapped place need the credit line beside them. Do not publish pictures of the test office: its video is from a research set.
+- **Not tested: the MCP server on Windows (starting it, opening the browser), any client but Claude Code's connection check and a home-made one, the page on
+  GitHub Pages itself (served from a folder here), `Start Skycrew.bat` while the MCP server holds port 8780, the wider path line on a real graphics card.**
+
+## Earlier (2026-12-28: scenes in different places, real maps, slanted walls, more flight logs)
+
+Lola asked for everything on the "could build later" list. How and why: DESIGN.md, "Everything on the list". 374 lines pass.
+
+- **Places:** a scene has its own `location`; its drone, limits and take-off are in `settings.spots`. Never read `project.drone` or `project.settings` for a
+  shot: use `atPlace`, `rigOf`, `droneOf`, `placeOf` (`model.js`) and `withPlace` (`terrain.js`). A one-place film is returned as the same object.
+- **Maps:** `project.maps[id]`, made by `gatherPlace` and turned into a landscape by `placeWorld` (`realmap.js`). Call `knowMaps(project)` after anything that
+  replaces the whole project (load, undo). Credit the makers wherever the data is shown (`CREDIT`).
+- **Walls:** `shapes.bends` = `[{ id, line, h, color }]`; `kindOf(shape)` says wall, block or bend. Older films have no `bends`.
+- **Logs:** a new format goes into `asTable` (`flightlog.js`) as a table with named columns.
+- **Not tested: Lola's computer (speed of a big town above all), fetching a map straight from her browser (here it went through a stand-in for the network,
+  with real answers from the real servers), a real slanted or curved wall on video, a log from any real drone, a flight at a real mapped place.**
+
+## Earlier (2026-12-28: hardening and 61 more checks)
 
 Lola asked for the current features to be polished and for many more test cases. 308 lines pass (247 before), in the browser and in Node.
 

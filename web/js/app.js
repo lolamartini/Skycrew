@@ -2,13 +2,17 @@
 // model.js = what a project is · path.js = flight maths · presets.js = ready-made moves
 // stage.js = 3D drawing · fly.js = flying by hand · exporters.js = files for drones · outline.js = model shapes
 
-import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, REPEATS, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration, bytesToBase64, base64ToBytes, modelIds, lookOf, inScene, forScene, FIGURES, HAIR_STYLES, HAIR_COLORS, SKIN_TONES, GLASSES, OUTFITS, pickDrone } from './model.js';
+import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, REPEATS, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration, bytesToBase64, base64ToBytes, modelIds, lookOf, inScene, forScene, placeOf, rigOf, droneOf, atPlace, setPlace, manyPlaces, FIGURES, HAIR_STYLES, HAIR_COLORS, SKIN_TONES, GLASSES, OUTFITS, pickDrone } from './model.js';
 import { outlineFill } from './outline.js';
 import { clamp, poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, aimAt, thingAt, routeOf, groundAt, setWorld, setPicture, takeoffOf, tripOf, checkView, easesOf } from './path.js';
 import { hourAt, joined, TRANSITIONS, newScene, tidyFilm, sceneShots, sceneOf, sceneDuration, filmDuration, intoOf, endingOf, transitionLabel, overlayAt, moveShot, nudgeShot, moveScene, removeScene, roman } from './film.js';
 import { demoFilm, looksLikeOldDemo } from './demo.js';
 import { EXAMPLES } from './examples.js';
-import { scenery, LOCATIONS, timeName } from './terrain.js';
+import { runTool, useMap } from './agent.js';
+import { startAgentLink } from './agentlink.js';
+import { scenery, knowMaps, LOCATIONS, timeName } from './terrain.js';
+import { createMapImport } from './mapui.js';
+import { CREDIT } from './realmap.js';
 import { PRESETS, defaults, compassName, buildMove, aimKeys, refreshLive } from './presets.js';
 import { peaksOf, findBeats, shotStart, marksIn, snapTo, beatMarks } from './music.js';
 import { shotSheet, planSVG } from './sheet.js';
@@ -25,7 +29,7 @@ import { createTools } from './roomtools.js';
 import { clearSpot } from './space.js';
 import { canFix, fixLabel, fixIssue, canFixTrip, tripLabel, findPad, viewLabel, fixView } from './fixes.js';
 import { planAt, wayTo, sayWay, compareFlight } from './practice.js';
-import { shiftShot, middleOf, wholeFlight } from './path.js';
+import { shiftShot, middleOf, wholeFlight, metresPerDegree } from './path.js';
 import { titleOf, creditsOf, creditTime, copyScene } from './film.js';
 import { loudness } from './music.js';
 import { shelf, filmCard, ago } from './films.js';
@@ -83,7 +87,7 @@ function bake(sh, target) { // store the heading and tilt that look at the targe
 }
 function makeShot(preset, targetId, P) {
   const live = { id: preset.id, P: { ...defaults(preset), ...P }, target: thing(targetId) ? targetId : null }, target = thing(targetId), clock = clockOf(shot()); // a new shot starts on the same clock as the one you were looking at
-  const built = buildMove(S.project, live, clock);
+  const built = buildMove(atPlace(S.project, S.sceneId), live, clock);
   const sh = { id: uid(), scene: S.sceneId, name: preset.name + (target ? ' · ' + target.name : ''), lookAt: built.lookAt, keys: built.keys, live };
   if (clock) sh.clock = clock;
   return sh;
@@ -101,32 +105,40 @@ function ownTime(sh) {
   delete sh.flow; toast('You are timing the keyframes yourself again, so the speed is no longer even.');
 }
 function recompute(all = true) {
-  setWorld(scenery(S.project.settings.location)); setPicture(aspectOf(S.project)); refreshLive(S.project);
+  setPicture(aspectOf(S.project)); refreshLive(S.project);
   const live = new Set();
   for (const s of S.project.shots) {
     live.add(s.id);
     if (!all && s.id !== S.shotId && derived.has(s.id)) continue;
+    setWorld(scenery(placeOf(S.project, s.scene))); // every shot over its own ground
     const samples = sampleShot(s, S.project.things);
     const walk = s.source && s.source.kind === 'walk'; // your own walk was filmed with a phone, whose lens says nothing about the drone's
     derived.set(s.id, { samples, issues: checkShot(samples, forScene(S.project, s.scene)).filter((q) => !walk || q.kind !== 'zoom') });
   }
   for (const id of derived.keys()) if (!live.has(id)) derived.delete(id);
+  standHere();
 }
+const standHere = () => setWorld(scenery(placeOf(S.project, S.sceneId)));
+// The drone and the limits of the place the open scene is at. A film in one place has one of each.
+const rig = () => rigOf(S.project, S.sceneId);
 const D = () => derived.get(S.shotId) || { samples: [], issues: [] };
 // The slower checks (the way there and back, and whether the subject can be seen) run only after a finished change,
 // and only for shots they could have changed.
 const deeper = new Map(), NOTHING = { trip: { issues: [] }, notes: [] };
 let padAt = { x: 0, y: 0, z: 0 };
+const pads = new Map(); // place -> its take-off spot
+function padHere() { const loc = placeOf(S.project, S.sceneId); if (!pads.has(loc)) pads.set(loc, takeoffOf(atPlace(S.project, S.sceneId))); return pads.get(loc); }
 function deepCheck() {
-  const p = S.project, rest = JSON.stringify([p.things, p.drone, p.settings.ceiling, p.settings.safeDistance, p.settings.wallDistance, p.settings.takeoff, p.settings.location, p.settings.aspect]);
-  padAt = takeoffOf(p);
+  const p = S.project, rest = JSON.stringify([p.things, p.drone, p.settings, p.scenes.map((q) => [q.id, q.location])]);
   for (const s of p.shots) {
     const sig = JSON.stringify([s.keys, s.lookAt, s.watch, s.place, s.roll, s.flow, s.clock, s.scene]) + rest;
     if (deeper.has(s.id) && deeper.get(s.id).sig === sig) continue;
+    setWorld(scenery(placeOf(p, s.scene)));
     const q = forScene(p, s.scene), list = (derived.get(s.id) || { samples: [] }).samples;
     deeper.set(s.id, { sig, trip: tripOf(q, s, list), notes: checkView(list, q, s) });
   }
   for (const id of deeper.keys()) if (!p.shots.some((s) => s.id === id)) deeper.delete(id);
+  pads.clear(); standHere(); padAt = padHere();
 }
 const deepOf = (id) => deeper.get(id) || NOTHING;
 const toFix = (id) => (derived.get(id) || { issues: [] }).issues.length + deepOf(id).trip.issues.length;
@@ -135,9 +147,9 @@ const dot = (id) => { const n = toFix(id), m = deepOf(id).notes.length; return `
 
 function syncStage() {
   const d = D(); tools.check();
-  stage.setScene(S.sceneId);
+  stage.setScene(S.sceneId); padAt = padHere();
   stage.sync(S.project, shot(), d.samples, d.issues, { key: S.selKey, thing: S.selThing, walk: S.selWalk, pad: S.selPad, shot: S.selShot, draw: S.draw, tool: tools.grip, at: padAt }, storyNow());
-  const look = S.project.settings.location + '@' + scene().time; // every scene has its own light
+  const look = placeOf(S.project, S.sceneId) + '@' + scene().time; // every scene has its own light
   if (look !== lastLook) { lastLook = look; lastHour = null; stage.setTime(scene().time, true); }
   S.poseDirty = true;
 }
@@ -186,7 +198,7 @@ $('#other').onclick = (e) => {
   if (theirs) loadProject(theirs, "This is the other window's film. Undo brings back the one that was here."); else { autosave(history[hi]); toast('This film is the one kept in the browser now. The other window will ask before it saves again.'); }
 };
 function commit() {
-  tidyFilm(S.project); setWorld(scenery(S.project.settings.location)); setPicture(aspectOf(S.project)); refreshLive(S.project);
+  tidyFilm(S.project); standHere(); setPicture(aspectOf(S.project)); refreshLive(S.project);
   CARGO = null; const j = JSON.stringify(S.project);
   if (j !== history[hi]) { history = history.slice(0, hi + 1); history.push(j); if (history.length > 120) history.shift(); hi = history.length - 1; }
   markFile(j);
@@ -197,7 +209,7 @@ function travel(step) {
   if (nudgeTimer) { clearTimeout(nudgeTimer); nudgeTimer = 0; commit(); }
   if (hi + step < 0 || hi + step >= history.length) return;
   hi += step; CARGO = null;
-  S.project = JSON.parse(history[hi]);
+  S.project = knowMaps(JSON.parse(history[hi]));
   markFile(history[hi]);
   autosave(history[hi]); shelve(history[hi]);
   fixSelection(); full(); ensureModels(); ensureTune();
@@ -222,12 +234,12 @@ function loadProject(p, note, fresh = false) {
   shelve(history[hi], true); // the film being left is on the shelf before the next one arrives
   if (fresh || !p.id) p.id = uid() + uid();
   KEPT.file = null; // a film just opened or started is the saved one
-  S.project = tidyFilm(upgrade(p)); S.shotId = null; S.sceneId = null; S.selKey = null; S.selThing = null; S.t = 0; S.playing = false; S.playAll = false;
+  S.project = knowMaps(tidyFilm(upgrade(p))); S.shotId = null; S.sceneId = null; S.selKey = null; S.selThing = null; S.t = 0; S.playing = false; S.playAll = false;
   if (fresh) SHELF.born = JSON.stringify(S.project);
   fixSelection(); commit();
   if (fresh) SHELF.born = history[hi], clearTimeout(SHELF.timer);
   try { if (fresh) localStorage.setItem(FRESH, S.project.id); else localStorage.removeItem(FRESH); } catch { /* only matters after a reload */ }
-  if (S.project.settings.location === 'plain') lookAtPlace();
+  if (placeOf(S.project, S.sceneId) === 'plain') lookAtPlace();
   if (note) toast(note);
 }
 function gotoShot(id) {
@@ -245,14 +257,16 @@ function gotoScene(id) {
 let later = [];
 function quickCut() {
   const sc = scene();
-  if (Number.isFinite(sc.until)) lastLook = S.project.settings.location + '@' + sc.time; // slideLight sees to a light that moves
+  if (Number.isFinite(sc.until)) lastLook = placeOf(S.project, sc.id) + '@' + sc.time; // slideLight sees to a light that moves
   syncStage(); renderFilmBar();
   $('#hud-name').textContent = shot().name;
   later = [renderInspector, renderShots, renderScene, renderThings, renderChecks, renderTimeline, renderTabs, renderBoard, renderChrome];
 }
 let warmed = '';
 function warmFilm() { // once for each film: what its cuts will need is made before it starts
-  const p = S.project, hours = [...new Set(p.scenes.filter((q, i) => !i || !Number.isFinite(q.until)).map((q) => q.time))].slice(0, 8), key = p.settings.location + '|' + hours + '|' + p.things.map((t) => t.id);
+  const p = S.project, hours = {}; let n = 0;
+  for (const [i, q] of p.scenes.entries()) if (!i || !Number.isFinite(q.until) || !hours[placeOf(p, q.id)]) { const at = hours[placeOf(p, q.id)] = hours[placeOf(p, q.id)] || []; if (!at.includes(q.time) && n++ < 8) at.push(q.time); }
+  const key = JSON.stringify(hours) + '|' + p.things.map((t) => t.id);
   if (key === warmed) return;
   warmed = key; stage.warm(hours); lastLook = ''; syncStage();
 }
@@ -281,7 +295,7 @@ function renderBoard() {
   document.body.dataset.board = BOARD.on ? 'on' : 'off';
   if (!BOARD.on) return;
   const list = sceneShots(p, scene().id);
-  const world = JSON.stringify([p.things.filter((t) => inScene(t, scene().id)), p.settings.location, scene().time, p.settings.aspect, modelIds(p).map((id) => stage.hasModel(id))]);
+  const world = JSON.stringify([p.things.filter((t) => inScene(t, scene().id)), placeOf(p, scene().id), scene().time, p.settings.aspect, modelIds(p).map((id) => stage.hasModel(id))]);
   const live = new Set();
   for (const sh of p.shots) live.add(sh.id);
   el.replaceChildren(...list.map((sh, i) => {
@@ -311,15 +325,18 @@ function renderThings() {
     ${(t.walk || []).length ? '<span class="moves" title="Has planned movement">➜</span>' : ''}${t.kind === 'person' || t.kind === 'car' ? `<span class="sw" style="background:${esc(t.color)}"></span>` : ''}</div>`).join('') || '<p class="hint">Your set is empty.</p>';
 }
 
+const placesOf = () => [...Object.entries(LOCATIONS).map(([id, L]) => [id, L.name]), ...Object.entries(S.project.maps || {}).map(([id, d]) => [id, `📍 ${d.name}`]), ['+map', '＋ A real place, from a map…']];
 function renderScene() {
-  const st = S.project.settings, sc = scene();
+  const sc = scene();
   $('#scene').innerHTML = `${row('Name', `<input type="text" id="scene-name" value="${esc(sc.name)}">`)}
     ${row('Light in this scene', `<input type="range" id="tod" min="5" max="19.5" step="0.05" value="${sc.time}"><output>${timeName(sc.time)}</output>`)}
     <label class="onoff" title="The sun travels while the scene plays, like a time lapse"><input type="checkbox" id="tod-moves" ${Number.isFinite(sc.until) ? 'checked' : ''}> The light moves during the scene</label>
     ${Number.isFinite(sc.until) ? row('Light at its end', `<input type="range" id="tod2" min="5" max="19.5" step="0.05" value="${sc.until}"><output>${timeName(sc.until)}</output>`) : ''}
     <label class="onoff" title="When the film plays, the scene's name appears in the corner of its first shot for a few seconds. The film's first scene shows the film's name too."><input type="checkbox" id="scene-title" ${sc.title ? 'checked' : ''}> Show a title</label>
     ${sc.title ? `<div class="words">${titleWords(sc)}</div>` : ''}
-    ${row('Location (whole film)', `<select id="loc">${Object.entries(LOCATIONS).map(([id, L]) => `<option value="${id}" ${id === st.location ? 'selected' : ''}>${L.name}</option>`).join('')}</select>`)}
+    ${row(S.project.scenes.length > 1 ? 'Where this scene is' : 'Location', `<select id="loc">${placesOf().map(([id, name]) => `<option value="${id}" ${id === placeOf(S.project, sc.id) ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`)}
+    ${S.project.maps && S.project.maps[placeOf(S.project, sc.id)] ? `<p class="hint">Real map data. If you show the film or pictures from it, credit the makers: ${esc(CREDIT)}</p>` : ''}
+    ${manyPlaces(S.project) ? `<button class="mini quiet" id="loc-all" title="Puts every scene of the film at this place">Use this place for the whole film</button><p class="hint">People and props come along to every place. Select one under On set to choose its scenes.</p>` : ''}
     <label class="onoff" title="Trees sway and loose strands of hair flutter. Turn it off if Skycrew feels slow or your laptop gets warm."><input type="checkbox" id="wind" ${WIND.on ? 'checked' : ''}> Wind in the trees</label>
     <button id="speed" class="mini quiet" title="Times how long this computer takes to draw the picture">⏱ Measure drawing speed</button>`;
 }
@@ -343,7 +360,7 @@ const paced = (sh) => !!(!sh.flow && sh.live && sh.live.target && thing(sh.live.
 function renderInspector() {
   if (S.draw && S.draw !== S.selThing) { S.draw = null; document.body.dataset.draw = 'off'; $('#draw-bar').hidden = true; }
   if (S.selShot && (S.selKey != null || S.selThing || S.selPad || !shot() || S.selShot !== S.shotId)) S.selShot = null; // choosing anything else lets go of the whole shot
-  const p = S.project, sh = shot(), d = p.drone, th = thing(S.selThing);
+  const p = S.project, sh = shot(), { drone: d, settings: set } = rig(), th = thing(S.selThing);
   let h = '';
   if (th) {
     const K = KINDS[th.kind], pts = th.walk || [], R = routeOf(th);
@@ -425,7 +442,7 @@ function renderInspector() {
       const fixed = d.focalMin === d.focalMax;
       h += `<section><h2><span class="dia"></span> Keyframe ${S.selKey + 1} of ${sh.keys.length}</h2>
         ${S.selKey === 0 ? row('Time', '<em class="wide">start of the shot</em>') : num('key.t', 'Time', k.t, 0.1, 600, 0.1, 's')}
-        ${slider('key.y', 'Height', k.y, 0.5, Math.max(60, p.settings.ceiling), 0.5, outText['key.y'](k.y))}
+        ${slider('key.y', 'Height', k.y, 0.5, Math.max(60, set.ceiling), 0.5, outText['key.y'](k.y))}
         ${fixed ? row('Lens', `<em class="wide">${d.focalMin} mm, fixed on this drone</em>`) + (sh.keys.some((q) => Math.abs(q.focal - d.focalMin) > 0.5) ? `<p class="warn">This shot was made with a zoom (${Math.round(k.focal)} mm here), which this drone does not have.</p><button data-act="lens">Use ${d.focalMin} mm for the whole shot</button>` : '') : slider('key.focal', 'Lens', clamp(k.focal, d.focalMin, d.focalMax), d.focalMin, d.focalMax, 1, outText['key.focal'](k.focal))}
         ${S.selKey === 0 || S.selKey === sh.keys.length - 1 ? '' : slider('key.bend', 'Bend', k.bend ?? 1, 0, 2, 0.05, outText['key.bend'](k.bend ?? 1))}
         ${sh.lookAt ? '' : slider('key.yaw', 'Facing', k.yaw, 0, 359, 1, outText['key.yaw'](k.yaw)) + slider('key.pitch', 'Tilt', k.pitch, -90, 30, 1, outText['key.pitch'](k.pitch))}
@@ -447,14 +464,14 @@ function renderInspector() {
       ${num('drone.maxAccel', 'Speeds up / brakes', d.maxAccel, 0.5, 40, 0.5, 'm/s²')}
       ${num('drone.tiltUp', 'Camera looks up to', d.tiltUp, 0, 90, 5, '°')}
       ${num('drone.minutes', 'Time in the air', d.minutes, 1, 240, 1, 'min')}
-      ${num('set.ceiling', 'Ceiling', p.settings.ceiling, 2, 500, p.settings.ceiling < 10 ? 0.5 : 5, 'm')}
-      ${num('set.safeDistance', 'Stay clear of people', p.settings.safeDistance, 0.3, 50, 0.1, 'm')}
-      ${p.things.some(isPlace) ? num('set.wallDistance', 'Stay clear of walls', p.settings.wallDistance ?? 0.4, 0.1, 5, 0.05, 'm') + '<p class="hint">In a mapped room. An ordinary doorway is 80 to 90 cm wide, so to fly through one this has to be about 20 cm. The map itself is only good to about 20 cm, so treat such a shot as a plan to try by hand, slowly.</p>' : ''}
-      ${num('set.floor', 'Stay above the ground', p.settings.floor, 0.1, 50, 0.1, 'm')}
+      ${num('set.ceiling', 'Ceiling', set.ceiling, 2, 500, set.ceiling < 10 ? 0.5 : 5, 'm')}
+      ${num('set.safeDistance', 'Stay clear of people', set.safeDistance, 0.3, 50, 0.1, 'm')}
+      ${forScene(p, S.sceneId).things.some(isPlace) ? num('set.wallDistance', 'Stay clear of walls', set.wallDistance ?? 0.4, 0.1, 5, 0.05, 'm') + '<p class="hint">In a mapped room. An ordinary doorway is 80 to 90 cm wide, so to fly through one this has to be about 20 cm. The map itself is only good to about 20 cm, so treat such a shot as a plan to try by hand, slowly.</p>' : ''}
+      ${num('set.floor', 'Stay above the ground', set.floor, 0.1, 50, 0.1, 'm')}
       ${d.profile === 'indoor' ? '<p class="hint">Indoors, 1 m from people is close. Use a small drone with guards round its propellers, fly slowly, and only near people who know and agree.</p>' : ''}
       <h2 class="sub2">Take-off spot</h2>
-      <p class="hint">The <b>H</b> on the set, ${f1(Math.hypot(padAt.x, padAt.z))} m from the middle. ${p.settings.takeoff ? 'You placed it.' : 'Skycrew keeps it clear of everyone until you place it.'} Click it in the picture and drag its arrows.</p>
-      <div class="pair"><button data-act="pick-pad">Show me</button>${p.settings.takeoff ? '<button data-act="auto-pad">Choose for me</button>' : ''}</div>
+      <p class="hint">The <b>H</b> on the set, ${f1(Math.hypot(padAt.x, padAt.z))} m from the middle. ${set.takeoff ? 'You placed it.' : 'Skycrew keeps it clear of everyone until you place it.'} Click it in the picture and drag its arrows.</p>
+      <div class="pair"><button data-act="pick-pad">Show me</button>${set.takeoff ? '<button data-act="auto-pad">Choose for me</button>' : ''}</div>
       <p class="hint">Starting numbers for a typical drone; change them to match yours. 120 m is a common legal ceiling: check the rules where you fly.</p>
     </details></section>`;
   $('#insp').innerHTML = h;
@@ -493,7 +510,7 @@ function repairTrip(about) {
   if (about === 'pad') {
     const T = findPad(S.project, sh);
     if (!T) return toast('Skycrew found no nearby spot with a clear way for every shot. Try moving the H yourself, or moving the shot.');
-    S.project.settings.takeoff = T; commit();
+    rig().settings.takeoff = T; commit();
     return toast(`The take-off spot is now ${f1(Math.hypot(T.x, T.z))} m from the middle of the set, with a clear way for this shot. Undo takes it back.`);
   }
   sh.roll = { ...sh.roll, [about]: false }; if (!sh.roll.in && !sh.roll.out) delete sh.roll;
@@ -575,9 +592,9 @@ function applyField(f, el) {
     if (!q) return;
     if (name === 'pace') { if (Number(v)) q.pace = Number(v); else delete q.pace; } else if (name === 'wait') { if (v > 0) q.wait = v; else delete q.wait; } else q[name] = v;
   } else if (group === 'drone') {
-    if (name === 'profile') pickDrone(p, v);
-    else { p.drone[name] = v; if (p.drone.focalMax < p.drone.focalMin) p.drone[name === 'focalMin' ? 'focalMax' : 'focalMin'] = v; }
-  } else if (group === 'set') p.settings[name] = v;
+    if (name === 'profile') pickDrone(rig(), v);
+    else { const d = rig().drone; d[name] = v; if (d.focalMax < d.focalMin) d[name === 'focalMin' ? 'focalMax' : 'focalMin'] = v; }
+  } else if (group === 'set') rig().settings[name] = v;
 }
 
 // ---------------------------------------------------------------- timeline
@@ -605,7 +622,7 @@ function drawSpeed() {
   cv.width = Math.max(1, w * dpr); cv.height = Math.max(1, h * dpr);
   const x = cv.getContext('2d');
   x.scale(dpr, dpr);
-  const lim = S.project.drone.maxSpeed, top = Math.max(lim * 1.25, ...samples.map((s) => s.hSpeed));
+  const lim = rig().drone.maxSpeed, top = Math.max(lim * 1.25, ...samples.map((s) => s.hSpeed));
   const Y = (v) => h - 2 - (v / top) * (h - 14);
   x.beginPath(); x.moveTo(0, h);
   for (const s of samples) x.lineTo((s.t / dur) * w, Y(s.hSpeed));
@@ -652,14 +669,14 @@ function addKey() {
 function droneHere() {
   if (S.mode === 'fly' || S.playAll || S.board) return;
   if (S.view !== 'director') return toast("Go to the Director's view first: the drone is put where that view is.");
-  const e = stage.eye(), set = S.project.settings, g = groundAt(e.x, e.z), low = g + set.floor + 0.2, y = clamp(e.y, low, Math.max(low, set.ceiling));
+  const e = stage.eye(), set = rig().settings, g = groundAt(e.x, e.z), low = g + set.floor + 0.2, y = clamp(e.y, low, Math.max(low, set.ceiling));
   let sh = shot();
   if (!sh) { sh = { id: uid(), scene: S.sceneId, name: `Shot ${S.project.shots.length + 1}`, lookAt: null, keys: [] }; S.project.shots.push(sh); S.shotId = sh.id; }
   byHand(sh);
   let i = S.selKey ?? sh.keys.findIndex((q) => Math.abs(q.t - S.t) < 0.05);
   const spot = { x: r2(e.x), y: r2(y), z: r2(e.z), yaw: r2(e.yaw), pitch: r2(Math.max(-90, e.pitch)) };
   if (i >= 0 && sh.keys[i]) Object.assign(sh.keys[i], spot);
-  else { const k = { t: sh.keys.length ? r2(S.t) : 0, focal: r2(sh.keys.length ? currentPose().focal : clamp(24, S.project.drone.focalMin, S.project.drone.focalMax)), ...spot }; sh.keys.push(k); sh.keys.sort((a, b) => a.t - b.t); i = sh.keys.indexOf(k); }
+  else { const k = { t: sh.keys.length ? r2(S.t) : 0, focal: r2(sh.keys.length ? currentPose().focal : clamp(24, rig().drone.focalMin, rig().drone.focalMax)), ...spot }; sh.keys.push(k); sh.keys.sort((a, b) => a.t - b.t); i = sh.keys.indexOf(k); }
   S.selKey = i; S.selThing = null; S.selPad = false; S.t = sh.keys[i].t; commit();
   toast(`The drone is where you were looking from at ${f1(S.t)}s${y !== e.y ? ', brought inside your height limits' : ''}.${sh.keys.length < 2 ? ' Move the view and press ＋ Keyframe, then P, for the next place.' : ''}`);
 }
@@ -763,7 +780,7 @@ function practise(again = false) {
   if (!sh || sh.keys.length < 2) return toast('Choose a shot with a path first: then you can practise flying it.');
   if (S.rec) return toast('Finish the recording first.');
   if (dlg.open) dlg.close();
-  const F = wholeFlight(sh, S.project.things, S.project.drone.maxAccel), a = F.samples[0];
+  const F = wholeFlight(sh, S.project.things, rig().drone.maxAccel), a = F.samples[0];
   FLY.prac = { id, name: sh.name, plan: F.samples, pre: F.pre, dur: shotDuration(sh), at: 0, live: false, flown: [], acc: 0 };
   S.t = 0; FLY.on = false; FLY.t = -F.pre; FLY.count = 3;
   S.flyPose = { x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: a.pitch, focal: a.focal, speed: 0 }; FLY.home = { ...S.flyPose };
@@ -851,10 +868,15 @@ function splitShot() {
 // A real drone's flight log becomes a shot, with the log kept as its original.
 async function importLog(file) {
   try {
-    const log = parseFlightLog(await file.text());
+    const log = parseFlightLog(await file.text()), H = rig().settings.home;
+    if (log.home && scenery(placeOf(S.project, S.sceneId)).real && H.lat != null) { // on a real map the flight goes where it was really flown
+      const K = metresPerDegree(H.lat), dx = (log.home.lon - H.lon) * K.lon, dz = (H.lat - log.home.lat) * K.lat;
+      if (Math.hypot(dx, dz) < 1500) { const up = groundAt(log.samples[0].x + dx, log.samples[0].z + dz); for (const q of log.samples) { q.x = r2(q.x + dx); q.z = r2(q.z + dz); q.y = r2(q.y + up); } log.notes.unshift('it was put where it was flown on this map'); }
+      else log.notes.unshift('it was flown somewhere else than this map, so it starts in the middle of the set');
+    }
     const source = { kind: 'log', name: file.name, rate: 10, samples: log.samples.map((q) => [q.t, q.x, q.y, q.z, q.yaw, q.pitch, q.focal]) };
     const sh = { id: uid(), scene: S.sceneId, name: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Imported flight', lookAt: null, keys: simplify(log.samples, smoothTolerance(5), 60), smooth: 5, source }; // real logs are jittery, so start smoother than a simulator take
-    if (log.home && S.project.settings.home.lat == null) S.project.settings.home = { lat: r6(log.home.lat), lon: r6(log.home.lon) };
+    if (log.home && rig().settings.home.lat == null) rig().settings.home = { lat: r6(log.home.lat), lon: r6(log.home.lon) };
     S.project.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.t = 0; commit();
     toast(`Imported ${f1(log.duration)}s of flight as ${sh.keys.length} knots.${log.notes.length ? ' Note: ' + log.notes.join('; ') + '.' : ''}`);
   } catch (err) { toast(err.message || "Skycrew couldn't read that flight log."); }
@@ -914,6 +936,15 @@ async function addSpace(o) {
   if (o.fresh) {
     const p = emptyProject(); p.name = o.name; p.settings.location = 'plain'; p.settings.time = 13; pickDrone(p, 'indoor'); p.things.push({ ...newThing('person', r2(spot.x * k), r2(spot.z * k), 1), name: 'Hero' });
     loadProject(p, `A new film in ${o.name}. The one you had is under Open.`, true);
+  }
+  if (o.scene) { // a scene of its own, on plain ground, so the rest of the film can be somewhere else
+    const p = S.project, sc = { ...newScene(p.scenes.length + 1, 13), name: o.name }; p.scenes.splice(p.scenes.indexOf(scene()) + 1, 0, sc);
+    // whoever is on set all through the film stays where they are; the lead gets a double who stands in the room
+    const lead = forScene(p, S.sceneId).things.find((t) => t.kind === 'person');
+    for (const t of p.things) if (!t.scenes) t.scenes = p.scenes.filter((q) => q !== sc).map((q) => q.id);
+    if (lead) { const { walk, grow, delay, repeat, smooth, face, y, ...who } = JSON.parse(JSON.stringify(lead)); p.things.push({ ...who, id: uid(), x: r2(spot.x * k), z: r2(spot.z * k), scenes: [sc.id] }); }
+    if (placeOf(p, sc.id) !== 'plain') setPlace(p, sc.id, 'plain');
+    S.sceneId = sc.id; S.shotId = null; S.t = 0; if (!forScene(p, sc.id).things.some(isPlace) && manyPlaces(p)) pickDrone(rig(), 'indoor');
   }
   const t = { id: uid(), kind: 'model', name: o.name, x: 0, z: 0, size: k, turn: 0, model: id, file: o.name + '.glb', dims: { h: d.h, r: d.r }, shape: { ...d.shape, vox: o.vox }, solid: true, look: o.look || 'dressed' };
   if (S.project.scenes.length > 1) t.scenes = [S.sceneId]; // a room belongs to the scene that is open, not to the whole story
@@ -1004,46 +1035,50 @@ async function restore(all) {
   await filmsDialog();
   toast(`${added} film${added === 1 ? '' : 's'} brought back.${same ? ` ${same} ${same === 1 ? 'was' : 'were'} already here, unchanged.` : ''}${bad ? ` ${bad} could not be read.` : ''}`);
 }
-async function saveFilm() {
-  const p = S.project, json = JSON.stringify(p, null, 1), parts = [json.slice(0, json.lastIndexOf('}')).trimEnd()], missing = [];
-  let n = 0, bytes = 0;
-  const song = p.settings.music;
+// The 3D models and the music a film needs, from this browser's storage: [{ id, file, data }] and the names of what is no longer there.
+async function packFiles(p) {
+  const out = [], missing = [], song = p.settings.music;
   for (const id of [...modelIds(p), ...(song ? [song.id] : [])]) {
     const th = p.things.find((t) => t.model === id) || song;
     let buf = loose.get(id);
     try { buf = buf || await modelStore('readonly', (s) => s.get(id)); } catch { /* treated as missing */ }
-    if (!buf) { missing.push(th.file || th.name); continue; }
-    parts.push(`${n++ ? ',' : ',\n "models": {'}\n  ${JSON.stringify(id)}: {"file": ${JSON.stringify(th.file || '')}, "data": "`, bytesToBase64(new Uint8Array(buf)), '"}');
-    bytes += buf.byteLength;
+    if (buf) out.push({ id, file: th.file || '', data: bytesToBase64(new Uint8Array(buf)), bytes: buf.byteLength }); else missing.push(th.file || th.name);
   }
+  return { files: out, missing };
+}
+async function saveFilm() {
+  const p = S.project, json = JSON.stringify(p, null, 1), parts = [json.slice(0, json.lastIndexOf('}')).trimEnd()], song = p.settings.music;
+  const { files, missing } = await packFiles(p), n = files.length, bytes = files.reduce((q, f) => q + f.bytes, 0);
+  files.forEach((f, i) => parts.push(`${i ? ',' : ',\n "models": {'}\n  ${JSON.stringify(f.id)}: {"file": ${JSON.stringify(f.file)}, "data": "`, f.data, '"}'));
   parts.push(n ? '\n }\n}' : '\n}');
   download((p.name.replace(/[^\w\- ]+/g, '').trim() || 'film') + '.skycrew.json', parts);
   KEPT.file = JSON.stringify(p); markFile(KEPT.file);
   toast(`Saved to your Downloads folder${n ? `, with ${[n - (song ? 1 : 0) > 0 ? `${n - (song ? 1 : 0)} 3D model${n - (song ? 1 : 0) > 1 ? 's' : ''}` : '', song ? 'the music' : ''].filter(Boolean).join(' and ')} inside (${f1(bytes / 1048576)} MB)` : ''}.${missing.length ? ` Not included, because the file isn't on this computer: ${missing.join(', ')}.` : ''}`);
 }
 async function openFilm(file) {
-  try {
-    const p = JSON.parse(await file.text()), packed = p.models || {};
-    if (p.format === 'skycrew-films' && Array.isArray(p.films)) return void await restore(p);
-    delete p.models; // the files go to this browser's storage; the film itself stays small
-    if (!validProject(p)) throw new Error('not a Skycrew film');
-    let n = 0, bad = 0;
-    for (const [id, m] of Object.entries(packed)) {
-      try {
-        const buffer = base64ToBytes(m.data).buffer;
-        if (p.settings.music && p.settings.music.id === id) { try { await modelStore('readwrite', (s) => s.put(buffer, id)); } catch { loose.set(id, buffer); } continue; }
-        if (!stage.hasModel(id)) await stage.addModel(id, buffer);
-        asked.add(id); n++;
-        try { await modelStore('readwrite', (s) => s.put(buffer, id)); } catch { loose.set(id, buffer); }
-      } catch { bad++; }
-    }
-    const size = [p.shots.length, p.things.length]; upgrade(p); // mends what a damaged file would break; say so if anything had to go
-    const gone = [[size[0] - p.shots.length, 'shot'], [size[1] - p.things.length, 'thing']].filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}${n > 1 ? 's' : ''}${w === 'thing' ? ' on the set' : ''}`).join(' and ');
-    // an older copy of a film that is on the shelf must not take its place
-    const had = p.id && (p.id === S.project.id ? { json: history[hi] } : await shelf.get(p.id).catch(() => null));
-    if (had && had.json !== JSON.stringify(tidyFilm(upgrade(JSON.parse(JSON.stringify(p)))))) { delete p.id; }
-    loadProject(p, `Opened ${p.name}${n ? ` with ${n} 3D model${n > 1 ? 's' : ''}` : ''}.${bad ? ` ${bad} model${bad > 1 ? 's' : ''} inside it could not be read.` : ''}${gone ? ` The file was damaged: ${gone} could not be read and ${/^1 \w+( on the set)?$/.test(gone) ? 'was' : 'were'} left out.` : ''} The film you had open is under Open.`);
-  } catch { toast("That file isn't a Skycrew film (.skycrew.json)."); }
+  try { await openData(JSON.parse(await file.text())); } catch { toast("That file isn't a Skycrew film (.skycrew.json)."); }
+}
+async function openData(p) {
+  const packed = p.models || {};
+  if (p.format === 'skycrew-films' && Array.isArray(p.films)) return void await restore(p);
+  delete p.models; // the files go to this browser's storage; the film itself stays small
+  if (!validProject(p)) throw new Error('not a Skycrew film');
+  let n = 0, bad = 0;
+  for (const [id, m] of Object.entries(packed)) {
+    try {
+      const buffer = base64ToBytes(m.data).buffer;
+      if (p.settings.music && p.settings.music.id === id) { try { await modelStore('readwrite', (s) => s.put(buffer, id)); } catch { loose.set(id, buffer); } continue; }
+      if (!stage.hasModel(id)) await stage.addModel(id, buffer);
+      asked.add(id); n++;
+      try { await modelStore('readwrite', (s) => s.put(buffer, id)); } catch { loose.set(id, buffer); }
+    } catch { bad++; }
+  }
+  const size = [p.shots.length, p.things.length]; upgrade(p); // mends what a damaged file would break; say so if anything had to go
+  const gone = [[size[0] - p.shots.length, 'shot'], [size[1] - p.things.length, 'thing']].filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}${n > 1 ? 's' : ''}${w === 'thing' ? ' on the set' : ''}`).join(' and ');
+  // an older copy of a film that is on the shelf must not take its place
+  const had = p.id && (p.id === S.project.id ? { json: history[hi] } : await shelf.get(p.id).catch(() => null));
+  if (had && had.json !== JSON.stringify(tidyFilm(upgrade(JSON.parse(JSON.stringify(p)))))) { delete p.id; }
+  loadProject(p, `Opened ${p.name}${n ? ` with ${n} 3D model${n > 1 ? 's' : ''}` : ''}.${bad ? ` ${bad} model${bad > 1 ? 's' : ''} inside it could not be read.` : ''}${gone ? ` The file was damaged: ${gone} could not be read and ${/^1 \w+( on the set)?$/.test(gone) ? 'was' : 'were'} left out.` : ''} The film you had open is under Open.`);
 }
 
 function download(name, data) { // text, a list of text pieces, or a Blob
@@ -1109,7 +1144,7 @@ function presetDialog(pid = 'orbit', P = null) {
   const firstPerson = things.find((t) => t.kind === 'person') || things[0];
   const target = things.some((t) => t.id === dlg.dataset.target) ? dlg.dataset.target : firstPerson ? firstPerson.id : '';
   const room = roomOf(things, thing(target), clockOf(shot())), fit = !P && room ? fitMove(S.project, S.sceneId, pid, target, clockOf(shot())) : null, vals = P || (fit ? fit.P : defaults(preset)), params = paramsFor(preset, room);
-  const noZoom = preset.needsZoom && S.project.drone.focalMin === S.project.drone.focalMax;
+  const noZoom = preset.needsZoom && rig().drone.focalMin === rig().drone.focalMax;
   openDialog(`<h1>New shot</h1><p class="sub">Pick a camera move. You can reshape every part of it afterwards.</p>
     <div class="gallery">${PRESETS.map((p) => `<button class="tile ${p.id === pid ? 'on' : ''}" data-preset="${p.id}"><span class="glyph">${p.icon}</span><b>${p.name}</b></button>`).join('')}</div>
     <p class="blurb">${preset.blurb}</p>
@@ -1119,9 +1154,9 @@ function presetDialog(pid = 'orbit', P = null) {
       ${params.map((p) => row(p.label, `<input type="range" data-p="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}"><output>${p.compass ? compassName(vals[p.key]) : vals[p.key] + ' ' + p.unit}</output>`)).join('')}
     </div>
     ${room ? `<p class="hint">${esc(thing(target).name)} is in ${esc(room.name)}, so the move is sized to fit the room.${fit && !fit.clean ? ' There is not enough space for all of it: try another spot for them, or a shorter move.' : ''}</p>` : ''}
-    ${room && S.project.drone.profile !== 'indoor' ? `<p class="warn">Your drone is set up for outdoors: it keeps ${f1(S.project.settings.safeDistance)} m from people, which few rooms have space for. <button class="mini" data-indoors="${pid}">Set up for indoors</button></p>` : ''}
+    ${room && rig().drone.profile !== 'indoor' ? `<p class="warn">Your drone is set up for outdoors: it keeps ${f1(rig().settings.safeDistance)} m from people, which few rooms have space for. <button class="mini" data-indoors="${pid}">Set up for indoors</button></p>` : ''}
     ${noZoom ? '<p class="warn">Your drone has a fixed lens, so this move will not zoom. Pick a zoom drone in the Drone panel first.</p>' : ''}
-    <div class="buttons"><button data-blank>Start from scratch instead</button><button data-log title="A CSV flight log from a real drone">Import a flight log…</button><button data-clip-file title="Work out how the camera moved in a video, and bring that move in as a shot">Import a movie clip…</button><span class="grow"></span><button class="primary" data-create="${pid}">Create shot</button></div>`, 'roomy');
+    <div class="buttons"><button data-blank>Start from scratch instead</button><button data-log title="A flight log from a real drone, or a track: CSV, TXT, SRT, GPX, KML or JSON">Import a flight log…</button><button data-clip-file title="Work out how the camera moved in a video, and bring that move in as a shot">Import a movie clip…</button><span class="grow"></span><button class="primary" data-create="${pid}">Create shot</button></div>`, 'roomy');
   previewMove();
 }
 // The move in the New shot dialog, playing round and round at ten pictures a second while the dialog is open.
@@ -1129,7 +1164,7 @@ let PV = null;
 function previewMove() {
   const tile = $('.tile.on', dlg), cv = $('#pv'); if (!tile || !cv) return;
   const P = {}; for (const el of dlg.querySelectorAll('[data-p]')) P[el.dataset.p] = Number(el.value);
-  const clock = clockOf(shot()), made = buildMove(S.project, { id: tile.dataset.preset, P, target: $('#p-target').value || null }, clock);
+  const clock = clockOf(shot()), made = buildMove(atPlace(S.project, S.sceneId), { id: tile.dataset.preset, P, target: $('#p-target').value || null }, clock);
   if (!made) return;
   const sh = { ...made, clock, scene: S.sceneId, name: '' }, samples = sampleShot(sh, S.project.things), bad = checkShot(samples, forScene(S.project, S.sceneId));
   $('#pv-map').innerHTML = planSVG(S.project, sh, samples, 200);
@@ -1155,14 +1190,14 @@ dlg.addEventListener('change', (e) => {
   if (e.target.dataset.home) {
     const v = e.target.value.trim() === '' ? null : Number(e.target.value);
     const top = e.target.dataset.home === 'lat' ? 90 : 180;
-    S.project.settings.home[e.target.dataset.home] = Number.isFinite(v) ? clamp(v, -top, top) : null;
+    rig().settings.home[e.target.dataset.home] = Number.isFinite(v) ? clamp(v, -top, top) : null;
     commit(); exportDialog();
   }
 });
 dlg.addEventListener('click', (e) => {
   const tile = e.target.closest('[data-preset]'), create = e.target.closest('[data-create]'), run = e.target.closest('[data-run]');
   if (tile) return presetDialog(tile.dataset.preset);
-  const indoors = e.target.closest('[data-indoors]'); if (indoors) { pickDrone(S.project, 'indoor'); commit(); return presetDialog(indoors.dataset.indoors); }
+  const indoors = e.target.closest('[data-indoors]'); if (indoors) { pickDrone(rig(), 'indoor'); commit(); return presetDialog(indoors.dataset.indoors); }
   if (e.target.closest('[data-copy]')) { const box = $('#speed-line'); box.select(); (navigator.clipboard ? navigator.clipboard.writeText(box.value) : Promise.reject()).then(() => toast('Copied.'), () => toast('Select the line and press Ctrl+C.')); return; }
   if (e.target.closest('[data-tovideo]')) return videoDialog();
   if (e.target.closest('button[data-video]')) { const a = [$('#v-scope').value, Number($('#v-size').value), $('#v-type').value]; dlg.close(); startVideo(...a); return; }
@@ -1192,7 +1227,7 @@ dlg.addEventListener('click', (e) => {
   }
 });
 function exportDialog() {
-  const p = S.project, sh = shot(), home = p.settings.home;
+  const p = S.project, sh = shot(), home = rig().settings.home;
   const total = p.shots.reduce((n, s) => n + toFix(s.id), 0);
   openDialog(`<h1>Export</h1><p class="sub">A video to watch and share, or files for flying it.</p>
     <h2>To watch</h2><div class="adapter"><div><b>Video of the film</b><p>A video file (MP4 where your browser can make one), with the fades and titles. For sharing, or for your editing program.</p><small>The whole film, or this shot only</small></div><button class="primary" data-tovideo>Save as video…</button></div>
@@ -1201,9 +1236,9 @@ function exportDialog() {
     ${p.shots.some((s) => deepOf(s.id).trip.indoors) ? '<p class="warn"><b>Some shots are indoors.</b> Satellite positioning does not work under a roof, so do not fly these files there. Fly by hand, slowly, with someone watching the drone: the shot sheet below is made for that.</p>' : ''}
     <div class="adapters">${ADAPTERS.map((a) => `<div class="adapter"><div><b>${a.name}</b>${a.experimental ? '<span class="tag">experimental</span>' : ''}
       <p>${a.blurb}</p><small>${a.scope === 'film' ? `All ${p.shots.length} shots in one file` : `This shot only: ${sh ? esc(sh.name) : 'none selected'}`}</small>${a.warn && sh ? `<p class="warn">${esc(a.warn(p, sh))}</p>` : ''}</div>
-      <button class="primary" data-run="${a.id}" ${canRun(a, p) ? '' : 'disabled title="Needs the take-off point below"'}>Download</button>${canRun(a, p) ? '' : '<small class="need">Fill in the take-off point below first</small>'}</div>`).join('')}</div>
+      <button class="primary" data-run="${a.id}" ${canRun(a, p, sh) ? '' : 'disabled title="Needs the take-off point below"'}>Download</button>${canRun(a, p, sh) ? '' : '<small class="need">Fill in the take-off point below first</small>'}</div>`).join('')}</div>
     <div class="adapter"><div><b>Shot sheet to print</b><p>For flying by hand: pictures, a plan from above, and where the drone is every few seconds, shot by shot.</p><small>All ${p.shots.length} shots</small></div><button class="primary" data-sheet>Make it</button></div>
-    <div class="form"><h2>Where your set is</h2>
+    <div class="form"><h2>Where your set is</h2>${manyPlaces(p) ? `<p class="hint">Your film is in several places. This is for <b>${esc(scenery(placeOf(p, S.sceneId)).L.name)}</b>, where the open scene is.</p>` : ''}
       <p class="hint">The middle of your set on the map. The drone takes off from the H on the set, ${f1(Math.hypot(padAt.x, padAt.z))} m from there (drag it in the picture; more under Drone). Only needed for MAVLink files. Find it by right-clicking the spot in a maps app.</p>
       ${row('Latitude', `<input type="number" step="any" data-home="lat" value="${home.lat ?? ''}" placeholder="for example 40.4168">`)}
       ${row('Longitude', `<input type="number" step="any" data-home="lon" value="${home.lon ?? ''}" placeholder="for example -3.7038">`)}</div>
@@ -1458,7 +1493,7 @@ async function makeSheet() {
     if (!dlg.open || !$('#sheet-say')) break; // closed while the pictures were being taken
     $('#sheet-say').textContent = `Taking the pictures… ${items.length + 1} of ${shots.length}`;
     const { samples, issues } = derived.get(sh.id), deep = deepOf(sh.id), pics = [], time = hourAt(p, sh, shotDuration(sh) / 2);
-    stage.setScene(sh.scene); if (look !== time) { look = time; stage.setTime(time, false); }
+    stage.setScene(sh.scene); { const now = placeOf(p, sh.scene) + time; if (look !== now) { look = now; stage.setTime(time, false); } }
     for (const f of [0, 0.5, 1]) {
       const cv = document.createElement('canvas'), t = shotDuration(sh) * f; cv.width = a >= 1 ? 420 : Math.round(420 * a); cv.height = a >= 1 ? Math.round(420 / a) : 420;
       await new Promise((done) => { stage.snapshot(cv, poseAt(sh, t, p.things), a, t + clockOf(sh), done); setTimeout(done, 8000); });
@@ -1586,7 +1621,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) feel.
 window.addEventListener('pagehide', () => feel.release());
 const EDGE = { lens: 0, low: false };
 function feelEdges(inp) { // a small knock when the lens reaches its end or the drone comes down to the ground
-  const q = S.flyPose, d = S.project.drone, lens = inp.zoom > 0 && q.focal >= d.focalMax ? 1 : inp.zoom < 0 && q.focal <= d.focalMin ? -1 : 0, low = q.y <= groundAt(q.x, q.z) + 0.31;
+  const q = S.flyPose, d = rig().drone, lens = inp.zoom > 0 && q.focal >= d.focalMax ? 1 : inp.zoom < 0 && q.focal <= d.focalMin ? -1 : 0, low = q.y <= groundAt(q.x, q.z) + 0.31;
   if (lens && lens !== EDGE.lens) rumble('stop', PAD.rumbleLevel);
   if (low && !EDGE.low) rumble('ground', PAD.rumbleLevel);
   EDGE.lens = lens; EDGE.low = low;
@@ -1691,11 +1726,26 @@ function renderTabs() {
 }
 const fmtClock = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
 function addScene() {
-  const p = S.project, sc = newScene(p.scenes.length + 1, scene().time);
+  const p = S.project, sc = newScene(p.scenes.length + 1, scene().time); if (scene().location) sc.location = scene().location;
   p.scenes.splice(p.scenes.indexOf(scene()) + 1, 0, sc);
   S.sceneId = sc.id; S.shotId = null; S.selKey = null; S.t = 0; S.playAll = false;
-  commit(); toast(`${sc.name} added. It starts with the same light as the scene before; change it in the Scene panel.`);
+  commit(); toast(`${sc.name} added. It starts at the same place, in the same light, as the scene before; change them in the Scene panel.`);
 }
+// Moves the open scene, or the whole film, to another place.
+const mapImport = createMapImport({ dlg: $('#dlg'), openDialog: (html) => openDialog(html), esc, use: (d, all) => {
+  const p = S.project, id = 'map-' + uid(); p.maps = { ...(p.maps || {}), [id]: d }; knowMaps(p); goPlace(id, all);
+  const y = groundAt(0, 0); stage.goTo({ p: [70, y + 60, 110], t: [0, y + 2, 0] });
+} });
+function goPlace(loc, all = false) {
+  if (loc === '+map') { renderScene(); return mapImport.open(); }
+  const p = S.project, sc = scene(), alone = p.scenes.length === 1, stayed = setPlace(p, all ? null : sc.id, loc);
+  if (!all && Math.abs(sc.time - scenery(loc).L.time) > 0 && (alone || !sceneShots(p, sc.id).length)) sc.time = scenery(loc).L.time; // each place has a light that suits it
+  S.selPad = false; lastLook = ''; commit();
+  if (loc === 'plain') lookAtPlace();
+  const name = scenery(loc).L.name;
+  toast(`${all || alone ? 'The film' : sc.name} is now at ${name}.${stayed.length ? ` ${stayed.join(' and ')} stayed behind in the other scenes.` : ''}${manyPlaces(p) ? ' Each place has its own drone settings and take-off spot, in the Drone panel.' : ''}`);
+}
+$('#scene').addEventListener('click', (e) => { if (e.target.id === 'loc-all') goPlace(placeOf(S.project, S.sceneId), true); });
 function setBoard(on) {
   S.board = on; S.playing = false; S.playAll = false;
   if (on && S.mode === 'fly') setMode('plan');
@@ -1713,9 +1763,9 @@ $('#tabs').onclick = (e) => {
 const thumbs = new Map(); // shot id -> { key, canvas }: a small picture from the drone camera, redrawn only when the shot changes
 let thumbQueue = [], thumbLook = null;
 const THUMB_W = 256;
-function thumbKey(sh, setKey) { return JSON.stringify([sh.keys, sh.lookAt, sh.place, sh.roll, sh.flow, sh.clock, sceneOf(S.project, sh).time]) + setKey; }
+function thumbKey(sh, setKey) { return JSON.stringify([sh.keys, sh.lookAt, sh.place, sh.roll, sh.flow, sh.clock, sceneOf(S.project, sh).time, placeOf(S.project, sh.scene)]) + setKey; }
 function renderFilm() {
-  const p = S.project, a = aspectOf(p), setKey = JSON.stringify([p.things, p.settings.location, p.settings.aspect]);
+  const p = S.project, a = aspectOf(p), setKey = JSON.stringify([p.things, p.settings.aspect]);
   const th = Math.round(THUMB_W / Math.max(a, 0.8)), end = endingOf(p);
   const chip = (id, tr, where) => `<button class="tr ${tr.kind}" data-tr="${id}" title="Change this transition"><span>${TRANSITIONS[tr.kind].icon}</span>${transitionLabel(tr, where)}</button>`;
   let n = 0;
@@ -1758,7 +1808,7 @@ function makeThumb() {
   if (sh && cv && sh.keys.length) {
     const t = shotDuration(sh) * 0.45, time = hourAt(p, sh, t);
     stage.setScene(sh.scene);
-    if (thumbLook !== time) { thumbLook = time; stage.setTime(time, false); }
+    { const now = placeOf(p, sh.scene) + time; if (thumbLook !== now) { thumbLook = now; stage.setTime(time, false); } }
     stage.setPose(poseAt(sh, t, p.things), p, null, aspectOf(p), t + clockOf(sh));
     const keep = document.createElement('canvas');
     keep.width = cv.width; keep.height = cv.height;
@@ -1936,18 +1986,17 @@ let melting = ''; // the shot whose people are being faded in by the stage itsel
 function melt(pose) {
   const p = S.project, sh = shot(), tr = sh && intoOf(p, sh), i = p.shots.indexOf(sh), was = p.shots[i - 1];
   if (!was || !was.keys.length || tr.kind !== 'dissolve' || S.t >= tr.time || (S.video && S.video.scope === 'scene' && was.scene !== sh.scene)) /* a scene on its own does not melt out of another */ { stage.fuse(null); melting = ''; return; }
-  const dur = shotDuration(was), h = 0.05, one = joined(was, sh);
+  const dur = shotDuration(was), h = 0.05, one = joined(was, sh) && placeOf(p, was.scene) === placeOf(p, sh.scene);
   // one unbroken move at one moment of the story, in one light: only the people change, which is far less to draw
-  if (one && was.scene !== sh.scene && Math.abs(dur + clockOf(was) - clockOf(sh)) < 0.02 && Math.abs(hourAt(p, was, dur) - hourAt(p, sh, 0)) < 0.02) { melting = sh.id; stage.setScene(sh.scene); return stage.fuse(was.scene, S.t / tr.time); }
-  stage.fuse(null); melting = '';
+  if (one && was.scene !== sh.scene && placeOf(p, was.scene) === placeOf(p, sh.scene) && Math.abs(dur + clockOf(was) - clockOf(sh)) < 0.02 && Math.abs(hourAt(p, was, dur) - hourAt(p, sh, 0)) < 0.02) { melting = sh.id; stage.setScene(sh.scene); return stage.fuse(was.scene, S.t / tr.time); }
+  stage.fuse(null); melting = ''; stage.setScene(was.scene); // first of all: where the camera looks depends on the ground under whoever it is kept on
   let q = pose;
   if (!one) {
     q = poseAt(was, dur, p.things);
     if (was.roll && was.roll.out && dur > h) { const b = poseAt(was, dur - h, p.things), k = S.t / h; q = { ...q, x: q.x + (q.x - b.x) * k, y: q.y + (q.y - b.y) * k, z: q.z + (q.z - b.z) * k, yaw: q.yaw + (((q.yaw - b.yaw + 540) % 360) - 180) * k }; }
   }
-  const hour = hourAt(p, was, dur), now = hourAt(p, sh, S.t), other = Math.abs(hour - now) > 0.3;
+  const hour = hourAt(p, was, dur), now = hourAt(p, sh, S.t), other = Math.abs(hour - now) > 0.3 || placeOf(p, was.scene) !== placeOf(p, sh.scene);
   if (other) stage.setTime(hour, false);
-  stage.setScene(was.scene);
   stage.setPose(q, p, null, aspectOf(p), dur + S.t + clockOf(was));
   stage.echo(S.video ? S.video.ghost : $('#ghost'));
   if (S.video) S.video.ghostFor = sh.id;
@@ -1968,7 +2017,7 @@ function frame(now) {
   if (S.video && S.video.steady) return requestAnimationFrame(frame); // the video is being drawn picture by picture: see steadyVideo
   if (S.mode === 'fly') {
     const inp = fly.read();
-    if (fly.step(S.flyPose, inp, dt, S.project.drone, groundAt(S.flyPose.x, S.flyPose.z)) || S.rec) S.poseDirty = true;
+    if (fly.step(S.flyPose, inp, dt, droneOf(S.project, S.sceneId), groundAt(S.flyPose.x, S.flyPose.z)) || S.rec) S.poseDirty = true;
     if (inp.pad !== padSeen) { padSeen = inp.pad; $('#pad-status').textContent = inp.pad ? '🎮 Controller connected' : 'No controller found: keyboard works too'; renderChrome(); }
     if (inp.pressed.key && !FLY.prac) { addKey(); if (PAD.rumble) rumble('key', PAD.rumbleLevel); }
     if (inp.pad && PAD.rumble) feelEdges(inp);
@@ -1994,7 +2043,7 @@ function frame(now) {
     }
   } else fly.still();
   if (PV) previewTick(dt);
-  if (feel.state === 'on') feel.set(feelFor(!PAD.triggers || S.playAll || S.video || dlg.open || S.board ? 'off' : S.mode === 'fly' ? 'fly' : 'off', S.flyPose ? S.flyPose.focal : 24, S.project.drone));
+  if (feel.state === 'on') feel.set(feelFor(!PAD.triggers || S.playAll || S.video || dlg.open || S.board ? 'off' : S.mode === 'fly' ? 'fly' : 'off', S.flyPose ? S.flyPose.focal : 24, droneOf(S.project, S.sceneId)));
   if (padLive) padLiveTick();
   if (S.mode !== 'fly' && S.playing) {
     const sh = shot(), dur = shotDuration(sh || { keys: [] });
@@ -2051,7 +2100,7 @@ const stage = createStage($('#stage'), {
     renderInspector(); renderThings(); light(); renderChrome();
   },
   onWalkMoved(id, i, pos, up) { const t = thing(id), w = t.walk[i]; w.x = r2(pos.x); w.z = r2(pos.z); if (KINDS[t.kind].air) w.y = r2(Math.max(0, up)); light(true); },
-  onPadMoved(pos) { S.project.settings.takeoff = { x: r2(pos.x), z: r2(pos.z) }; padAt = takeoffOf(S.project); },
+  onPadMoved(pos) { rig().settings.takeoff = { x: r2(pos.x), z: r2(pos.z) }; pads.clear(); padAt = padHere(); },
   onKeyMoved(i, pos) {
     byHand(shot());
     const k = shot().keys[i];
@@ -2080,9 +2129,9 @@ const stage = createStage($('#stage'), {
 stage.setOverlays($('#pip'), $('#frame'));
 // A new shot, straight through a doorway someone clicked (roomtools.js), starting on the side they looked from.
 function doorShot(room, wall, door, eye) {
-  const d = S.project.drone, m = throughDoor(forScene(S.project, S.sceneId).things, room, wall, door, eye[0], eye[2], clamp(24, d.focalMin, d.focalMax), Math.min(0.6, d.maxSpeed), S.project.settings.safeDistance), sh = { id: uid(), scene: S.sceneId, name: 'Through the doorway', door: true, lookAt: null, flow: { in: 1, out: 1 }, keys: m.keys };
+  const d = rig().drone, m = throughDoor(forScene(S.project, S.sceneId).things, room, wall, door, eye[0], eye[2], clamp(24, d.focalMin, d.focalMax), Math.min(0.6, d.maxSpeed), rig().settings.safeDistance), sh = { id: uid(), scene: S.sceneId, name: 'Through the doorway', door: true, lookAt: null, flow: { in: 1, out: 1 }, keys: m.keys };
   S.project.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.selThing = null; S.t = 0; commit(); S.playing = true; renderChrome();
-  const cm = Math.round(m.wide * 100), keep = Math.round((S.project.settings.wallDistance ?? 0.4) * 100);
+  const cm = Math.round(m.wide * 100), keep = Math.round((rig().settings.wallDistance ?? 0.4) * 100);
   toast(!m.seen ? 'Made. The video never showed the far side of this doorway, so the shot stops just beyond it.' : derived.get(sh.id).issues.some((q) => q.kind === 'hit') ? `Made. The doorway is about ${cm} cm wide and your drone keeps ${keep} cm from walls, so the flight check objects. "Stay clear of walls" is in the Drone panel.` : 'Made: straight through the middle of the doorway.');
 }
 const tools = createTools({ pass: doorShot, S, stage, thing, commit, redraw: () => syncStage(), inspect: () => renderInspector(), toast, esc, director: () => { if (S.view !== 'director') setView('director'); }, carry, settle: () => setDown(S.project, CARGO) });
@@ -2347,7 +2396,7 @@ $('#scene').addEventListener('change', (e) => {
   if (e.target.id === 'wind') { WIND.on = e.target.checked; try { localStorage.setItem('skycrew-wind', WIND.on ? 'on' : 'off'); } catch { /* still works */ } stage.setWind(WIND.on); return; }
   if (e.target.id === 'scene-name') scene().name = e.target.value.trim() || 'Scene';
   if (e.target.id === 'scene-title') scene().title = e.target.checked;
-  if (e.target.id === 'loc') { S.project.settings.location = e.target.value; if (S.project.scenes.length === 1) scene().time = LOCATIONS[e.target.value].time; } // each place has a light that suits it
+  if (e.target.id === 'loc') return goPlace(e.target.value);
   commit();
 });
 $('#scene').addEventListener('click', (e) => { if (e.target.id === 'speed') speedDialog(); });
@@ -2451,17 +2500,17 @@ right.addEventListener('click', (e) => {
   if (a_ === 'relive') { const sh = shot(); sh.live = sh.was; delete sh.was; S.selKey = null; commit(); toast('The move is worked out again, and keeps itself up to date.'); }
   if (a_ === 'shape') { byHand(shot()); commit(); }
   if (a_ === 'pick-pad') { S.selPad = true; S.selThing = null; S.selKey = null; if (S.view !== 'director') setView('director'); if (NEAR.on) toggleNear(); stage.stayNear(padAt.x, padAt.y, padAt.z, 22); renderInspector(); renderThings(); syncStage(); }
-  if (a_ === 'auto-pad') { delete S.project.settings.takeoff; commit(); }
+  if (a_ === 'auto-pad') { delete rig().settings.takeoff; commit(); }
   if (act && act.dataset.act === 'del-key') delKey();
   if (act && act.dataset.act === 'split') splitShot();
-  if (act && act.dataset.act === 'lens') { for (const q of shot().keys) q.focal = clamp(q.focal, S.project.drone.focalMin, S.project.drone.focalMax); commit(); return; }
+  if (act && act.dataset.act === 'lens') { for (const q of shot().keys) q.focal = clamp(q.focal, rig().drone.focalMin, rig().drone.focalMax); commit(); return; }
   if (act && act.dataset.act === 'fly-again') { const q = sourceSamples(shot())[0]; seek(0); setMode('fly'); Object.assign(S.flyPose, q, { speed: 0 }); delete S.flyPose.t; FLY.home = { ...S.flyPose }; S.poseDirty = true; return toggleRecord(); }
   const turn = e.target.closest('[data-turn]'), lift = e.target.closest('[data-lift]');
   if (turn) { wholeShot({ turn: Number(turn.dataset.turn) }); return commit(); }
   if (lift) { wholeShot({ dy: Number(lift.dataset.lift) }); return commit(); }
   if (act && act.dataset.act === 'whole-shot') { S.selKey = null; S.selThing = null; S.selWalk = null; S.selPad = false; S.selShot = S.shotId; S.playing = false; if (S.view !== 'director') setView('director'); renderInspector(); renderThings(); right.querySelector('.ptbox')?.scrollIntoView({ block: 'nearest' }); return light(); }
   if (act && act.dataset.act === 'shot-done') { S.selShot = null; renderInspector(); return light(); }
-  const tb = e.target.closest('button[data-tool], button[data-tool-do]'); if (tb) { if (S.draw) drawRoute(false); if (tools.act(tb) === 'indoors') { pickDrone(S.project, 'indoor'); commit(); toast('The drone is now a small, slow one that keeps 1 m from people. Change any of it in the Drone panel.'); } return; }
+  const tb = e.target.closest('button[data-tool], button[data-tool-do]'); if (tb) { if (S.draw) drawRoute(false); if (tools.act(tb) === 'indoors') { pickDrone(rig(), 'indoor'); commit(); toast('The drone is now a small, slow one that keeps 1 m from people. Change any of it in the Drone panel.'); } return; }
   if (act && act.dataset.act === 'draw-walk') return drawRoute(!S.draw);
   if (act && act.dataset.act === 'dup-thing') return dupThing();
   if (act && act.dataset.act === 'relink') { S.relink = S.selThing; $('#modelfile').click(); }
@@ -2552,6 +2601,56 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('resize', () => { drawSpeed(); stage.invalidate(); });
 
+// ---------------------------------------------------------------- an AI agent working along (agentlink.js, tools/mcp.mjs)
+
+const AGENT = { link: null };
+const jpeg = (cv) => cv.toDataURL('image/jpeg', 0.85).split(',')[1];
+async function agentDoes(tool, a) {
+  if (S.video) throw new Error('A video is being made. Wait until it is ready.');
+  if (S.mode === 'fly' || S.rec) throw new Error('The person is flying right now. Wait until they are back in Plan.');
+  if (nudgeTimer) { clearTimeout(nudgeTimer); nudgeTimer = 0; commit(); } // what the person was doing by hand is finished first
+  if (tool === 'pack') { const { files, missing } = await packFiles(S.project); return { film: S.project, models: Object.fromEntries(files.map((f) => [f.id, { file: f.file, data: f.data }])), missing }; }
+  if (tool === 'load') { if (!validProject(a.film)) throw new Error('That is not a Skycrew film.'); await openData({ ...a.film, models: a.models }); return { say: `“${S.project.name}” is open.` }; }
+  if (tool === 'undo') { if (hi <= 0) return { say: 'There is nothing to undo.' }; travel(-1); return { say: 'The last change is taken back.' }; }
+  if (tool === 'play') {
+    if (a.what === 'stop') { S.playing = false; S.playAll = false; full(); return { say: 'It has stopped.' }; }
+    const sh = a.shot ? whichShot(a.shot) : a.what === 'film' ? S.project.shots[0] : shot(); if (!sh) throw new Error('There is no shot to play.');
+    if (a.what === 'shot') { gotoShot(sh.id); S.playing = true; renderChrome(); } else playFrom(sh, a.what);
+    return { say: `Playing ${a.what === 'film' ? 'the film' : a.what === 'scene' ? 'the scene' : sh.name}${document.hidden ? '. The Skycrew window is hidden, so it will play when it is looked at' : ''}.` };
+  }
+  if (tool === 'look') return agentLooks(a);
+  const r = tool === 'map' ? useMap(S.project, a.scene, a.data) : runTool(S.project, tool, a), f = r.focus || {};
+  if (r.fresh) loadProject(r.project, r.say, true);
+  else if (r.changed) {
+    S.project = knowMaps(r.project); S.playing = false; S.playAll = false; S.selKey = null; if (f.shot) { S.shotId = f.shot; S.t = 0; } else if (f.scene) { S.shotId = null; S.sceneId = f.scene; }
+    if (f.thing) { S.selThing = f.thing; S.selWalk = null; } if (tool === 'map') lastLook = '';
+    fixSelection(); commit();
+  }
+  return { say: r.say, data: r.data };
+}
+function whichShot(q) { const all = S.project.shots, low = String(q).trim().toLowerCase(), sh = all.find((s) => s.id === q) || all.find((s) => s.name.trim().toLowerCase() === low); if (!sh) throw new Error(`There is no shot “${q}”.`); return sh; }
+// A picture for the agent. It is drawn at once, so it also works while the window is behind another one.
+function agentLooks({ shot: q, time, view = 'drone', from }) {
+  const sh = q ? whichShot(q) : shot(); if (!sh || !sh.keys.length) throw new Error('There is no shot to look at yet.');
+  if (S.shotId !== sh.id || S.playAll || S.board) gotoShot(sh.id);
+  S.playing = false; S.t = clamp(time ?? shotDuration(sh) / 2, 0, shotDuration(sh)); S.poseDirty = true;
+  const now = S.view, spot = stage.viewpoint(), set = view === 'set', cv = document.createElement('canvas');
+  if (set) {
+    const P = D().samples, mid = (k) => (Math.min(...P.map((s) => s[k])) + Math.max(...P.map((s) => s[k]))) / 2, x = mid('x'), y = mid('y'), z = mid('z'), far = Math.max(14, ...P.map((s) => Math.hypot(s.x - x, s.y - y, s.z - z))) * 1.7;
+    stage.goTo({ p: from || [x + far * 0.75, Math.max(y + far * 0.6, groundAt(x + far * 0.75, z + far) + 2), z + far * 0.85], t: [x, Math.max(groundAt(x, z), y * 0.5), z] });
+  }
+  if (now !== (set ? 'director' : 'drone')) { S.view = set ? 'director' : 'drone'; stage.setView(S.view); }
+  try {
+    syncStage(); const hour = hourAt(S.project, sh, S.t); stage.setTime(hour, true); lastHour = null; lastLook = '';
+    stage.setPose(currentPose(), S.project, sh, aspectOf(S.project), storyNow());
+    cv.width = 1024; cv.height = Math.round(1024 / aspectOf(S.project)); if (cv.height > 1024) { cv.width = Math.round(1024 * aspectOf(S.project)); cv.height = 1024; }
+    if (!stage.grab(cv)) throw new Error('The picture could not be drawn.');
+    if (!set) { const all = document.createElement('canvas'); stage.echo(all); cv.getContext('2d').drawImage(all, 0, 0, cv.width, cv.height); } // the drone's picture alone, without the small view in its corner
+    else { const k = Math.min(1, 1280 / stage.canvas.width); cv.width = Math.round(stage.canvas.width * k); cv.height = Math.round(stage.canvas.height * k); cv.getContext('2d').drawImage(stage.canvas, 0, 0, cv.width, cv.height); }
+  } finally { if (S.view !== now) { S.view = now; stage.setView(now); } if (set) stage.goTo(spot); syncStage(); renderChrome(); }
+  return { say: `${sh.name} at ${f1(S.t)} s, ${set ? 'the set from outside, with the flight path. North is away from the camera unless you chose where to look from' : 'through the drone\'s camera'}.`, picture: jpeg(cv) };
+}
+
 // ---------------------------------------------------------------- start
 
 let saved = null;
@@ -2563,13 +2662,13 @@ if (localStorage.getItem(SEEN) !== SEEN_NOW) {
   if (validProject(saved)) {
     const own = !looksLikeOldDemo(saved) && saved.name !== demoFilm().name;
     if (own || !localStorage.getItem(EARLIER)) { try { localStorage.setItem(EARLIER, JSON.stringify(saved)); } catch { /* no room for the copy */ } }
-    welcome = own ? `The example film is open. Your film “${saved.name || 'Untitled'}” is kept: press Open to get it back.` : 'The example film is now a short story. Press ▶ Film at the bottom.';
+    welcome = own ? `The example film is open. Your film “${saved.name || 'Untitled'}” is kept: press Open to get it back.` : 'The example film is a new one. Press ▶ Film at the bottom.';
   }
   saved = null;
   try { localStorage.setItem(SEEN, SEEN_NOW); } catch { /* private window: it will simply open the example again */ }
 }
 const mine = validProject(saved);
-S.project = tidyFilm(mine ? upgrade(saved) : demoFilm());
+S.project = knowMaps(tidyFilm(mine ? upgrade(saved) : EXAMPLES[0].make())); // the first example of the gallery is the one a new browser opens with
 if (!S.project.id) S.project.id = uid() + uid();
 try { if (!mine) localStorage.setItem(FRESH, S.project.id); if (localStorage.getItem(FRESH) === S.project.id) SHELF.born = JSON.stringify(S.project); } catch { /* it simply goes on the shelf */ }
 fixSelection();
@@ -2584,6 +2683,7 @@ if (welcome) toast(welcome);
 renderSpots();
 try { if (localStorage.getItem('skycrew-tour') !== 'seen' && !navigator.webdriver) setTimeout(() => tour(0), 900); } catch { /* no tour */ }
 stage.setWind(WIND.on);
-if (S.project.settings.location === 'plain') lookAtPlace();
-window.skycrew = { tools, feel, droneHere, makeSheet, importMusic, musicDialog, addMark, padDialog, deepOf, TUNE, S, stage, derived, fly, PAD, importLog, clipImport, spaceImport, addSpace, addClipShot, importModel, saveFilm, openFilm, startVideo, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
+if (placeOf(S.project, S.sceneId) === 'plain') lookAtPlace();
+window.skycrew = { agentDoes, tools, feel, droneHere, makeSheet, importMusic, musicDialog, addMark, padDialog, deepOf, TUNE, S, stage, derived, fly, PAD, importLog, clipImport, spaceImport, addSpace, addClipShot, importModel, saveFilm, openFilm, startVideo, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
+AGENT.link = startAgentLink({ bar: $('#agent'), does: agentDoes, toast });
 requestAnimationFrame(frame);

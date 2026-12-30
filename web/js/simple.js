@@ -1,6 +1,8 @@
 // Skycrew simple shapes: a place mapped from a video (space.js) redrawn as a clean model: a floor, straight walls and plain boxes.
 // Pure. It is for planning, so it keeps where things are and how big they are, and drops everything else.
-// The place is already square to the map (`upright` in space.js), so every wall and box runs along x or z.
+// The place is already square to the map (`upright` in space.js), so most walls and all boxes run along x or z; slanted and curved walls are in bends.js.
+
+import { findBends, joinBends, before, stretches, asLine } from './bends.js';
 
 const mid = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 // The largest rectangle of true cells in a grid: { i, k, w, d, area }
@@ -19,6 +21,7 @@ function grow(m, nx, nz, r, on) { // swell (on = 1) or shrink (on = 0) by r cell
 
 // pos: corners [x, y, z, …]; tri: three corner numbers a triangle; col: [r, g, b] (0 to 255) a triangle.
 // Gives { floor: [box], walls: [{ axis, at, from, to, h, face, color }], blocks: [box] }; box = { x, z, w, d, h, color }, x and z its middle.
+// bends: [{ line, h, color }], the walls that are slanted or curved (bends.js).
 // A wall stands on the line `axis` = at, runs from–to along the other axis, and faces the room: `face` is 1 or -1.
 export function simpleShapes({ pos, tri, col }) {
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < pos.length; i++) { const a = i % 3; if (pos[i] < lo[a]) lo[a] = pos[i]; if (pos[i] > hi[a]) hi[a] = pos[i]; }
@@ -32,10 +35,11 @@ export function simpleShapes({ pos, tri, col }) {
   const paint = (list) => { if (!list.length) return [176, 170, 164]; const s = list.length > 900 ? list.filter((_, i) => i % Math.ceil(list.length / 900) === 0) : list, m = [0, 1, 2].map((i) => mid(s.map((t) => col[t * 3 + i]))); return m.map((v) => Math.round(v * 0.82 + 38)); };
 
   // walls: flat upright surface above desk height, piled up by where it stands; a tall pile is a wall
+  const bends = findBends(P, N, A, T), away = new Uint8Array(T); for (const b of bends) { for (const t of b.own) away[t] = 1; b.color = paint(b.own); b.tops = b.own.map((t) => P[t * 3 + 1]); delete b.own; }
   const walls = [], bin = c / 2;
   for (const [a, o] of [[0, 2], [2, 0]]) for (const face of [1, -1]) {
     const n = Math.ceil((hi[a] - lo[a]) / bin) + 1, len = Math.ceil((hi[o] - lo[o]) / c) + 1, pile = new Float32Array(n), L = [];
-    for (let t = 0; t < T; t++) if (N[t * 3 + a] * face > 0.75 && P[t * 3 + 1] > 1.05) { const b = Math.floor((P[t * 3 + a] - lo[a]) / bin); pile[b] += A[t]; L.push(t); }
+    for (let t = 0; t < T; t++) if (N[t * 3 + a] * face > 0.75 && P[t * 3 + 1] > 1.05 && !away[t]) { const b = Math.floor((P[t * 3 + a] - lo[a]) / bin); pile[b] += A[t]; L.push(t); }
     const sum = (b) => { let s = 0; for (let i = Math.max(0, b - 2); i <= Math.min(n - 1, b + 2); i++) s += pile[i]; return s; }, taken = new Uint8Array(n);
     for (let tries = 0; tries < 12; tries++) {
       let at = -1, most = 0.35; for (let b = 0; b < n; b++) if (!taken[b] && sum(b) > most) { most = sum(b); at = b; } if (at < 0) break;
@@ -46,8 +50,8 @@ export function simpleShapes({ pos, tri, col }) {
     }
   }
   // one height for the whole room, and corners that meet
-  const tops = walls.flatMap((w) => w.tops).sort((a, b) => a - b), high = tops.length ? Math.max(1.6, tops[Math.floor(tops.length * 0.97)]) : 0;
-  for (const w of walls) { w.h = high; delete w.tops; }
+  const tops = [...walls, ...bends].flatMap((w) => w.tops).sort((a, b) => a - b), high = tops.length ? Math.max(1.6, tops[Math.floor(tops.length * 0.97)]) : 0;
+  for (const w of [...walls, ...bends]) { w.h = high; delete w.tops; }
   for (const w of walls) for (const v of walls) if (v.axis !== w.axis && w.at > v.from - 0.9 && w.at < v.to + 0.9) { if (Math.abs(v.at - w.from) < 0.9 && v.face === 1) w.from = v.at; if (Math.abs(v.at - w.to) < 0.9 && v.face === -1) w.to = v.at; }
   const ground = [], onFloor = new Uint8Array(nx * nz); for (let t = 0; t < T; t++) if (P[t * 3 + 1] < 0.12 && N[t * 3 + 1] > 0.7) { ground.push(t); onFloor[Math.floor((P[t * 3 + 2] - lo[2]) / c) * nx + Math.floor((P[t * 3] - lo[0]) / c)] = 1; }
   // how much of the stretch a to b has floor just before it (side 1) or just behind it (-1), from 0 to 1
@@ -55,6 +59,8 @@ export function simpleShapes({ pos, tri, col }) {
   // a short piece just behind or in front of a longer one, facing the same way, is a poster or a ragged edge, not another wall
   const kept = walls.filter((w) => !walls.some((v) => v !== w && v.axis === w.axis && v.face === w.face && v.area > w.area && Math.abs(v.at - w.at) < 0.6 && Math.min(v.to, w.to) - Math.max(v.from, w.from) > 0.6 * (w.to - w.from))
     && !walls.some((v) => v.axis === w.axis && v.face !== w.face && v.area > 2.5 * w.area && Math.abs(v.at - w.at) < 0.4 && Math.min(v.to, w.to) - Math.max(v.from, w.from) > 0.5 * (w.to - w.from) && floorBy(w, w.from, w.to, 1) < 0.4)); // nor is the back of one, unless there is a room on that side too
+
+  joinBends(bends, kept);
 
   // doorways: a stretch of wall with nothing in it from knee to head, and floor to be seen on both sides. What was simply not filmed stays wall.
   for (const w of kept) {
@@ -75,7 +81,7 @@ export function simpleShapes({ pos, tri, col }) {
 
   // furniture: how high the stuff stands in each cell of the plan, then as few boxes as will hold it
   const id = (x, z) => Math.min(nz - 1, Math.max(0, Math.floor((z - lo[2]) / c))) * nx + Math.min(nx - 1, Math.max(0, Math.floor((x - lo[0]) / c))), stuff = Array.from({ length: nx * nz }, () => []), any = new Uint8Array(nx * nz);
-  const atWall = (x, z) => kept.some((w) => { const p = w.axis === 'x' ? x : z, q = w.axis === 'x' ? z : x; return (p - w.at) * w.face < 0.12 && (p - w.at) * w.face > -0.4 && q > w.from - 0.1 && q < w.to + 0.1; });
+  const atWall = (x, z) => bends.some((b) => { const d = before(b.line, x, z, 0.1); return d !== null && d < 0.12 && d > -0.4; }) || kept.some((w) => { const p = w.axis === 'x' ? x : z, q = w.axis === 'x' ? z : x; return (p - w.at) * w.face < 0.12 && (p - w.at) * w.face > -0.4 && q > w.from - 0.1 && q < w.to + 0.1; });
   for (let t = 0; t < T; t++) { const x = P[t * 3], y = P[t * 3 + 1], z = P[t * 3 + 2], g = id(x, z); any[g] = 1; if (y > 0.18 && y < Math.min(2, (high || 9) - 0.25) && N[t * 3 + 1] > -0.3 && !atWall(x, z)) stuff[g].push(t); }
   let H = Float32Array.from(stuff, (s) => { if (s.length < 3) return 0; const y = s.map((t) => P[t * 3 + 1]).sort((a, b) => a - b); return y[Math.floor(y.length * 0.8)]; });
   for (let pass = 0; pass < 2; pass++) { const o = H.slice(); for (let k = 1; k < nz - 1; k++) for (let i = 1; i < nx - 1; i++) { if (H[k * nx + i]) continue; const v = []; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const q = H[(k + b) * nx + i + a]; if (q) v.push(q); } if (v.length >= 5) o[k * nx + i] = mid(v); } H = o; } // small holes
@@ -90,18 +96,19 @@ export function simpleShapes({ pos, tri, col }) {
 
   // floor: everything between the outermost things seen, with straight edges
   let F = any.slice(); for (const w of kept) for (let q = w.from; q <= w.to; q += c / 2) F[w.axis === 'x' ? id(w.at, q) : id(q, w.at)] = 1;
+  for (const b of bends) for (const s of stretches(b.line)) for (let q = 0; q <= s.l; q += c / 2) F[id(s.x + s.ux * q, s.z + s.uz * q)] = 1;
   const span = (along) => { const o = new Uint8Array(nx * nz), n = along ? nz : nx, m = along ? nx : nz; for (let a = 0; a < n; a++) { let s = -1, e = -1; for (let b = 0; b < m; b++) if (F[along ? a * nx + b : b * nx + a]) { if (s < 0) s = b; e = b; } if (s >= 0) for (let b = s; b <= e; b++) o[along ? a * nx + b : b * nx + a] = 1; } return o; }, sx = span(true), sz = span(false);
   F = F.map((_, i) => sx[i] & sz[i]); const r = Math.max(1, Math.round(0.3 / c)); F = grow(grow(F, nx, nz, r, 0), nx, nz, r, 1);
-  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const x = lo[0] + (i + 0.5) * c, z = lo[2] + (k + 0.5) * c; if (kept.some((w) => { const p = w.axis === 'x' ? x : z, q = w.axis === 'x' ? z : x; return (p - w.at) * w.face < 0 && (p - w.at) * w.face > -0.4 && q > w.from && q < w.to && !(w.doors || []).some((e) => Math.abs(e.at - q) < e.w / 2); })) F[k * nx + i] = 0; }
-  const floor = [], tint = paint(ground); for (let n = 0; n < 90; n++) { const b = biggest(F, nx, nz); if (b.area * c * c < 0.03) break; for (let k = b.k; k < b.k + b.d; k++) F.fill(0, k * nx + b.i, k * nx + b.i + b.w); floor.push({ x: lo[0] + (b.i + b.w / 2) * c, z: lo[2] + (b.k + b.d / 2) * c, w: b.w * c, d: b.d * c, h: 0.03, color: tint }); }
-  return { floor, walls: kept, blocks };
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const x = lo[0] + (i + 0.5) * c, z = lo[2] + (k + 0.5) * c; if (bends.some((b) => { const d = before(b.line, x, z, 0); return d !== null && d < -c / 3 && d > -0.6; }) || kept.some((w) => { const p = w.axis === 'x' ? x : z, q = w.axis === 'x' ? z : x; return (p - w.at) * w.face < 0 && (p - w.at) * w.face > -0.4 && q > w.from && q < w.to && !(w.doors || []).some((e) => Math.abs(e.at - q) < e.w / 2); })) F[k * nx + i] = 0; }
+  const floor = [], tint = paint(ground); for (let n = 0; n < (bends.length ? 160 : 90); n++) { const b = biggest(F, nx, nz); if (b.area * c * c < 0.03) break; for (let k = b.k; k < b.k + b.d; k++) F.fill(0, k * nx + b.i, k * nx + b.i + b.w); floor.push({ x: lo[0] + (b.i + b.w / 2) * c, z: lo[2] + (b.k + b.d / 2) * c, w: b.w * c, d: b.d * c, h: 0.03, color: tint }); }
+  return { floor, walls: kept, blocks, bends: bends.map(({ line, h, color }) => ({ line, h, color })) };
 }
 
 // The flat faces of the shapes: { o: a corner, u, v: the two directions, w, h: lengths, n: which way it looks, color, kind }, and `edges`,
 // the outlines, two points a line. Walls look inwards only, so from outside you see over and through them into the room.
 // Each face also says which shape it belongs to (`id`, `side`), whether it was painted (`flat`), and in `pic` the same face where the
 // video had it, if the shape has been moved or resized since: that is where its picture is taken from.
-export function facesOf({ floor, walls, blocks }) {
+export function facesOf({ floor, walls, blocks, bends = [] }) {
   const faces = [], edges = [], ring = (...p) => p.forEach((q, i) => edges.push(...q, ...p[(i + 1) % p.length]));
   const flat = (b, kind) => ({ o: [b.x - b.w / 2, b.h, b.z + b.d / 2], u: [1, 0, 0], v: [0, 0, -1], w: b.w, h: b.d, n: [0, 1, 0], color: b.color, kind });
   const wall = (axis, at, from, to, y0, y1, face, color, kind) => { const turn = axis === 'x' ? face > 0 : face < 0, q = turn ? to : from, s = turn ? -1 : 1; return { o: axis === 'x' ? [at, y0, q] : [q, y0, at], u: axis === 'x' ? [0, 0, s] : [s, 0, 0], v: [0, 1, 0], w: to - from, h: y1 - y0, n: axis === 'x' ? [face, 0, 0] : [0, 0, face], color, kind }; };
@@ -119,6 +126,11 @@ export function facesOf({ floor, walls, blocks }) {
     const p = (q, y) => (w.axis === 'x' ? [w.at, y, q] : [q, y, w.at]); ring(p(w.from, 0.03), p(w.to, 0.03), p(w.to, w.h), p(w.from, w.h));
     for (const q of w.doors || []) { const a = q.at - q.w / 2, b = q.at + q.w / 2; edges.push(...p(a, 0.03), ...p(a, q.h), ...p(a, q.h), ...p(b, q.h), ...p(b, q.h), ...p(b, 0.03)); }
   }
+  for (const b of bends) { // `pic`: the same stretch as it was filmed; looking the other way (`flip`) shows it from behind
+    const color = b.paint || b.color, S = b.src || b.like, was = S && stretches(asLine(S)), now = stretches(b.line), stand = (q, h) => ({ o: [q.x, 0, q.z], u: [q.ux, 0, q.uz], v: [0, 1, 0], w: q.l, h, n: [q.nx, 0, q.nz], color, kind: 'wall' });
+    now.forEach((q, i) => { const p = was && was[Math.min(was.length - 1, b.flip ? now.length - 1 - i : i)]; faces.push({ ...stand(q, b.h), id: b.id, side: i, flat: !!(b.paint || (b.own && !b.like)), ...(p ? { pic: stand(p, S.h) } : {}) }); edges.push(q.x, 0.03, q.z, q.x + q.ux * q.l, 0.03, q.z + q.uz * q.l, q.x, b.h, q.z, q.x + q.ux * q.l, b.h, q.z + q.uz * q.l); });
+    const l = b.line, n = l.length; for (const i of [0, n - 2]) edges.push(l[i], 0.03, l[i + 1], l[i], b.h, l[i + 1]);
+  }
   return { faces, edges };
 }
 
@@ -126,7 +138,7 @@ export function facesOf({ floor, walls, blocks }) {
 export function meshOf(faces, side = 1) {
   const pos = [], nor = [], uv = [], col = [], idx = [];
   for (const f of faces) {
-    const o = pos.length / 3, shade = f.n[1] ? 1 : f.n[0] ? 0.9 : 0.8, at = (a, b) => [0, 1, 2].map((i) => f.o[i] + f.u[i] * f.w * a + f.v[i] * f.h * b), t = f.at;
+    const o = pos.length / 3, shade = f.n[1] ? 1 : 0.8 + 0.1 * f.n[0] * f.n[0], at = (a, b) => [0, 1, 2].map((i) => f.o[i] + f.u[i] * f.w * a + f.v[i] * f.h * b), t = f.at;
     for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(...at(a, b)); nor.push(...f.n); col.push(...f.color.map((v) => Math.min(1, v / 255) * shade)); uv.push(t ? (t.x + 0.5 + a * (t.w - 1)) / side : 0, t ? (t.y + 0.5 + b * (t.h - 1)) / side : 0); }
     idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }

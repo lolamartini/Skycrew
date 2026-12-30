@@ -64,8 +64,9 @@ try:
             now = bool(q.base_mode & 128)
             landed, armed = armed and not now, armed or now
         elif t == 'GLOBAL_POSITION_INT' and armed:
-            east = (q.lon / 1e7 - pad['lon']) * 111320 * math.cos(math.radians(pad['lat']))
-            log.append((q.time_boot_ms / 1000, east, (q.lat / 1e7 - pad['lat']) * 111320, q.relative_alt / 1000, q.hdg / 100, tilt))
+            a = math.radians(pad['lat'])  # metres in a degree, as in web/js/path.js
+            east = (q.lon / 1e7 - pad['lon']) * (111412.84 * math.cos(a) - 93.5 * math.cos(3 * a) + 0.118 * math.cos(5 * a))
+            log.append((q.time_boot_ms / 1000, east, (q.lat / 1e7 - pad['lat']) * (111132.954 - 559.822 * math.cos(2 * a) + 1.175 * math.cos(4 * a)), q.relative_alt / 1000, q.hdg / 100, tilt))
     if not log:
         sys.exit(f'{NAME}: never took off')
     rows = [l.split('\t') for l in open(f'{SRC}/{NAME}').read().strip().split('\n')[1:]]

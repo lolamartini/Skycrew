@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<!-- Skycrew's front page, for GitHub Pages (served from the root of the repository). The app itself is in web/. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skycrew: plan drone camera moves for films</title>
+<meta name="description" content="A free, open-source planner for drone camera moves. Build a set, shape the flight path, see what the drone's camera sees, and export a video or a flight plan.">
+<meta property="og:title" content="Skycrew: your camera crew in the sky">
+<meta property="og:description" content="Build a set, shape the flight path, and see the shot before anything leaves the ground. Free and open source.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://lolamartini.github.io/skycrew/docs/pictures/chase.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="web/logo.svg">
+<style>
+:root { --night: #171214; --panel: #221a1e; --line: #40333a; --text: #f7efec; --dim: #b9a9ab; --path: #ff8a5c; --mark: #ffc978; --ink: #2b1208;
+  --wide: min(1240px, 100% - 48px); color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--night); color: var(--text); font: 18px/1.6 "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif; }
+a { color: var(--mark); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--mark); outline-offset: 3px; border-radius: 4px; }
+h1, h2 { font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; font-weight: 400; line-height: 1.08; letter-spacing: -.015em; text-wrap: balance; }
+h1 { font-size: clamp(42px, 6.4vw, 88px); max-width: 13ch; }
+h2 { font-size: clamp(30px, 3.6vw, 50px); }
+h3 { font-size: 18px; font-weight: 650; }
+p { text-wrap: pretty; }
+img { display: block; width: 100%; height: auto; }
+
+.top { width: var(--wide); margin: auto; display: flex; align-items: center; gap: 28px; padding: 22px 0; }
+.top img { width: 168px; } .top nav { margin-left: auto; display: flex; gap: 26px; font-size: 16px; } .top nav a { color: var(--text); text-decoration: none; } .top nav a:hover { text-decoration: underline; }
+.hero { width: var(--wide); margin: 34px auto 0; } .hero p { font-size: 21px; color: var(--dim); max-width: 56ch; margin: 24px 0 30px; }
+.go { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.button { display: inline-block; background: var(--path); color: var(--ink); font-weight: 650; text-decoration: none; padding: 13px 24px; border-radius: 10px; } .button:hover { background: var(--mark); }
+.plain { background: none; color: var(--text); border: 1px solid var(--line); } .plain:hover { background: var(--panel); }
+.hero p.small { font-size: 15px; color: var(--dim); margin-top: 14px; }
+figure { margin: 0; } figcaption { font-size: 15px; color: var(--dim); margin-top: 12px; max-width: 70ch; }
+.shot img { border-radius: 12px; border: 1px solid var(--line); }
+.hero figure { margin-top: 52px; }
+
+/* the way down the page is a flight path: one line, with a keyframe at each stop */
+.flight { width: var(--wide); margin: 90px auto 0; position: relative; padding-left: 64px; }
+.flight::before { content: ""; position: absolute; left: 12px; top: 18px; bottom: 0; width: 3px; border-radius: 2px; background: linear-gradient(var(--path) 88%, transparent); }
+.stop { position: relative; padding-bottom: 104px; }
+.stop::before { content: ""; position: absolute; left: -61px; top: 16px; width: 22px; height: 22px; border-radius: 50%; background: var(--mark); box-shadow: 0 0 0 7px var(--night); }
+.stop > p { color: var(--dim); max-width: 64ch; margin: 16px 0 34px; }
+.list.facts { margin: 0; gap: 26px 44px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); max-width: 980px; } .stop > .note { font-size: 15px; margin: 28px 0 0; }
+
+.rest { background: var(--panel); border-block: 1px solid var(--line); padding: 84px 0; } .rest > div { width: var(--wide); margin: auto; }
+.list { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 34px 44px; margin-top: 44px; } .list p { color: var(--dim); font-size: 16px; margin-top: 6px; }
+.honest { width: var(--wide); margin: 84px auto; display: grid; grid-template-columns: 1fr 1.5fr; gap: 50px; } .honest p + p, .honest pre + p { margin-top: 16px; } .honest > * { min-width: 0; } .honest div p { color: var(--dim); }
+pre { background: #0f0b0d; border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font: 15px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; margin-top: 16px; }
+footer { border-top: 1px solid var(--line); } footer div { width: var(--wide); margin: auto; padding: 34px 0 60px; color: var(--dim); font-size: 15px; } footer p + p { margin-top: 10px; }
+@media (max-width: 760px) {
+  body { font-size: 17px; } .top nav { gap: 18px; } .top img { width: 132px; } .top nav .extra { display: none; }
+  .flight { padding-left: 34px; } .flight::before { left: 4px; } .stop::before { left: -37px; width: 18px; height: 18px; top: 10px; } .stop { padding-bottom: 72px; }
+  .honest { grid-template-columns: 1fr; gap: 26px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <img src="web/logo-wordmark.svg" alt="Skycrew">
+  <nav aria-label="Main"><a class="extra" href="#shape">What it does</a><a class="extra" href="#agents">AI agents</a><a href="https://github.com/lolamartini/skycrew">GitHub</a></nav>
+</header>
+<main>
+<section class="hero">
+  <h1>See the shot before you fly it</h1>
+  <p>Skycrew is a free planner for drone camera moves. Build a set, draw the flight, and watch the film through the drone's camera while everything is still on the ground.</p>
+  <div class="go"><a class="button" href="web/">Open Skycrew</a><a class="button plain" href="https://github.com/lolamartini/skycrew#run-it">Run it on your computer</a></div>
+  <p class="small">Best in Chrome or Edge, on a computer. No account. Your films stay in your browser.</p>
+  <figure class="shot"><img src="docs/pictures/chase.jpg" width="2400" height="1609" alt="Two toy-like cars race across a red desert, a cat riding in the second. A drone flies between them along an orange line; a white box opening out from it shows where its camera looks, and a small picture in the corner shows what it sees.">
+  <figcaption>“The Getaway”, the film Skycrew opens with. The orange line is the drone's path, and the white box is its camera's view, shown in the corner.</figcaption></figure>
+</section>
+
+<div class="flight">
+  <section class="stop" id="shape"><h2>Shape the flight</h2>
+    <p>Start from a ready-made move, such as an orbit, a reveal or a dolly zoom, or place the drone yourself. Drag the points in the air and Skycrew draws the smooth flight between them.</p>
+    <figure class="shot"><img loading="lazy" src="docs/pictures/spiral.jpg" width="1800" height="1207" alt="An orange flight path spirals up around a log cabin beside a mountain lake."><figcaption>A rising spiral round a cabin, with two people outside.</figcaption></figure></section>
+  <section class="stop"><h2>Tell a story with it</h2>
+    <p>People walk, cars drive and a bumblebee gets distracted, all on routes you plan. Shots sit in scenes with their own light and place, with cuts, dissolves, titles, credits and music between and over them. Save the result as an MP4.</p>
+    <figure class="shot"><img loading="lazy" src="docs/pictures/film-board.jpg" width="1800" height="1125" alt="The film board: scenes in rows, with a small picture of every shot and the transitions between them."><figcaption>The Film board: every scene, shot and transition at a glance.</figcaption></figure></section>
+  <section class="stop"><h2>Film somewhere real</h2>
+    <p>Paste the coordinates of a town, a castle or a canyon and plan over its real ground and buildings. It stays in your film and works offline afterwards.</p>
+    <figure class="shot"><img loading="lazy" src="docs/pictures/real-town.jpg" width="1800" height="1207" alt="A flight path curves over the rooftops of a seaside town."><figcaption>Santorini, from open map data. Many building heights are guesses. © OpenStreetMap contributors, Overture Maps Foundation; land cover ESA WorldCover 2021; ground heights from Mapzen/AWS terrain tiles and their sources.</figcaption></figure></section>
+  <section class="stop"><h2>Turn a room into a set</h2>
+    <p>Walk through a room with your phone and Skycrew builds a simple 3D set from the video, on your own computer. The video is never uploaded.</p>
+    <!-- Picture to come: a frame of the phone video beside the same room in plain colours with a flight path. Not the test office: its video is from a research set. -->
+    <div class="list facts">
+      <div><h3>Get the size right</h3><p>Click two points and type the real distance. Tape marks on the floor make it easy.</p></div>
+      <div><h3>Join rooms</h3><p>Film each room on its own, then connect them at a doorway.</p></div>
+      <div><h3>Tidy it up</h3><p>Move, resize, paint or delete walls and furniture, and choose plain colours or the video's own pictures.</p></div>
+      <div><h3>Plan inside it</h3><p>Camera moves shrink to fit, and the flight check knows the walls and what was never filmed.</p></div>
+    </div>
+    <p class="note">It makes a sketch for planning, not a survey: mirrors, glass and bare walls confuse it. The first time, it fetches a 105 MB mapping tool. It has not been used to fly a real drone.</p></section>
+  <section class="stop"><h2>Know if it can be flown</h2>
+    <p>The flight check reads every shot as you work. It tells you in plain words when a move is too fast, too close to someone or through a tree, and often offers a button that fixes it. Then fly it yourself with a keyboard or game controller, against the plan.</p>
+    <figure class="shot"><img loading="lazy" src="docs/pictures/whole-app.jpg" width="1800" height="1125" alt="The whole Skycrew window: shots on the left, the set in the middle, the shot's settings and a passed flight check on the right, the timeline below."><figcaption>The whole window, with a shot that passes its flight check.</figcaption></figure></section>
+  <section class="stop" id="agents"><h2>Bring an AI agent along</h2>
+    <p>Skycrew has a built-in MCP server. Claude, or another agent that speaks MCP, can build scenes, plan shots, look through the drone's camera and fix what the flight check finds, while you watch it happen and can stop it at any time. <a href="https://github.com/lolamartini/skycrew/blob/main/docs/AGENTS.md">How to connect one</a>. This part needs Skycrew on your own computer.</p>
+    <figure class="shot"><img loading="lazy" src="docs/pictures/agent.jpg" width="1800" height="1125" alt="Skycrew with a bar at the top right that says what the AI agent just did, and a Stop button."><figcaption>An agent has just raised this orbit so that it clears the trees.</figcaption></figure></section>
+</div>
+
+<section class="rest"><div><h2>Also on board</h2>
+  <div class="list">
+    <div><h3>Borrow a move</h3><p>Open a movie clip and Skycrew works out how its camera flew, then gives you the move to reshape.</p></div>
+    <div><h3>Bring in a flight</h3><p>Import a flight log as a table, GPX, KML, GeoJSON or SRT and turn it into a shot.</p></div>
+    <div><h3>Practise</h3><p>Chase a pale drone that flies your plan, and find out how close you came.</p></div>
+    <div><h3>Your own models</h3><p>Import .glb files from Blender, Unreal Engine or another 3D tool.</p></div>
+    <div><h3>Any hour of the day</h3><p>Slide the sun from dawn to dusk, or let the light move during a scene.</p></div>
+    <div><h3>On paper</h3><p>Print a shot sheet with pictures and a plan from above, for flying by hand.</p></div>
+    <div><h3>Files for drones</h3><p>An open flight plan, a table, and experimental missions for ArduPilot and PX4.</p></div>
+    <div><h3>Open source</h3><p>MIT or Apache 2.0. Plain JavaScript, no build step, no tracking.</p></div>
+  </div></div></section>
+
+<section class="honest"><h2>Early, and honest about it</h2><div>
+  <p>No Skycrew plan has been flown on a real drone yet. The ArduPilot file has been flown in ArduPilot's simulator; the PX4 file has not been flown at all. Try every plan in a simulator or an open field first.</p>
+  <p>The flight check is a helper, not a guarantee. It knows nothing about wind, or wires and trees that are not on the set. You are the pilot, and the rules where you fly still apply.</p>
+  <p>To run it on your own computer on Windows, download the repository and double-click <b>Start Skycrew.bat</b>. Anywhere else:</p>
+  <pre>python3 -m http.server --directory web 8780</pre></div></section>
+</main>
+<footer><div><p>Skycrew is made by <a href="https://lola.art">Lola Rosa Martinez</a>. © 2026, MIT or Apache 2.0.</p><p><a href="https://github.com/lolamartini/skycrew">Source code</a>, <a href="https://github.com/lolamartini/skycrew/blob/main/DESIGN.md">how it works</a>, <a href="https://github.com/lolamartini/skycrew/issues">report a problem</a></p></div></footer>
+</body>
+</html>

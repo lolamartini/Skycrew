@@ -313,21 +313,20 @@ the story clock; people with hair, skin and glasses; a cabin with lit windows; a
 Honest limits of 0.4: a dissolve melted from a still of the outgoing shot (since 2026-12-25 both shots play);
 people move by simple rules (a walk, a jog, an idle sway, a turn of the head, joined hands), not by animation you
 can edit; the cabin door opens by itself for anyone near it (it cannot be set by hand); the cabin has a furnished room, but the flight check still treats the cabin as one solid box, so a shot from indoors is flagged; transitions and title cards are for the preview and are not part
-of any drone file; a scene changes the light and who is on set, but not the location.
+of any drone file; a scene changes the light and who is on set, but not the location (since 2026-12-28 it does).
 
 **Next: flights as footage**
-- Flight logs in the formats real drones write, beyond plain CSV, starting with whatever the author's Ruko produces.
+- Whatever flight log the author's Ruko produces, once there is one to look at (GPX, KML, SRT, JSON: done, on made-up files).
 - Side-by-side variations of a shot, with the original shown behind them.
 - Done since 0.3: a storyboard strip with a picture per shot; the film preview saved as a video. Since 0.4: a printable
   shot sheet, music and marks on the film board. Still to do: draw a path on the ground with the mouse.
-- Scenes in different locations.
 - **Camera moves from a movie clip:** built (see "Camera moves from a movie clip" above). Next: real footage with
   a known camera path (a drone clip with its flight log would do it); choose between the two answers on a flat
   wall instead of only flagging it; zoom into the strip for long films; follow people without a box being drawn;
   notice a zoom without being told.
 
 **0.4 Real places**
-- Import terrain and a satellite picture for a real location.
+- A satellite picture for a real location (its ground, buildings and woods: done).
 - Imported models (.glb): done since 0.3, an outline that follows the model for the flight check, and models that
   travel inside the saved film. Next: compressed files (Draco, Meshopt) and more than one span per outline cell.
 - Take-off point picked on a map. No-fly zones and height limits drawn on the set.
@@ -357,7 +356,7 @@ scouting; shared projects.
 ## Known limits in 0.3
 
 - Not flown on a real drone. The ArduPilot file has been flown in ArduPilot's simulator (see the end); the PX4 file nowhere.
-- Locations are invented landscapes, not real places. The building is one log cabin design. People are small stylised figures, simple on purpose, with nine sculpted hairstyles and a
+- Locations are invented landscapes, or real places from open map data. The building is one log cabin design. People are small stylised figures, simple on purpose, with nine sculpted hairstyles and a
   choice of hair colour, skin and glasses; their hair does not move as they walk. The cabin's evening glow is painted on (brighter materials and soft halos), not real light, so it does
   not light the people standing near it.
 - Walkers move in straight lines at one pace and restart at the beginning of every shot.
@@ -497,7 +496,7 @@ to install, and Brush needs the camera positions first). The base size of the sa
 of upright surface, one height, corners joined, gaps under 1.1 m closed), a floor, and boxes for furniture (largest rectangles of one height). `skin` presses the filmed
 surface near each face flat onto it as a new picture; unfilmed parts are filled softly from round about. `thing.look`: 'dressed', 'simple', or as filmed.
 Made from the 3D file when first shown (`simpleOf` in `stage.js`) and not saved, so any place already built can have it. The flight check uses
-the filmed map, not the simple shapes, apart from what a person has changed in them (see Rooms). Walls are straight along x and z only: a slanted or round wall comes out wrong or missing.
+the filmed map, not the simple shapes, apart from what a person has changed in them (see Rooms). Slanted and curved walls: see "Everything on the list".
 
 **In the app** the place is an ordinary 3D model whose `shape.vox` holds the solid map (`isPlace`). `modelHit` uses it with a 0.4 m margin;
 `checkShot` adds `unseen`; `tripOf` says plainly when a shot is under a roof. The location "Plain ground" gives it a bare floor.
@@ -564,3 +563,59 @@ Lola asked what would make this feature soar. Trying it showed that a room could
 **Limits.** One unbroken take. Glass, mirrors, bare walls and moving things confuse the network. What was not filmed is open, and unknown to the
 flight check. The size is as good as the height or distance the person gives. The model is kept by the browser and saved inside the film file.
 `serve.ps1` sends two headers (COOP, COEP) so the processor route may use several cores; without them it works, slower.
+
+## Everything on the list (2026-12-28)
+
+### Scenes in different places
+
+`scene.location` (absent: the film's own) and `settings.spots[place]` = the drone, limits and take-off spot there. Nothing asks which place it is in:
+`atPlace(project, sceneId)` in `model.js` gives the film as it looks from that scene, and every check, export and drawing gets that. A film in one place
+is handed back as the very same object, so old films behave exactly as before. `withPlace` in `terrain.js` also puts the right ground under the maths and
+puts the old one back. `stage.js` keeps the last four landscapes built, so a cut between two of them only switches which one is shown.
+
+### Real places from a map
+
+- **Sources.** Heights: Mapzen/AWS terrain tiles (PNG, colours are numbers). The rest: Overture Maps' PMTiles, one huge file per theme of which only a few
+  pieces are fetched. Both are free, need no key, and allow requests from a web page. `maptiles.js` reads PMTiles 3 and vector tiles in about 130 lines,
+  which was less than a library and nothing to download. Overture removes old releases, so the newest is looked up each time. **It calls these tiles a way
+  to look at its data, not a service**: if they move or change shape, `gatherPlace` in `realmap.js` is the one function to mend.
+- **Packed into the film.** Heights every 8 m within 504 m and every 50 m out to 1700 m; outlines in decimetres. 60 to 175 KB (Manhattan is the largest
+  tried: 2200 buildings). Nothing is fetched again. `placeWorld` turns it into the same shape as an invented landscape, so the rest of the app
+  does not know the difference, apart from `scenery(id).real`.
+- **Honesty.** A building without a height gets one from its number of floors, or its kind and size, and is marked as a guess all the way into the flight
+  check's wording. Trees that are on the map stand where they are; woods are filled with made-up ones. Wires are checked generously: 8 m to the side and up
+  to 5 m over an assumed 35 m (12 m for small lines). Missing wires cannot be warned about, so the dialog always says to go and look.
+- **Drawing** (`landdraw.js`): one ground mesh with a painted picture for the middle, all walls in one mesh and all roofs in another. Roofs are flat.
+- `metresPerDegree` (WGS 84) replaces the two different round numbers used before; at 500 m they were up to 3 m apart.
+
+### Slanted and curved walls
+
+`bends.js`, before the straight walls are looked for. Curved: pairs of surface bits whose directions cross at the same distance propose a circle, which is
+then fitted. It counts only if the surface looks at the middle all along; three flat walls in a row also lie near a circle but look past it to alternate
+sides. Slanted: planes are taken greedily by area, and those within 11° of x or z are left to the old code. They live in `shapes.bends` as a `line` seen from
+above. Tried on made-up rooms with up to 1.5 cm of roughness (right every time), at 3 cm (one of five read a slanted wall and its neighbour as one curve), and
+on two rooms put through the whole pipeline of `space.js`: a 2.26 m slanted wall came out 2.26 m. The real office gives exactly the shapes it gave before.
+**No real slanted or curved wall has been filmed.** Doorways and joining still need a straight wall.
+
+### Flight logs
+
+`asTable` in `flightlog.js` turns GPX, KML, GeoJSON, JSON, SRT subtitles and "name: number" text into the table the old reader knows, so its care for gaps
+and bad rows applies to all of them. Numbers without names are refused, not guessed. A Ruko's log was looked for: some of its models can export one, but no
+description or sample of the format was found, so nothing is claimed about it.
+
+## AI agents
+
+An agent plans with the same functions the app uses, so there is one list of tools (`web/js/agent.js`) and three places it runs: in Node on a file, in the
+open app, and in the tests.
+
+- **`runTool` is pure.** It checks the input against the tool's schema, works on a copy, and puts the ground under the maths back afterwards, because the app
+  is drawing with it. A tool that fails throws one plain sentence and the film stays as it was.
+- **`tools/mcp.mjs` has no dependencies.** MCP over standard input and output is one JSON message a line; writing it out kept the promise of no packages.
+- **The app is reached through the browser's own door.** A page cannot be called from outside, so it listens to the server (`/agent/jobs`, an event stream) and
+  posts answers back (`/agent/done`). Only a page opened with the secret in its address is listened to, only this computer may ask, and the `Host` and
+  `Origin` of each request are checked, so another website open in the same browser cannot get in.
+- **Every change goes through `commit`**, so Undo, autosave and Your films treat an agent like a person. The bar with Stop is always in sight while it works.
+- **The agent can see.** `look` returns the drone's picture, or the set from any point with the path drawn. Numbers alone make dull shots.
+- **Not agent tools:** importing videos, clips, models, music and logs, the room tools, flying, and making the video. They need a person's files or eyes.
+- **It cannot fly anything.** `export_plan` always says that no plan has been flown on a real drone, and names the shots that fail the check.
+

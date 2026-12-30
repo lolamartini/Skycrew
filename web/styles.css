@@ -426,3 +426,6 @@ dialog .spaceform .row:has(input[type=number]) { grid-template-columns: 150px 11
 dialog .buttons.stay { position: sticky; bottom: -22px; z-index: 2; background: var(--panel); padding: 12px 0 22px; margin-bottom: -22px; border-top: 1px solid var(--line); }
 /* In a narrow window a shot's time, tick and two buttons stay on one row. */
 @media (max-width: 900px) { #shots .card { column-gap: 4px; } #shots .card .dur { margin-left: 0; } #shots .card .x { min-width: 22px; } }
+#agent { position: fixed; z-index: 45; right: 10px; top: 54px; display: flex; gap: 12px; align-items: center; max-width: 46vw; background: #1b1620; color: #fff; border: 1px solid var(--accent); border-radius: 12px; padding: 7px 8px 7px 14px; font-size: 13px; box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+#agent[hidden] { display: none; } #agent.off { border-color: #6d6474; color: #cfc8d6; } #agent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#agent button { flex: none; padding: 4px 12px; border-radius: 8px; }

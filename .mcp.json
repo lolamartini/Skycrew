@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "skycrew": { "command": "node", "args": ["tools/mcp.mjs"] }
+  }
+}

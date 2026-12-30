@@ -1,14 +1,14 @@
 // "Fix it": finds the smallest change to a shot that makes one of the flight check's complaints go away. Pure.
 // Each fix works on a copy and is checked with the real flight check before it is offered as done.
 
-import { shotDuration, forScene } from './model.js';
+import { shotDuration, forScene, atPlace } from './model.js';
 import { sampleShot, checkShot, checkView, tripOf, takeoffOf, retime, evenOut, clamp, groundAt } from './path.js';
 import { buildMove } from './presets.js';
 import { isPlace, insidePlace, unseenIn } from './outline.js';
 import { fitMove, pullIn, roomAt } from './rooms.js';
 
 const r1 = (v) => (Math.round(v * 10) / 10).toString(), r2 = (v) => Math.round(v * 100) / 100;
-const SPEED = new Set(['fast', 'climb', 'descend', 'spin', 'accel']), RAISE = new Set(['low', 'hit', 'trees', 'close', 'tilt']);
+const SPEED = new Set(['fast', 'climb', 'descend', 'spin', 'accel']), RAISE = new Set(['low', 'hit', 'trees', 'close', 'tilt', 'building', 'wires']);
 const ROOM = new Set(['left', 'unseen']);
 export const canFix = (kind) => ROOM.has(kind) || SPEED.has(kind) || RAISE.has(kind) || kind === 'high' || kind === 'zoom';
 export const fixLabel = (kind, room = false) => (room && (kind === 'hit' || kind === 'close') ? 'Make it fit the room' : kind === 'left' ? 'Bring it back inside' : kind === 'unseen' ? 'Keep to what was filmed' : SPEED.has(kind) ? 'Make it long enough' : kind === 'high' ? 'Bring it down' : kind === 'zoom' ? 'Keep to this lens' : 'Fly higher here');
@@ -21,7 +21,8 @@ export function lengthen(project, shot, secs) {
   return shot;
 }
 // Returns { shot, say } or null. `issue` is one of checkShot's: { kind, from, to }.
-export function fixIssue(project, shot, issue) {
+export function fixIssue(film, shot, issue) {
+  const project = atPlace(film, shot.scene);
   const set = forScene(project, shot.scene), look = (s) => checkShot(sampleShot(s, project.things), set), has = (s, kinds) => look(s).filter((q) => kinds.has(q.kind)).length;
   const before = look(shot), { drone, settings } = project, dur = shotDuration(shot);
   // nothing new may go wrong, apart from speed, which has a fix of its own
@@ -71,7 +72,8 @@ export const canFixTrip = (q) => q.about === 'pad' || q.about === 'in' || q.abou
 export const tripLabel = (q) => (q.about === 'pad' ? 'Move the take-off spot' : q.about === 'in' ? 'Start from a standstill' : 'Stop at the end');
 // A better take-off spot: { x, z } from which this shot has no take-off or landing trouble and no other shot of the film
 // gets into more trouble than it had. The nearest such spot to the one in use; null if there is none.
-export function findPad(project, shot) {
+export function findPad(film, shot) {
+  const project = atPlace(film, shot.scene);
   const T = takeoffOf(project), path = new Map(project.shots.filter((s) => s.keys.length).map((s) => [s, sampleShot(s, project.things)]));
   const trouble = (s, takeoff) => { const set = forScene(project, s.scene); return tripOf({ ...set, settings: { ...set.settings, takeoff } }, s, path.get(s)).issues.filter((q) => q.about === 'pad').length; };
   const before = new Map([...path.keys()].map((s) => [s, trouble(s, { x: T.x, z: T.z })])), y0 = (x, z) => groundAt(x, z);
@@ -85,7 +87,8 @@ export function findPad(project, shot) {
 
 // The picture: someone who should be seen is outside it, or hidden. `note` is one of checkView's.
 export const viewLabel = (note, shot) => (note.kind === 'absent' ? 'Put them in this scene' : note.kind === 'hidden' ? 'Find a clear view' : shot.lookAt ? 'Bring them into the picture' : 'Keep the camera on them');
-export function fixView(project, shot, note) {
+export function fixView(film, shot, note) {
+  const project = atPlace(film, shot.scene);
   const set = forScene(project, shot.scene), id = shot.lookAt || shot.watch, who = project.things.find((t) => t.id === id);
   if (!who) return null;
   if (note.kind === 'absent') return who.scenes ? { scene: shot.scene, who: who.id, say: `${who.name} is on set in this scene now.` } : null;

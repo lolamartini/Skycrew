@@ -2,138 +2,92 @@
 
 # Skycrew
 
-**Your camera crew in the sky.** Skycrew is a free, open-source tool for designing drone camera moves for films,
-without needing to be technical. Lay out your set, pick a move (orbit, reveal, dolly zoom…), see exactly what
-the drone's camera will see, fly it yourself with a game controller if you like, and export a flight plan a drone can follow.
+**See the shot before you fly it.** Skycrew is a free, open-source planner for drone camera moves in films. Build a set, shape the flight
+path, and watch the film through the drone's camera while everything is still on the ground. Then save it as a video, fly it yourself in
+the simulator, or export a flight plan. It runs in your browser, with nothing to install, and it is made for people who are not technical.
 
-> **Status: early (version 0.4).** The planner, the camera preview, the flight simulator and the file exports work.
-> Skycrew has **not yet been flown on a real drone**. Treat exported files as something to try in a simulator first.
+![Two cars race across a desert; an orange line shows the drone's path, a white box shows where its camera looks, and a small picture shows what it sees](docs/pictures/chase.jpg)
 
-## What you can do
+> **Status: early (version 0.5).** The planner, the preview, the flight simulator, the video and the file exports work. **No plan from
+> Skycrew has been flown on a real drone yet.** Try exported files in a simulator first.
 
-- **Choose a location and a light**: an alpine valley with a lake and snowy peaks, a red desert canyon, or an island
-  coast, each under a real sky with clouds. Slide the time of day from dawn through golden hour to dusk and the
-  sun, shadows and colours follow.
-- **Start from a story**: Skycrew opens with a 75-second example film, "Home before dark": four scenes and twelve
-  shots about getting home before the light goes, told only with the camera. Take it apart to see how it is made.
-  (New → "Home before dark" brings it back.) New also has "The Shade Tree": thirty seconds, sixty years, and one camera
-  move that never breaks, though every cut jumps years ahead. And "The Getaway": a 42-second car chase across the desert,
-  cut fast from every angle, with a good reason behind it.
-- **Work in scenes**: a film is a row of scene tabs. Each scene is a bundle of shots with its own name and its own
-  light, so one scene can be golden hour and the next blue hour.
-- **See the whole film**: the Film tab is a board with every scene and a small picture of every shot. Drag shots to
-  reorder them or move them between scenes, reorder scenes, and click the chip between two shots to choose the
-  transition: cut, dissolve, dip to black or dip to white, and how long it takes. A scene can show its name as a
-  title card.
-- **Build your set**: people, trees, log cabins, cars, birds and bumblebees you drag around a meadow in the middle
-  of the landscape. Give each person one of nine hairstyles (messy bun, long waves, plaits, space buns, curls…), a
-  hair colour, skin tone, glasses (rose gold or big black frames) and an outfit (collar and buttons, a scarf, a
-  pinafore, a smart coat with pearls); they face the way they walk and swing their arms and legs. The cabin has
-  climbing roses and a porch, and its windows, lantern and fairy lights glow as the light goes.
-- **Bring your own 3D models**: import a `.glb` file exported from Unreal Engine, Blender or another 3D tool as a
-  prop or a whole backdrop. Scale it, turn it, and choose whether the flight check keeps the drone out of it. The
-  check follows the model's outline, so the drone can pass under an arch. Models are saved inside the film file.
-- **Wind**: switch on "Wind in the trees" and the forest sways. It is off to start with, because it makes Skycrew
-  redraw all the time.
-- **Plan movement**: give a person, car, bird, bumblebee or imported model a route of points. Set the pace, a
-  different speed towards any point, a pause at a point, a delay before setting off, a smooth curve that eases in and
-  out of stops, and whether it stops, goes round again or turns back. Things that fly have a height at every point.
-  The editor lists when each point is reached.
-- **Living things move by themselves**: people bounce and lean as they walk or jog, shift their weight and
-  breathe when they stand, turn their heads to whoever is near, and take each other's hands when they stop face
-  to face. The bumblebee bobs, beats her wings and has a face; the bird flaps and glides.
-- **Keep a story going across shots**: every shot has a story clock, the moment in everyone's movement at which
-  it starts. Set it by hand or press "Carry on from the shot before", and a run begun in one shot continues in
-  the next.
-- **Pick a camera move**: Orbit, Reveal, Follow, Push in, Crane up, Side slide, Bird's eye, Dolly zoom. Each is a starting
-  point you can reshape.
-- **See what the drone sees**: a live drone-camera view with the right field of view for the lens, your frame shape
-  (cinema 2.39:1, 16:9, vertical 9:16…) and a rule-of-thirds grid. Swap it with the director's view any time.
-- **Shape the move with keyframes**: a keyframe is "be here, looking like this, at this moment". Drag them in 3D,
-  slide them along the timeline, change height and zoom. Skycrew draws the smooth flight between them.
-- **Keep the camera on someone**: choose a person and the camera stays on them for the whole shot. "Place them" puts
-  them in the middle or on any of the thirds lines, with headroom.
-- **Moves that keep up**: a shot made from a camera move (Follow, Orbit, Push in…) works itself out again when the
-  person's route changes, and its numbers stay adjustable. Moving a keyframe by hand ends that; one button brings it back.
-- **Put the drone here** (or P): the drone goes where the Director's view is, looking the same way.
-- **People and props by scene**: choose which scenes someone or something is on set in.
-- **Music and marks**: add a sound file to the film, let Skycrew mark its beat (steady tempos only) or tap M as it
-  plays. Keyframes snap to the marks. The music plays with the film, is saved inside the film file, and goes into the
-  whole-film video.
-- **Shot sheet**: a page to print for flying by hand, with pictures, a plan from above, and where the drone is every few
-  seconds for each shot.
-- **Fly it yourself**: Fly mode is a small flight simulator. Use a game controller or the keyboard, press Record,
-  and your flight becomes a shot with tidy keyframes you can edit. The original recording is kept beside it, so you
-  can duplicate the shot, try variations, and go back to what you really flew.
-- **Import a real flight**: New shot → "Import a flight log" reads a CSV log (latitude, longitude, height, heading)
-  and turns the flight into a shot you can edit.
-- **Borrow a camera move from a movie clip**: New shot → "Import a movie clip" opens a video file (MP4 or WebM),
-  watches how the picture shifts, and works out how the camera flew: its path, where it pointed, and the lens.
-  Play the clip in the importer and pick the part you want: Skycrew marks the cuts on a strip of small pictures, so
-  one shot out of a longer film is a double-click, and the orange ends trim it (Space plays, I and O set the start
-  and end). The move comes in as a shot you can reshape like any other. Drag a box round a person in the clip and they come
-  too, walking on your set as they did on screen. You tell Skycrew the size (how far the camera travelled), because
-  a clip has no metres in it. Everything happens on your computer; the clip is not uploaded or copied into the film.
-  It needs a camera that really travels past things with detail on them; see the honest limits in
-  [DESIGN.md](DESIGN.md#camera-moves-from-a-movie-clip). Its accuracy has been measured only on clips filmed inside
-  Skycrew itself, where the true camera path is known. On one real clip (a phone-filmed street montage) every shot
-  went through and the answers held up when solved a second way, but nobody knows the true path of a real clip, so
-  that is a sanity check, not a measurement. Every result is solved twice from different details, and the screen
-  says so when the two disagree.
-- **Turn a video of a real place into a set**: New → "A real place, from a video" (or "＋ Place from a video…" on the set) builds a room or a
-  garden in 3D from an ordinary walk-through video. You get a coloured 3D set, a map from above, and your own walk as a first shot
-  beside the video. People, shots and practice flights work inside it, and the flight check knows its walls and furniture to about 20 cm,
-  and which parts the camera never saw. Film slowly, in one take, moving sideways as well as turning, and finish where you began.
-  It has three looks: simple shapes wearing the pictures from the video, simple shapes in plain colours, or everything as filmed.
-  A video holds no metres: give the camera's height, or, much better, click two points on the map and type the real distance. Bright tape
-  marks on the floor, 2 m or more apart, are easy to find on the map; measure a second distance to see whether the map is bent. Doorways you
-  walk through while filming stay open. The first time,
-  Skycrew fetches the mapping tool (105 MB, once, from huggingface.co); your video never leaves your computer. Honest limits: it is a
-  sketch, not a survey. Mirrors, glass, bare walls and moving people confuse it, the light is the light of the video, and it has not
-  been used to fly a real drone. Under a roof there is no satellite positioning, so the drone files are for outdoors only.
-- **Shoot inside a mapped room**: camera moves shrink to fit the room and the space round the person, the flight check says when a shot
-  leaves the part that was filmed, and 🔧 brings it back in. There is a small, slow indoor drone to plan with. A tape measure corrects the
-  size of a room at any time. Rooms filmed separately snap together, or join at a doorway you click on both sides; whoever stands in a room,
-  and the shots flown in it, go with it. The simple shapes can be moved, resized, painted, deleted or added to, doorways cut, and smears
-  brushed out of the pictures. "Fly through a doorway" makes a shot straight through an opening you click. The flight check believes those changes, so only change what is true of the real room. A finished map is kept
-  until you use it, and a video that is too fast, dark or blurred is mentioned before the long wait.
-- **Check an imported clip by eye**: on the result screen, "Check it by eye" plays the clip with green dots where
-  Skycrew thinks things are; dots that slide about mean the camera is wrong. After it is added, the clip plays in
-  the corner of the picture in step with the new shot (until you close the page; the clip is not saved in the film).
-- **Near the hero**: the ◎ button (or N) brings the Director's view in close to the person a shot is about and
-  keeps it with them as they move, in planning and while the film plays. Drag and scroll still turn and zoom.
-- **Frame this and saved viewpoints**: double-click a person or prop (or press G) and the Director's view goes to
-  it. Keys 1 to 4 jump to four viewpoints you save with Shift+1 to 4; they are kept with the film.
-- **A walk round the screen** the first time the app opens (and from the **?** button), and a dot on **Save** when
-  the film has changed since the last file.
-- **Move the Director's view with the keys**: while planning, W A S D carry the view across the set, Q E turn it,
-  R and C go up and down, Shift is faster. A game controller does the same (not yet tried on a real one). The **?**
-  button lists every key.
-- **Shape a flight**: on a flown or imported shot, a Smoothness slider redraws the path through fewer or more knots,
-  from faithful to flowing. Add knots, drag them, and set each knot's Bend from "stop and turn" to "wide sweep". The
-  flight as it was really flown stays visible as a faint line.
-- **Cut a flight into scenes**: put the playhead on a moment and press "Cut into two shots here".
-- **Watch the film**: ▶ Film plays every scene through the drone camera with its transitions and title cards;
-  ▶ Scene plays only the scene you are in. Esc stops.
-- **Storyboard**: a strip of pictures above the timeline, one per shot of the scene you are in. Click a picture to
-  open that shot.
-- **Save as video**: Export → Save as video (also under the picture and on the Film board) makes an MP4 file to share
-  or drop into an edit. Where the browser can (Chrome and Edge), Skycrew draws the film one picture at a time, 30 for
-  every second, so a slow computer takes longer but the video does not stutter. Otherwise it records the film as it plays. The film, or one
-  scene of it, keeps its fades, dissolves, titles, credits and music; a single shot is the plain picture.
-- **Titles and credits**: your own words over any scene, and credits at the end (Film board → Titles). Music can fade in
-  and out.
-- **Practise a shot**: in Fly, press **Practise shot** and chase a pale drone that flies your plan. Afterwards Skycrew says
-  how close you came. Meant for getting ready to fly a shot by hand.
-- **Flight check**: always in sight at the foot of the right-hand panel. Plain-language warnings when a move is too
-  fast, speeds up too hard, tilts the camera too far, is too high, too low, too close to a person, or goes through a
-  tree, a hillside or the forest, with the moment marked in red on the timeline. It also checks the take-off spot (the
-  **H** on the set, which you can drag), the way there and back, and the time in the air. Amber notes say when the
-  person a shot is about leaves the picture or is hidden behind something. A 🔧 button beside most of these tries the
-  smallest change that settles it, and Undo takes it back.
-- **Export for a drone**: the open Skycrew flight plan (for your own drone software), a mission file for drones
-  that run ArduPilot or PX4 (experimental: the ArduPilot file has been flown in ArduPilot's simulator, neither on a real
-  drone), or a spreadsheet.
+**[Run it](#run-it)** · **[What it does](#what-it-does)** · **[AI agents](#ai-agents)** · **[Controls](#controls)** · **[Safety](#safety)**
+
+## What it does
+
+### Shape the flight
+
+![A flight path spirals up round a log cabin beside a mountain lake](docs/pictures/spiral.jpg)
+
+- **Ready-made moves:** Orbit, Reveal, Follow, Push in, Crane up, Side slide, Bird's eye and Dolly zoom. Each keeps up when the person it is
+  about changes route, and every number can be changed.
+- **Keyframes:** "be here, looking like this, at this moment". Drag them in 3D, slide them along the timeline, or type exact numbers.
+  Skycrew draws the smooth flight between them, with even speed if you like.
+- **The camera stays on someone** for the whole shot, in the middle or on a thirds line. Or stand somewhere in the set and press
+  **Put the drone here**.
+- **Two views at once:** the set from outside with the path, and what the drone's camera sees, with the right lens and frame shape
+  (cinema 2.39:1, 16:9, vertical 9:16 and more).
+
+### Tell a story
+
+![The Film board, with scenes in rows and a picture of every shot](docs/pictures/film-board.jpg)
+
+- **Scenes and shots:** each scene has its own light and its own place. The Film board shows all of it; drag shots about and choose cuts,
+  dissolves and dips to black or white.
+- **A living set:** people with hairstyles, glasses and outfits, cars, cats, birds, a bumblebee, trees and log cabins. They follow routes
+  with pauses and changes of pace, look at each other, and hold hands when they meet.
+- **Light, wind and places:** an alpine valley, a red desert or an island coast, from dawn to dusk. The light can move during a scene.
+- **Titles, credits and music:** your own words, a beat that keyframes snap to, and fades.
+- **Save as video:** an MP4 of the film, a scene or a shot. In Chrome and Edge it is drawn one picture at a time, so it stays smooth on a slow
+  computer.
+- **Three example films** to watch or take apart: *The Getaway* (the one Skycrew opens with, a 42-second desert chase), *The Shade Tree*
+  (sixty years in one unbroken camera move) and *Home before dark* (a small story in four scenes).
+
+### Film somewhere real
+
+![A flight path over the rooftops of Santorini](docs/pictures/real-town.jpg)
+
+*Santorini, from open map data; many building heights are guesses. © OpenStreetMap contributors, Overture Maps Foundation. See
+[Map data](#map-data).*
+
+- **From a map:** paste coordinates and Skycrew brings in the real ground, buildings, roads, woods and water. It is kept in the film and
+  works offline afterwards. Buildings are plain blocks, and wires, cranes and new buildings may be missing.
+- **From a video:** walk through a room or garden with your phone and Skycrew turns the video into a set, on your own computer. Correct its
+  size with a tape measure, join rooms at a doorway, tidy the walls, and plan with a small, slow indoor drone. The mapping tool (105 MB) is
+  fetched once. It gives a sketch, not a survey: mirrors, glass and bare walls confuse it.
+- **From 3D software:** import `.glb` models from Blender, Unreal Engine or another tool.
+
+### Know if it can be flown
+
+![The whole Skycrew window, with a shot that passes its flight check](docs/pictures/whole-app.jpg)
+
+- **Flight check:** plain warnings when a move is too fast, too high, too close to a person, or goes through a tree, wall or hillside, and
+  when the person it is about is hidden. It also checks take-off and the way there and back. A 🔧 button tries the smallest change that
+  settles it.
+- **Fly it yourself** with the keyboard or a game controller. Record a flight and it becomes a shot you can edit. **Practise shot** lets you
+  chase a pale drone that flies the plan, and says how close you came.
+- **Borrow a move from a movie clip:** Skycrew works out how the camera flew from the picture alone. See its
+  [honest limits](DESIGN.md#camera-moves-from-a-movie-clip).
+- **Import a real flight** from CSV, GPX, KML, GeoJSON, JSON or SRT. These readers have only been tried on made-up files.
+- **Export:** the open Skycrew flight plan, a table, a printed shot sheet, and experimental missions for ArduPilot (flown in ArduPilot's
+  simulator) and PX4 (not flown at all).
+
+## AI agents
+
+![Skycrew with a bar that says what the agent just did, and a Stop button](docs/pictures/agent.jpg)
+
+Skycrew has a built-in [MCP](https://modelcontextprotocol.io) server, so Claude, or another agent that speaks MCP, can plan with you: 26
+tools to build scenes, add people and shots, look through the drone's camera, run the flight check and fix what it finds. You watch it
+happen in the app, can press **Stop**, and Undo works on its changes too. It never flies a drone.
+
+It needs [Node](https://nodejs.org) 20 or later. In Claude Code, open the Skycrew folder and allow the "skycrew" server; from anywhere else:
+
+```bash
+claude mcp add skycrew -- node /full/path/to/skycrew/tools/mcp.mjs
+```
+
+Then ask: *"Open Skycrew and make a 20-second film of two people meeting by a lake at sunset."* Everything else is in
+[docs/AGENTS.md](docs/AGENTS.md).
 
 ## Run it
 
@@ -208,7 +162,15 @@ not part of this repository.
 - [DESIGN.md](DESIGN.md): the whole design, architecture and roadmap.
 - [docs/FLIGHT-PLAN-FORMAT.md](docs/FLIGHT-PLAN-FORMAT.md): the open file format drones read.
 - [docs/ADAPTERS.md](docs/ADAPTERS.md): how to add support for another drone.
+- [docs/AGENTS.md](docs/AGENTS.md): the MCP server and its tools.
 - Tests: open `/tests.html` while Skycrew is running; every line should say `ok`. With Node installed, `node tools/test.mjs` runs the same checks from a terminal in about half a minute (`--all` lists every line).
+
+## Map data
+
+Real places are fetched from two public services on Amazon's servers, which see the area asked for: ground heights from the Mapzen/AWS terrain
+tiles, and everything else from Overture Maps. The data is not part of this repository and has its own terms: © OpenStreetMap contributors,
+Overture Maps Foundation (ODbL); land cover from ESA WorldCover 2021 (CC BY 4.0); ground heights from USGS, NOAA, Copernicus and
+[national surveys](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Credit them in what you publish.
 
 ## Safety
 

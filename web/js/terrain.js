@@ -4,6 +4,10 @@
 // The middle of every location is a flat meadow (the set), about 60 m in every direction, at height 0.
 // Beyond it the land rises and falls; `ground(x, z)` gives its height anywhere, and the flight check uses it.
 
+import { manyPlaces, placeOf, atPlace } from './model.js';
+import { setWorld, worldNow } from './path.js';
+import { placeWorld, soundPlace } from './realmap.js';
+
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -122,12 +126,35 @@ function scatter(L, ground) {
 const cache = new Map();
 // Everything about a location: its settings (L), the ground height function, its trees and rocks, and a tree test.
 export function scenery(id) {
-  const key = LOCATIONS[id] ? id : 'alpine';
+  const key = LOCATIONS[id] || cache.has(id) ? id : 'alpine';
   if (!cache.has(key)) {
     const L = LOCATIONS[key], ground = makeGround(L);
     cache.set(key, { id: key, L, ground, ...scatter(L, ground) });
   }
   return cache.get(key);
+}
+
+// Makes the real places of a film known, so that scenery() can give them. A map that cannot be read is left out, and its scenes go back to the valley.
+export function knowMaps(p) {
+  for (const id of Object.keys(p.maps || {})) {
+    if (cache.has(id) && cache.get(id).real) continue;
+    const d = p.maps[id];
+    if (LOCATIONS[id] || !soundPlace(d)) { delete p.maps[id]; continue; }
+    d.name = typeof d.name === 'string' && d.name ? d.name : 'A real place';
+    cache.set(id, placeWorld(id, d, TREE_SHAPES));
+  }
+  if (p.maps && !Object.keys(p.maps).length) delete p.maps;
+  const lost = (id) => !!id && !LOCATIONS[id] && !(p.maps && p.maps[id]);
+  if (lost(p.settings.location)) p.settings.location = 'alpine';
+  for (const s of p.scenes || []) if (lost(s.location) || s.location === p.settings.location) delete s.location;
+  return p;
+}
+// Does something with the landscape of one scene under it, and puts back the one there was. `fn` gets the film as it is at that place.
+// A film in one place is left as it is: whoever asks has set its landscape already.
+export function withPlace(project, sceneId, fn) {
+  if (!manyPlaces(project)) return fn(project);
+  const was = worldNow(); setWorld(scenery(placeOf(project, sceneId)));
+  try { return fn(atPlace(project, sceneId)); } finally { setWorld(was); }
 }
 
 // A simple sun for lighting a scene: rises in the east at 6, due south at noon, sets in the west at 18.

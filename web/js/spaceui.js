@@ -183,7 +183,7 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
       <p class="hint" id="space-size"></p>
       <div class="form clipform"><label class="row"><span>Look</span><select id="space-look"><option value="dressed">Simple shapes, with the pictures</option><option value="simple">Simple shapes, plain colours</option><option value="film">As filmed (every bump and hole)</option></select></label></div>
       <label class="cliptick"><input type="checkbox" id="space-walk" checked> Add my own walk as a first shot, to compare with the video</label>
-      <div class="buttons stay"><button data-space="save" title="An ordinary 3D file: Blender, Unreal and most other 3D programs open it">⬇ Save the 3D file</button><span class="grow"></span><button data-space="here">Add to this film</button><button class="primary" data-space="fresh">New film in this place</button></div>`);
+      <div class="buttons stay"><button data-space="save" title="An ordinary 3D file: Blender, Unreal and most other 3D programs open it">⬇ Save the 3D file</button><span class="grow"></span><button data-space="here" title="Puts the room into the scene that is open, next to any room already there">Add to this scene</button><button data-space="scene" title="A scene of its own for the room; your other scenes can be anywhere else">Add as a new scene</button><button class="primary" data-space="fresh">New film in this place</button></div>`);
     plan(); const me = job; if (job.out.above && !job.photo) createImageBitmap(job.out.above).then((b) => { me.photo = b; me.plain = false; if (job === me && me.stage === 'result') plan(); }, () => {});
   }
   function plan() {
@@ -233,8 +233,8 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     else if (what === 'swap') { job.plain = !job.plain; plan(); }
     else if (what === 'back') setup();
     else if (what === 'save') save(`${job.title}.glb`, new Blob([job.out.glb], { type: 'model/gltf-binary' }));
-    else if (what === 'here' || what === 'fresh') {
-      const o = job.out, give = { glb: o.glb, vox: o.vox, size: job.size, fresh: what === 'fresh', look: $('#space-look').value, name: $('#space-name').value.trim() || 'My place', file: job.file, from: job.t0, walk: $('#space-walk').checked ? o.walk.map((q) => [job.times[q[5]], ...q.slice(0, 5), q[6]]) : null, path: o.walk };
+    else if (what === 'here' || what === 'fresh' || what === 'scene') {
+      const o = job.out, give = { glb: o.glb, vox: o.vox, size: job.size, fresh: what === 'fresh', scene: what === 'scene', look: $('#space-look').value, name: $('#space-name').value.trim() || 'My place', file: job.file, from: job.t0, walk: $('#space-walk').checked ? o.walk.map((q) => [job.times[q[5]], ...q.slice(0, 5), q[6]]) : null, path: o.walk };
       job.used = true; close(); dlg.close(); Promise.resolve(add(give)).then((ok) => { if (ok) put(null); }); // it leaves the shelf only once it is safely in the film
     }
   });

@@ -122,7 +122,7 @@ export function getaway() {
 }
 
 export const EXAMPLES = [
-  { id: 'shade', name: 'The Shade Tree', length: '30 seconds', blurb: 'A girl plants a tree, and one unbroken camera move carries us through the next sixty years. The years melt past and the move never breaks, which takes a flight that can be repeated exactly.', make: shadeTree, view: { p: [44, 34, 40], t: [0, 3, 0] } },
   { id: 'getaway', name: 'The Getaway', length: '42 seconds', blurb: 'Two cars, one desert, and a very good reason for the chase. Fast cuts from every angle: leading, following, circling, straight down, and a dolly zoom.', make: getaway },
+  { id: 'shade', name: 'The Shade Tree', length: '30 seconds', blurb: 'A girl plants a tree, and one unbroken camera move carries us through the next sixty years. The years melt past and the move never breaks, which takes a flight that can be repeated exactly.', make: shadeTree, view: { p: [44, 34, 40], t: [0, 3, 0] } },
   { id: 'home', name: 'Home before dark', length: '75 seconds', blurb: 'Four scenes and twelve shots that tell a small story, with people, a cat, a bird and a bumblebee on planned routes. Good for taking apart.', make: demoFilm },
 ];
