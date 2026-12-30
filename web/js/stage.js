@@ -1,4 +1,4 @@
-// Skycrew stage: the 3D world (landscape, sky, light), the set, the drone, its path, and the two views.
+// Swoopera stage: the 3D world (landscape, sky, light), the set, the drone, its path, and the two views.
 //
 // Speed rules for this file:
 //  - Nothing is drawn unless something changed (`dirty`). A still scene costs no GPU time.

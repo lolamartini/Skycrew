@@ -1,4 +1,4 @@
-// Skycrew trees: grown by a recipe instead of loaded from model files, so they cost almost nothing to download.
+// Swoopera trees: grown by a recipe instead of loaded from model files, so they cost almost nothing to download.
 //
 // A tree is a trunk and branches (smooth tubes with a generated bark picture) carrying hundreds of small flat
 // "cards". Each card shows a generated picture of a spray of leaves or a pine bough, with see-through gaps, so

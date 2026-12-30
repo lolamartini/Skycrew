@@ -1,10 +1,10 @@
-# Skycrew design
+# Swoopera design
 
 ## The idea
 
 Filmmakers think in shots: "circle her slowly as the sun sets", "start on his face and pull back to show the valley".
-Drones think in coordinates, speeds and gimbal angles. Skycrew sits between the two. You design the shot the way
-you'd describe it, you see the picture before anything leaves the ground, and Skycrew writes the numbers.
+Drones think in coordinates, speeds and gimbal angles. Swoopera sits between the two. You design the shot the way
+you'd describe it, you see the picture before anything leaves the ground, and Swoopera writes the numbers.
 
 Three promises shape every decision:
 
@@ -25,7 +25,7 @@ Three promises shape every decision:
 - The **set** is made of things: people, trees, buildings. Positions are in metres from the take-off point.
 - A **shot** is a list of **keyframes**. A keyframe says: at this time, the drone is here, facing this way, camera
   tilted this much, zoomed this far. A shot can also **lock the camera** onto one thing on the set.
-- Between keyframes Skycrew flies a smooth curve (cubic Hermite with Catmull-Rom tangents) that starts and ends at rest
+- Between keyframes Swoopera flies a smooth curve (cubic Hermite with Catmull-Rom tangents) that starts and ends at rest
   (unless the shot's `roll` says it is already moving at its start or end),
   because real aircraft can't start or stop instantly.
 
@@ -49,7 +49,7 @@ web/
   js/fixes.js       "Fix it" in the flight check: the smallest change that settles a complaint (pure)
   js/practice.js    practising a planned shot by hand: where the plan is from here, and how close a flight came (pure)
   js/mp4.js         writes an MP4 file from compressed pictures and sound (pure)
-  js/exporters.js   drone adapters (Skycrew flight plan, ArduPilot and PX4 missions, CSV)
+  js/exporters.js   drone adapters (Swoopera flight plan, ArduPilot and PX4 missions, CSV)
   js/hair.js        hairstyles for the people on set, sculpted from a scalp, locks, buns, plaits and ribbons
   js/trees.js       trees grown from a recipe: bark-covered trunk and branches, foliage made of generated leaf and needle pictures
   js/stage.js       3D drawing with three.js: landscape, sky and light, the set, drone, path, both views
@@ -63,7 +63,7 @@ web/
   tests2.js         more checks, run by tests.html: awkward flight logs, damaged films, and made-up shots, routes and edits from a fixed seed
   vendor/           three.js (MIT)
 serve.ps1           tiny local web server for Windows (localhost only)
-tools/              for developers only: films a known shot in Skycrew and checks the clip solver against it (needs Node and Playwright)
+tools/              for developers only: films a known shot in Swoopera and checks the clip solver against it (needs Node and Playwright)
 ```
 
 `model`, `path`, `terrain`, `presets`, `film`, `demo`, `exporters`, `flightlog`, `outline` and `clip` are pure: no screen, no three.js. That is deliberate. They are the part a
@@ -78,7 +78,7 @@ be hosted as a static site.
 Speed is a design goal, not a later optimisation.
 
 - **Draw only on change.** The render loop runs every screen refresh but draws nothing unless something moved
-  (`dirty` flag in `stage.js`). An idle Skycrew uses no GPU time.
+  (`dirty` flag in `stage.js`). An idle Swoopera uses no GPU time.
 - **One canvas, two views.** The director's view and the drone camera are two rectangles of the same WebGL canvas,
   so the set lives on the GPU once.
 - **Shared shapes and materials.** Ten trees are ten positions, not ten copies of a tree.
@@ -143,7 +143,7 @@ encoder plus a file writer, which is a later step.
 ## Imported models: the file and the outline
 
 A model file is too big for the film's autosave, so it lives in the browser's storage (IndexedDB). **Save** writes
-the files into the `.skycrew.json` as text under `models` (`{ id: { file, data } }`, base64), and **Open** moves
+the files into the `.swoopera.json` as text under `models` (`{ id: { file, data } }`, base64), and **Open** moves
 them back into storage, so a saved film opens complete on another computer. A film with large models makes a
 large file: about a third bigger than the models themselves.
 
@@ -161,14 +161,14 @@ Built after 0.4. Load a clip, get back the camera's path, aim and lens, and brin
 same way a flight log comes in. The existing tools then apply: Smoothness, knots, Bend, cutting, the faint
 original line.
 
-**It runs inside Skycrew, and it is written from scratch.** The first design was a separate Python helper built
+**It runs inside Swoopera, and it is written from scratch.** The first design was a separate Python helper built
 on COLMAP. That would have meant installing Python, three packages and ffmpeg before importing a single clip,
-which is a wall for the people Skycrew is for. Learned solvers (ViPE, MegaSaM, VGGT) are stronger on hard footage,
+which is a wall for the people Swoopera is for. Learned solvers (ViPE, MegaSaM, VGGT) are stronger on hard footage,
 but need an NVIDIA graphics card and download models whose licences forbid commercial use. So the solver is plain
 JavaScript in `web/js/clip.js` (pure, no dependencies, about 800 lines), the browser's own video player reads the
 frames, and nothing is installed, downloaded or uploaded. Training a network of our own was not seriously on the
 table: the geometry of a moving camera is exact mathematics, and there is nothing a small home-trained network
-would add to it. The door stays open for a stronger outside solver: anything that writes Skycrew's flight-log
+would add to it. The door stays open for a stronger outside solver: anything that writes Swoopera's flight-log
 columns (`time_s, east_m, north_m, up_m, heading_deg, gimbal_pitch_deg, focal35_mm`) already imports.
 
 **How it works** (`clip.js`):
@@ -215,7 +215,7 @@ halfway again and again. The cuts are white marks on the strip, a double-click c
 part is chosen by hand the first whole shot is offered. Where the browser cannot report each picture it shows, the
 clip is stepped through instead, which is slower.
 
-**How well it works.** Measured only on footage filmed inside Skycrew, where the true camera is known, drawn by a
+**How well it works.** Measured only on footage filmed inside Swoopera, where the true camera is known, drawn by a
 software renderer at 640 pixels wide (December 2026):
 
 | Clip | Path, worst error | Aim | Lens |
@@ -274,7 +274,7 @@ against, so these are sanity checks, not accuracy:
 
 **A stronger solve, later.** For hard footage, an optional outside helper could still write the flight-log
 columns: COLMAP through `pycolmap` (BSD) on any laptop, or NVIDIA's ViPE for those with an NVIDIA card (its code
-is Apache-2.0, but some models it downloads are for non-commercial use only, so Skycrew must never bundle it).
+is Apache-2.0, but some models it downloads are for non-commercial use only, so Swoopera must never bundle it).
 Licences were read from the projects' own pages in December 2026 and should be read again before relying on them.
 
 ## Moves that stay live, checks, music and the controller (after 0.4)
@@ -342,12 +342,12 @@ of any drone file; a scene changes the light and who is on set, but not the loca
 
 **0.6 Live drones**
 - A live link to a drone or simulator (MAVLink over a small bridge) to upload a plan and watch telemetry on the stage.
-- Skycrew reference firmware/companion app: an open drone-side player for the Skycrew flight plan, which flies the
+- Swoopera reference firmware/companion app: an open drone-side player for the Swoopera flight plan, which flies the
   timed path exactly rather than approximating it with waypoints.
 - More adapters (see `docs/ADAPTERS.md`).
 - First real test drone: the author's Ruko. Consumer drones like it are flown from the maker's phone app and usually
   have no public programming interface, so the first step is to find out what its app can import (waypoints, a
-  flight log) and, failing that, to use Skycrew as a rehearsal: fly the shot by hand from a printed shot sheet,
+  flight log) and, failing that, to use Swoopera as a rehearsal: fly the shot by hand from a printed shot sheet,
   then import the log and compare it with the plan.
 
 **Later:** several drones in one shot with separation checks; a physics-based flight model with wind; virtual-reality
@@ -447,7 +447,7 @@ view skims along instead of stopping. The same movements work while a film plays
   (`#title-card`, `#credits`) and the video (`videoTitle`, `videoCredits`) are drawn separately: change both.
 - **Music** has `fadeIn` and `fadeOut`; `loudness` (`music.js`) is the one place that decides the level.
 - **One scene as a video**: `v.scope` is 'film', 'scene' or 'shot'. A scene on its own does not melt out of the one before it.
-- **Back up all**: one file, `format: 'skycrew-films'`; `restore` never writes over a film that is already there.
+- **Back up all**: one file, `format: 'swoopera-films'`; `restore` never writes over a film that is already there.
 
 ### The drone file in a simulator (2026-12-25)
 
@@ -480,7 +480,7 @@ else the processor. Looked at and not used: Depth Anything 3 large (its makers' 
 Pi3X and MoGe-2 (non-commercial), VGGT (commercial form on request), OpenMVS (AGPL), COLMAP and Brush (free, but a separate program
 to install, and Brush needs the camera positions first). The base size of the same network was a little better and three times slower.
 
-**What Skycrew adds** (`space.js`, pure). A small network can only hold a few pictures at a time, so a walk has to be put together:
+**What Swoopera adds** (`space.js`, pure). A small network can only hold a few pictures at a time, so a walk has to be put together:
 
 1. `spaceui.js` picks pictures by how far the view slides (`slide`), not by the clock, the sharpest of each few. This matters most of all: see the table.
 2. `spacework.js` (a worker) shows the network groups of 8, three shared with the next group. Each group has its own size and direction.

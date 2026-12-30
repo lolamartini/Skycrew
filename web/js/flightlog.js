@@ -1,5 +1,5 @@
-// Skycrew flight logs and takes: reading a real drone's flight log, and cutting one shot into two.
-// Pure: no screen, no 3D. Everything ends up as samples { t, x, y, z, yaw, pitch, focal } in Skycrew's own
+// Swoopera flight logs and takes: reading a real drone's flight log, and cutting one shot into two.
+// Pure: no screen, no 3D. Everything ends up as samples { t, x, y, z, yaw, pitch, focal } in Swoopera's own
 // metres (x east, y up from take-off, z south), the same shape the simulator records.
 
 import { metresPerDegree } from './path.js';

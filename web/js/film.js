@@ -1,4 +1,4 @@
-// Skycrew film structure: scenes, the order of shots, and the transitions between them. Pure: no drawing.
+// Swoopera film structure: scenes, the order of shots, and the transitions between them. Pure: no drawing.
 //
 // A film is a list of scenes; a scene is a bundle of shots with its own name and light (time of day).
 // `project.scenes` holds the scenes in order. Every shot says which scene it belongs to (`shot.scene`), and

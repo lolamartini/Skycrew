@@ -1,4 +1,4 @@
-// Skycrew outlines: the shape of an imported 3D model, as the flight check sees it. Pure: no screen, no 3D.
+// Swoopera outlines: the shape of an imported 3D model, as the flight check sees it. Pure: no screen, no 3D.
 //
 // One box around a model is far too cautious: a drone could never fly through an archway or beside a leaning
 // tower. Instead the model is looked at from above through a grid of square cells. Each cell remembers the lowest

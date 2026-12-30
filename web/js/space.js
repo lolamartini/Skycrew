@@ -1,4 +1,4 @@
-// Skycrew space maps: turns a video of a real place into a solid, coloured model of it. Pure: no screen, no 3D library.
+// Swoopera space maps: turns a video of a real place into a solid, coloured model of it. Pure: no screen, no 3D library.
 //
 // The hard part, how far away everything is and where the camera stood, is done by an existing open-source network
 // (Depth Anything 3, see spacework.js). It looks at a handful of pictures at a time, and each handful comes back in a
@@ -8,7 +8,7 @@
 //   3. upright     finds the floor, stands the place on it and squares it up with its walls
 //   4. fuse        lets every picture vote on what is solid and what is air, and draws the surface between them
 //   5. paint       covers each triangle with the piece of the video that saw it best
-//   6. toGLB       writes it as an ordinary .glb, so the rest of Skycrew (and Blender, or anything else) can use it
+//   6. toGLB       writes it as an ordinary .glb, so the rest of Swoopera (and Blender, or anything else) can use it
 // and solidMap (what the flight check uses) and floorPlan (the map seen from above).
 //
 // A camera here: x right, y down, z forward, as in clip.js. A group: { frames: [picture numbers], depth, conf (one
@@ -377,7 +377,7 @@ export function toGLB(parts, jpeg) {
   const f32 = (a, k, box) => { const o = { bufferView: add(Float32Array.from(a), 34962), componentType: 5126, count: a.length / k, type: k === 2 ? 'VEC2' : 'VEC3' }; if (box) { o.min = [1e9, 1e9, 1e9]; o.max = [-1e9, -1e9, -1e9]; const f = Float32Array.from(a); for (let i = 0; i < f.length; i++) { o.min[i % 3] = Math.min(o.min[i % 3], f[i]); o.max[i % 3] = Math.max(o.max[i % 3], f[i]); } } acc.push(o); return acc.length - 1; };
   const prim = parts.map((p) => { const attributes = { POSITION: f32(p.pos, 3, true), NORMAL: f32(p.nor, 3) }; if (p.uv) attributes.TEXCOORD_0 = f32(p.uv, 2); else attributes.COLOR_0 = f32(p.col, 3); acc.push({ bufferView: add(Uint32Array.from(p.idx), 34963), componentType: 5125, count: p.idx.length, type: 'SCALAR' }); return { attributes, indices: acc.length - 1, material: p.uv ? 0 : 1 }; });
   const img = add(jpeg), flat = { metallicFactor: 0, roughnessFactor: 1 }, ext = { extensions: { KHR_materials_unlit: {} } };
-  const json = { asset: { version: '2.0', generator: 'Skycrew space map' }, extensionsUsed: ['KHR_materials_unlit'], scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: 'space' }], meshes: [{ primitives: prim }],
+  const json = { asset: { version: '2.0', generator: 'Swoopera space map' }, extensionsUsed: ['KHR_materials_unlit'], scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: 'space' }], meshes: [{ primitives: prim }],
     materials: [{ name: 'pictures', pbrMetallicRoughness: { ...flat, baseColorTexture: { index: 0 } }, ...ext }, { name: 'plain', pbrMetallicRoughness: flat, ...ext }], textures: [{ source: 0, sampler: 0 }], samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }], images: [{ bufferView: img, mimeType: 'image/jpeg' }], buffers: [{ byteLength: len }], bufferViews: views, accessors: acc };
   let js = new TextEncoder().encode(JSON.stringify(json)); const jp = (4 - (js.length % 4)) % 4, out = new Uint8Array(28 + js.length + jp + len), dv = new DataView(out.buffer);
   dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true); dv.setUint32(12, js.length + jp, true); dv.setUint32(16, 0x4e4f534a, true);

@@ -1,4 +1,4 @@
-// Skycrew clip import: the three screens that turn a movie clip into a shot.
+// Swoopera clip import: the three screens that turn a movie clip into a shot.
 //   1. choose the part of the clip, and mark anyone who should walk in the film too
 //   2. watch it work (reading frames, following details, solving the camera)
 //   3. give it a size and a place on the set, then add it to the film
@@ -62,7 +62,7 @@ export function createClipImport({ dlg, openDialog, toast, esc, add }) {
   function setup() {
     job.stage = 'setup';
     openDialog(`<h1>Camera move from a movie clip</h1>
-      <p class="sub">Skycrew watches how the picture shifts and works out how the camera flew: its path, where it pointed, and the lens.</p>
+      <p class="sub">Swoopera watches how the picture shifts and works out how the camera flew: its path, where it pointed, and the lens.</p>
       <div class="clipview"><canvas id="clip-cv" width="${job.w}" height="${job.h}"></canvas></div>
       <div class="clipplay"><button data-clip="play" id="clip-play" title="Play or pause (Space)">▶ Play</button><output id="clip-now"></output><span class="grow"></span>
         <button data-clip="in" title="The chosen part starts where the white line is (I)">Start here</button><button data-clip="out" title="The chosen part ends where the white line is (O)">End here</button><button data-clip="shot" id="clip-shot" title="Choose everything between the cuts either side of the white line" hidden>This whole shot</button></div>
@@ -319,7 +319,7 @@ export function createClipImport({ dlg, openDialog, toast, esc, add }) {
     openDialog(`<h1>Working out the camera</h1><p class="sub" id="clip-say">Reading the clip</p>
       <div class="clipview"><canvas id="clip-cv" width="${w}" height="${h}"></canvas></div>
       <div class="clipbar"><b id="clip-fill"></b></div>
-      <p class="hint">The green dots are details Skycrew is following from frame to frame. Where they hold still in the world, they tell it how the camera moved.</p>
+      <p class="hint">The green dots are details Swoopera is following from frame to frame. Where they hold still in the world, they tell it how the camera moved.</p>
       <div class="buttons"><span class="grow"></span><button data-clip="stop">Stop</button></div>`);
     const say = (part, text) => { const a = $('#clip-say'), b = $('#clip-fill'); if (a) a.textContent = text; if (b) b.style.width = `${Math.round(part * 100)}%`; };
     const tracker = createTracker(w, h), gray = new Float32Array(w * h);
@@ -378,7 +378,7 @@ export function createClipImport({ dlg, openDialog, toast, esc, add }) {
       ${sol.points && sol.points.length ? `<div class="clipview" id="clip-eye" hidden><canvas id="clip-eye-cv" width="${job.w}" height="${job.h}"></canvas></div>
       <div class="clipplay"><button data-clip="eye" id="clip-eye-btn">▶ Check it by eye</button><span class="hint" id="clip-eye-say"></span></div>` : ''}
       ${notes.length ? `<p class="warn">Worth knowing: ${esc(notes.join('; '))}.</p>` : ''}
-      <p class="hint">A clip has no metres in it and no compass, so tell Skycrew what you know. Everything can be reshaped afterwards.</p>
+      <p class="hint">A clip has no metres in it and no compass, so tell Swoopera what you know. Everything can be reshaped afterwards.</p>
       <div class="form clipform">
         ${turn ? '' : `<label class="row"><span>Size it by</span><select id="place-by"><option value="travel">how far the camera travels</option>${first.info.groundSeen ? '<option value="height">how high the camera starts</option>' : ''}${job.person && first.info.groundSeen ? '<option value="person">the height of the person I marked</option>' : ''}</select></label>
         <label class="row"><span>The camera travels</span><input type="number" id="place-travel" min="0.5" max="5000" step="0.5" value="${job.ask.travel}"><em>m</em></label>`}
@@ -445,7 +445,7 @@ export function createClipImport({ dlg, openDialog, toast, esc, add }) {
     const box = $('#clip-eye'), btn = $('#clip-eye-btn'), say = $('#clip-eye-say'), v = job.video;
     if (box) box.hidden = !on;
     if (btn) btn.textContent = on ? '❚❚ Stop' : '▶ Check it by eye';
-    if (say) say.textContent = on ? 'The green dots are where Skycrew thinks things are. Stuck to the walls and ground: the camera fits. Sliding about: it does not.' : '';
+    if (say) say.textContent = on ? 'The green dots are where Swoopera thinks things are. Stuck to the walls and ground: the camera fits. Sliding about: it does not.' : '';
     if (!on) return v.pause();
     const me = job, { sol, clip } = job, first = sol.report.first ?? 0, last = sol.report.last ?? clip.frames - 1, a = job.t0 + first / job.fps, b = job.t0 + last / job.fps;
     const draw = () => {

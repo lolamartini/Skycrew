@@ -67,7 +67,7 @@ export const TOOLS = [
   { name: 'edit_shot', title: 'Change a shot', annotations: edit, description: 'Changes a shot. A move\'s numbers can be changed one at a time. New keyframes replace the path.', inputSchema: O({ ...which, scene: S('move it to this scene'), before: S('put it in front of this shot'), ...SHOT }, ['shot']) },
   { name: 'remove_shot', title: 'Remove a shot', annotations: cut, description: 'Removes a shot.', inputSchema: O(which, ['shot']) },
   { name: 'fix_shot', title: 'Fix a shot', annotations: edit, description: 'Tries the smallest changes that settle what the flight check found in a shot, and says what it did and what is left.', inputSchema: O(which, ['shot']) },
-  { name: 'export_plan', title: 'Make a file for a drone', annotations: read, description: 'Gives the text of a drone file. "skycrew" is the open flight plan, "csv" a table; "mavlink" (ArduPilot) and "px4" are experimental missions for one shot and need edit_home. No plan from Skycrew has been flown on a real drone yet: a person must check it in a simulator first and be the pilot.', inputSchema: O({ format: S('kind of file', { enum: ids(ADAPTERS) }), shot: S('shot id or name, for formats that hold one shot') }, ['format']) },
+  { name: 'export_plan', title: 'Make a file for a drone', annotations: read, description: 'Gives the text of a drone file. "swoopera" is the open flight plan, "csv" a table; "mavlink" (ArduPilot) and "px4" are experimental missions for one shot and need edit_home. No plan from Swoopera has been flown on a real drone yet: a person must check it in a simulator first and be the pilot.', inputSchema: O({ format: S('kind of file', { enum: ids(ADAPTERS) }), shot: S('shot id or name, for formats that hold one shot') }, ['format']) },
   { name: 'edit_home', title: 'Where the set is on the map', annotations: edit, description: 'Sets the latitude and longitude of the middle of the set, which mission files need.', inputSchema: O({ lat: N('latitude', -90, 90), lon: N('longitude', -180, 180), scene: S('scene id or name, when the film is in several places') }, ['lat', 'lon']) },
 ];
 
@@ -295,7 +295,7 @@ const RUN = {
     if (!canRun(ad, p, sh)) throw new Error('This kind of file needs to know where the set is on the map: use edit_home first.');
     const list = sh ? [sh] : p.shots, bad = list.filter((s) => !verdict(p, s).ok);
     const f = sh ? withPlace(p, sh.scene, (here) => ad.run(here, sh)) : ad.run(p, sh), warn = sh && ad.warn ? ad.warn(p, sh) : '';
-    return { say: `${f.filename}. ${bad.length ? `CAREFUL: the flight check still has problems in ${bad.map((s) => s.name).join(', ')}. ` : ''}${warn ? warn + ' ' : ''}Nothing from Skycrew has been flown on a real drone yet. Try it in a simulator first, and have a person fly.`, data: { file: f.filename, text: f.text }, file: f };
+    return { say: `${f.filename}. ${bad.length ? `CAREFUL: the flight check still has problems in ${bad.map((s) => s.name).join(', ')}. ` : ''}${warn ? warn + ' ' : ''}Nothing from Swoopera has been flown on a real drone yet. Try it in a simulator first, and have a person fly.`, data: { file: f.filename, text: f.text }, file: f };
   },
   edit_home(p, a) { const sc = a.scene ? find(p.scenes, a.scene, 'scene') : p.scenes[0], rig = rigOf(p, sc.id); rig.settings.home = { ...(rig.settings.home || {}), lat: a.lat, lon: a.lon }; return { say: `The middle of the set is at ${a.lat}, ${a.lon}.` }; },
 };

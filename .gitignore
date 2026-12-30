@@ -4,6 +4,7 @@ desktop.ini
 .vscode/
 *.log
 # Films you save next to the app stay yours
+*.swoopera.json
 *.skycrew.json
 *.flightplan.json
 *.waypoints

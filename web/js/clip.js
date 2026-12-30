@@ -1,4 +1,4 @@
-// Skycrew clip solver: works out how a camera moved from the pictures of a movie clip.
+// Swoopera clip solver: works out how a camera moved from the pictures of a movie clip.
 // Pure: no screen, no 3D library, no downloads. The app hands it grey pictures one at a time and gets back the
 // camera's path, aim and lens, and the routes of any people it was asked to follow (see web/tests.html).
 //
@@ -8,7 +8,7 @@
 //  2. `solveClip` asks: where must those details be in space, and where must the camera have been, for them to
 //     slide across the frame the way they did? It builds the answer up from two frames, adds the rest one at a
 //     time, and keeps polishing all of it together ("bundle adjustment").
-//  3. `placeClip` turns that answer, which has no metres and no "up" in it, into a flight in Skycrew's set.
+//  3. `placeClip` turns that answer, which has no metres and no "up" in it, into a flight in Swoopera's set.
 //
 // Camera convention inside this file: x right, y down, z forward; a point X in space is seen at
 // f * (R X + t).xy / (R X + t).z from the middle of the picture, with the lens f in pixels.
@@ -817,7 +817,7 @@ function turnOnly(S, clip, keys, lens0, opts, notes, turnOf0) {
     report: { frames: n, solved, first: 0, last: lastKey, keyFrames: keys.length, points: 0, rms: r2(median(miss) / Math.max(1, long / 640)), parallax: 0, lens35: r2((lens0 * 36) / long), lensKnown: !!opts.focal35, lensSure: lensSure || !!opts.focal35, notes, weak: false } };
 }
 
-// ---------------------------------------------------------------- step 3: into Skycrew's set
+// ---------------------------------------------------------------- step 3: into Swoopera's set
 
 // Which way is up in the solve? Film cameras are held level, so "up" is the direction none of the cameras'
 // sideways axes lean into. When the camera never turns, that leaves the tilt open; then the ground seen in the

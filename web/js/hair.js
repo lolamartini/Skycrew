@@ -1,4 +1,4 @@
-// Skycrew hair: the one place where the little people get more detail than they strictly need.
+// Swoopera hair: the one place where the little people get more detail than they strictly need.
 //
 // The figures are deliberately simple, so their hair carries their character. Every style is sculpted from the same
 // three pieces, all measured from the middle of the head (a ball 0.2 m in radius, face towards -z):

@@ -1,6 +1,6 @@
-# Skycrew flight plan format (version 1)
+# Swoopera flight plan format (version 1)
 
-A `.flightplan.json` file is what Skycrew hands to a drone. It is plain JSON, meant to be easy to read from any
+A `.flightplan.json` file is what Swoopera hands to a drone. It is plain JSON, meant to be easy to read from any
 language, on a flight controller's companion computer or a ground station.
 
 It holds every shot of a film as a **timed path**: where the drone should be, which way it faces, how the camera is
@@ -20,7 +20,7 @@ tilted and zoomed, ten times a second. A player's job is to follow that path aga
 
 ```json
 {
-  "format": "skycrew-flightplan",
+  "format": "swoopera-flightplan",
   "version": 1,
   "film": "My first film",
   "frame": "ENU metres from the take-off point; heading in compass degrees; gimbalPitch 0 = level, -90 = straight down",
@@ -49,7 +49,7 @@ tilted and zoomed, ten times a second. A player's job is to follow that path aga
 
 | Field | Meaning |
 |---|---|
-| `format`, `version` | Always `"skycrew-flightplan"` and `1`. Refuse files with a higher version than you understand. |
+| `format`, `version` | Always `"swoopera-flightplan"` and `1`. Refuse files with a higher version than you understand. |
 | `home` | Latitude and longitude of the take-off point, or `null` if the film-maker hasn't set one. A player may use its own position at arming instead. |
 | `aspect` | Picture width divided by height. |
 | `drone` | The limits the plan was checked against (m/s, degrees per second, mm). |

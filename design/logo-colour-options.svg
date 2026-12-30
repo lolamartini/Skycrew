@@ -28,7 +28,7 @@
   <circle cx="64" cy="64" r="13.5" fill="url(#lnAs)" stroke="#f2f6ff" stroke-width="2.6"/>
   <circle cx="64" cy="64" r="6" fill="none" stroke="#8fd0ff" stroke-width="1.8" opacity="0.9"/>
   <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
-<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkA)">sky<tspan font-weight="300" fill="#8791ad">crew</tspan></text>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkA)">swoop<tspan font-weight="300" fill="#8791ad">era</tspan></text>
 <text x="80" y="204" font-size="17" font-weight="600" fill="#f0eef5">A · Blue hour</text><text x="80" y="224" font-size="13" fill="#8c8a99">cool and cinematic</text></g>
 <g transform="translate(470,0)"><rect x="8" y="8" width="454" height="234" rx="18" fill="#121216"/>
 <g transform="translate(34,34)"><defs>
@@ -59,7 +59,7 @@
   <circle cx="64" cy="64" r="13.5" fill="url(#lnBs)" stroke="#f0fffb" stroke-width="2.6"/>
   <circle cx="64" cy="64" r="6" fill="none" stroke="#7df5cf" stroke-width="1.8" opacity="0.9"/>
   <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
-<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkB)">sky<tspan font-weight="300" fill="#7f9aa0">crew</tspan></text>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkB)">swoop<tspan font-weight="300" fill="#7f9aa0">era</tspan></text>
 <text x="80" y="204" font-size="17" font-weight="600" fill="#f0eef5">B · Aurora</text><text x="80" y="224" font-size="13" fill="#8c8a99">fresh, a bit sci-fi</text></g>
 <g transform="translate(0,250)"><rect x="8" y="8" width="454" height="234" rx="18" fill="#121216"/>
 <g transform="translate(34,34)"><defs>
@@ -90,7 +90,7 @@
   <circle cx="64" cy="64" r="13.5" fill="url(#lnCs)" stroke="#fff5ec" stroke-width="2.6"/>
   <circle cx="64" cy="64" r="6" fill="none" stroke="#ffc978" stroke-width="1.8" opacity="0.9"/>
   <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
-<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkC)">sky<tspan font-weight="300" fill="#a08a90">crew</tspan></text>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkC)">swoop<tspan font-weight="300" fill="#a08a90">era</tspan></text>
 <text x="80" y="204" font-size="17" font-weight="600" fill="#f0eef5">C · Sunset reel</text><text x="80" y="224" font-size="13" fill="#8c8a99">warm, golden hour</text></g>
 <g transform="translate(470,250)"><rect x="8" y="8" width="454" height="234" rx="18" fill="#121216"/>
 <g transform="translate(34,34)"><defs>
@@ -121,7 +121,7 @@
   <circle cx="64" cy="64" r="13.5" fill="url(#lnDs)" stroke="#faf6ff" stroke-width="2.6"/>
   <circle cx="64" cy="64" r="6" fill="none" stroke="#e0c2ff" stroke-width="1.8" opacity="0.9"/>
   <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
-<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkD)">sky<tspan font-weight="300" fill="#928ab0">crew</tspan></text>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkD)">swoop<tspan font-weight="300" fill="#928ab0">era</tspan></text>
 <text x="80" y="204" font-size="17" font-weight="600" fill="#f0eef5">D · Lavender haze</text><text x="80" y="224" font-size="13" fill="#8c8a99">soft and dreamy</text></g>
 <g transform="translate(0,500)"><rect x="8" y="8" width="454" height="234" rx="18" fill="#f4f6fb"/>
 <g transform="translate(34,34)"><defs>
@@ -152,7 +152,7 @@
   <circle cx="64" cy="64" r="13.5" fill="url(#lnEs)" stroke="#ffffff" stroke-width="2.6"/>
   <circle cx="64" cy="64" r="6" fill="none" stroke="#9fc2ff" stroke-width="1.8" opacity="0.9"/>
   <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
-<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkE)">sky<tspan font-weight="300" fill="#9aa3bd">crew</tspan></text>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkE)">swoop<tspan font-weight="300" fill="#9aa3bd">era</tspan></text>
 <text x="80" y="204" font-size="17" font-weight="600" fill="#2a2f45">E · Daylight</text><text x="80" y="224" font-size="13" fill="#8c8a99">light and airy</text></g>
 <g transform="translate(470,500)"><rect x="8" y="8" width="454" height="234" rx="18" fill="#121216"/>
 <g transform="translate(34,34)"><defs>
@@ -183,6 +183,6 @@
   <circle cx="64" cy="64" r="13.5" fill="url(#lnFs)" stroke="#ffffff" stroke-width="2.6"/>
   <circle cx="64" cy="64" r="6" fill="none" stroke="#ffcc4d" stroke-width="1.8" opacity="0.9"/>
   <circle cx="59.5" cy="59" r="2.4" fill="#fff"/></g>
-<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkF)">sky<tspan font-weight="300" fill="#8a8e99">crew</tspan></text>
+<text x="182" y="108" font-size="56" font-weight="700" letter-spacing="-1.6" fill="url(#inkF)">swoop<tspan font-weight="300" fill="#8a8e99">era</tspan></text>
 <text x="80" y="204" font-size="17" font-weight="600" fill="#f0eef5">F · Studio</text><text x="80" y="224" font-size="13" fill="#8c8a99">black and white, one pop of gold</text></g>
 </svg>

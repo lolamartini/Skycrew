@@ -1,7 +1,7 @@
-// Skycrew space maps: the three screens that turn a video of a real place into a set.
+// Swoopera space maps: the three screens that turn a video of a real place into a set.
 //   1. choose the video, the part of it, and how carefully to work
 //   2. watch it work (reading pictures here; everything else happens in spacework.js, away from the screen)
-//   3. see the map from above, tell Skycrew how big the place is, and put it in a film
+//   3. see the map from above, tell Swoopera how big the place is, and put it in a film
 // The video never leaves the computer. The network that reads it is fetched once, and only after the button that says so.
 
 import { floorPlan, bestSize, slide, footage, crispness } from './space.js';
@@ -58,7 +58,7 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     if (job !== me) return;
     if (!ok || !(video.duration > 0.3) || !video.videoWidth) {
       job = null; video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url); // it stays on the screen: this is worth reading slowly
-      return openDialog(`<h1>This video would not open</h1><p class="sub"><b>${esc(file.name)}</b> is in a form this browser cannot play.</p><ul class="poor"><li><b>Filmed with an iPhone?</b> On the phone, choose Settings, Camera, Formats, <b>Most Compatible</b>, and film it again. That setting is only for new videos.</li><li><b>Another phone or camera:</b> look in its video settings for H.264 instead of H.265 or HEVC.</li><li><b>Already filmed it?</b> Try Skycrew in another browser (Chrome, Edge), or save the video again as an MP4 (H.264) with a video program.</li></ul><div class="buttons"><span class="grow"></span><button class="primary" data-close>Close</button></div>`);
+      return openDialog(`<h1>This video would not open</h1><p class="sub"><b>${esc(file.name)}</b> is in a form this browser cannot play.</p><ul class="poor"><li><b>Filmed with an iPhone?</b> On the phone, choose Settings, Camera, Formats, <b>Most Compatible</b>, and film it again. That setting is only for new videos.</li><li><b>Another phone or camera:</b> look in its video settings for H.264 instead of H.265 or HEVC.</li><li><b>Already filmed it?</b> Try Swoopera in another browser (Chrome, Edge), or save the video again as an MP4 (H.264) with a video program.</li></ul><div class="buttons"><span class="grow"></span><button class="primary" data-close>Close</button></div>`);
     }
     Object.assign(me, { title: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'My place', dur: video.duration, t0: 0, t1: Math.min(video.duration, 180) });
     me.have = await have(); if (job === me) setup();
@@ -68,12 +68,12 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
   function setup() {
     job.stage = 'setup'; job.judged = false; job.video.controls = true; busy(false); awake(false); name(null);
     openDialog(`<h1>Map a place from a video</h1>
-      <p class="sub">Skycrew works out how far away everything in the video is, and builds the place as a 3D set you can plan shots in.</p>
+      <p class="sub">Swoopera works out how far away everything in the video is, and builds the place as a 3D set you can plan shots in.</p>
       <div class="clipview" id="space-video"></div>
       <div class="clipplay"><button data-space="in" title="Use the video from where it is now">Start here</button><button data-space="out" title="Use the video up to where it is now">End here</button><output id="space-part"></output></div>
       <div class="form clipform"><label class="row"><span>How carefully</span><select id="space-how">${Object.entries(FINE).map(([id, q]) => `<option value="${id}" ${id === job.how ? 'selected' : ''}>${q.name}${id === 'fine' ? ': more pictures, more detail, takes longer' : ''}</option>`).join('')}</select></label></div>
       <p class="hint"><b>What films well:</b> walk slowly through the place in one unbroken take, moving sideways as well as turning, and end where you began. Point at the floor and the corners too. What the camera never sees stays open. Mirrors, windows, bare white walls and people walking about confuse it. Before the next one, see New, <b>How to film it</b>.</p>
-      ${job.have ? '' : `<p class="warn">The first time, Skycrew has to fetch the mapping tool: <b>105 MB, once</b>, from huggingface.co. It is Depth Anything 3 (small), free and open source (Apache 2.0). After that it works without the internet.</p>`}
+      ${job.have ? '' : `<p class="warn">The first time, Swoopera has to fetch the mapping tool: <b>105 MB, once</b>, from huggingface.co. It is Depth Anything 3 (small), free and open source (Apache 2.0). After that it works without the internet.</p>`}
       <p class="hint">Your video stays on this computer. Nothing of it is sent anywhere.</p>
       <div class="buttons"><span class="grow"></span><button data-close>Cancel</button><button class="primary" data-space="go">${job.have ? 'Build the place' : 'Fetch the tool and build the place'}</button></div>`);
     $('#space-video').append(job.video); part();
@@ -157,7 +157,7 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     if (why === 'stopped') return setup();
     kill(); job.stage = 'failed'; busy(false); awake(false); name('✕ Mapping stopped'); if (!document.hidden) name(null);
     const net = /fetch|network|load failed/i.test(why), text = net ? 'The mapping tool could not be fetched. Check the internet connection, then try again. It comes from huggingface.co.'
-      : why === 'check' ? 'The mapping tool that arrived was not the file it should be, so Skycrew threw it away. Try again later.'
+      : why === 'check' ? 'The mapping tool that arrived was not the file it should be, so Swoopera threw it away. Try again later.'
       : why === 'empty' ? 'There was not enough to go on. The camera has to move through the place, past things with some detail on them.'
       : /alloc|memory|range/i.test(why) ? 'The computer ran out of memory. Close other tabs, use Quick, or choose a shorter part of the video.' : 'Something went wrong while building the place. Try a shorter part of the video, or Quick.';
     openDialog(`<h1>That did not work</h1><p class="sub">${text}</p><p class="hint">For a bug report: ${esc(String(why).slice(0, 200))}</p><div class="buttons"><span class="grow"></span><button data-close>Close</button><button class="primary" data-space="back">Back</button></div>`);
@@ -175,7 +175,7 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
       <div class="clipview plot"><canvas id="space-plan" width="1144" height="${Math.round(Math.min(860, Math.max(500, 1144 * (job.out.size[2] / job.out.size[0]))))}"></canvas></div>
       <p class="hint" id="space-key"></p>
       ${notes.length ? `<p class="warn">Worth knowing: ${esc(notes.join('; '))}.</p>` : ''}
-      <h2>How big is it?</h2><p class="hint">A video has no metres in it. Skycrew assumed the camera was held ${EYE} m above the floor, and that guess can be a fifth out. If you know a real distance, <b>click its two ends on the map</b> and type it in: that is much better. The longer the distance, the better.</p>
+      <h2>How big is it?</h2><p class="hint">A video has no metres in it. Swoopera assumed the camera was held ${EYE} m above the floor, and that guess can be a fifth out. If you know a real distance, <b>click its two ends on the map</b> and type it in: that is much better. The longer the distance, the better.</p>
       <div class="form clipform spaceform"><label class="row"><span>Camera height</span><input type="number" id="space-eye" min="0.2" max="100" step="0.05" value="${(EYE * job.size).toFixed(2)}"><em>m above the floor</em></label>
         <label class="row"><span>Between the clicks</span><input type="number" id="space-known" min="0.1" max="1000" step="0.05" disabled><em id="space-known-say">m (click two points on the map first)</em></label>
         <p class="hint" id="space-more"></p>

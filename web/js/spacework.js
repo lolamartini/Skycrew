@@ -1,7 +1,7 @@
-// Skycrew space maps: the worker. It runs the network and all the sums away from the screen, so the page stays alive.
+// Swoopera space maps: the worker. It runs the network and all the sums away from the screen, so the page stays alive.
 //
 // The network is Depth Anything 3, small (ByteDance Seed, Apache 2.0), in the form Hugging Face made for browsers. It is run by
-// ONNX Runtime Web (Microsoft, MIT; web/vendor/onnx). The network's file is 105 MB, too big to keep in Skycrew's own folder, so it
+// ONNX Runtime Web (Microsoft, MIT; web/vendor/onnx). The network's file is 105 MB, too big to keep in Swoopera's own folder, so it
 // is fetched once, when the person presses the button that says so, checked against the fingerprints below, and kept by the
 // browser. Only the file comes in. Nothing of the video goes out.
 
@@ -13,12 +13,19 @@ const FILES = [
   { name: 'model.onnx', size: 640691, sha: '396008798244a074297fd88e450433b1357fc687f534939375c804ded86e7b2a' },
   { name: 'model.onnx_data', size: 104702464, sha: '802bb24741e67f5bb2b369fc64d40afe11439cc895d676d658d65cfb75c9860f' },
 ];
-const KEEP = 'skycrew-space-1', GROUP = 8, STEP = 5; // pictures shown together, and how far each group moves on: three are shared
+const KEEP = 'swoopera-space-1', OLD = 'skycrew-space-1', GROUP = 8, STEP = 5; // pictures shown together, and how far each group moves on: three are shared
 const say = (type, more = {}) => self.postMessage({ type, ...more });
 const breathe = () => new Promise((r) => setTimeout(r, 0));
 let session = null, how = '', stop = false;
 
-const cache = async () => (self.caches ? caches.open(KEEP) : null);
+async function cache() {
+  if (!self.caches) return null;
+  const c = await caches.open(KEEP);
+  if (await caches.has(OLD)) { // kept by an earlier version, under the app's old name: move it rather than fetch 105 MB again
+    try { const o = await caches.open(OLD); for (const q of await o.keys()) if (!(await c.match(q))) await c.put(q, await o.match(q)); await caches.delete(OLD); } catch { /* no room for both: it is fetched again */ await caches.delete(OLD); }
+  }
+  return c;
+}
 async function have() { const c = await cache(); if (!c) return false; for (const f of FILES) if (!(await c.match(BASE + f.name))) return false; return true; }
 async function fetchAll() {
   const c = await cache(), total = FILES.reduce((s, f) => s + f.size, 0), out = []; let got = 0;

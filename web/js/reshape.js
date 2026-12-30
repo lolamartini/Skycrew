@@ -1,4 +1,4 @@
-// Skycrew: changing the simple shapes of a mapped place by hand (move, resize, paint, delete, add, cut a doorway, wipe the pictures).
+// Swoopera: changing the simple shapes of a mapped place by hand (move, resize, paint, delete, add, cut a doorway, wipe the pictures).
 // Pure. The edited shapes live on the thing as `th.shapes` = { floor, walls, blocks, gone, wipes, rev }, in the place's own metres
 // (before its scale and turn). A shape that was changed remembers in `src` where the video had it: its picture still comes from there.
 // Doorways found in the video itself are marked `seen`: the flight check already knows about those from the filmed map.

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Skycrew for AI agents: an MCP server (Model Context Protocol, over stdin and stdout). Needs Node 20 or later and nothing else.
+// Swoopera for AI agents: an MCP server (Model Context Protocol, over stdin and stdout). Needs Node 20 or later and nothing else.
 //   node tools/mcp.mjs        (an MCP client such as Claude Code starts this by itself: see docs/AGENTS.md)
 //
-// It works in two ways. By itself it opens, changes and saves film files. After `open_app` it works in the Skycrew that is open in the
+// It works in two ways. By itself it opens, changes and saves film files. After `open_app` it works in the Swoopera that is open in the
 // browser: every change appears there at once and can be undone there, and the agent can ask for pictures. The film tools are in
 // web/js/agent.js. The link to the browser stays on this computer, and only a page that has the secret from the address can use it.
 
@@ -21,19 +21,19 @@ const { TOOLS, runTool, useMap, checkInput } = await mod('agent.js');
 const { validProject, upgrade } = await mod('model.js'), { tidyFilm } = await mod('film.js'), { gatherPlace, readPoint } = await mod('realmap.js');
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-const HOW = `Skycrew plans drone camera moves for films. Units: metres, seconds, compass degrees. The middle of the set is 0, 0. x is east, z is SOUTH (north is negative), y is up.
+const HOW = `Swoopera plans drone camera moves for films. Units: metres, seconds, compass degrees. The middle of the set is 0, 0. x is east, z is SOUTH (north is negative), y is up.
 Start with get_film. A film has scenes; a scene has a place, an hour and shots. Put people and things on the set (add_thing), then add shots from ready-made moves (add_shot with move), which size themselves and keep up with a walking person; use keyframes only for a path no move gives.
 After each shot, read what the flight check says; fix_shot settles most problems. With open_app the person sees every change live, and "look" gives you pictures: look at your shots before you say they are good. Without it, use open_film and save_film.
-Safety: plans from Skycrew have not been flown on a real drone. Never say that a plan is safe to fly. A person has to test it in a simulator and be the pilot.`;
+Safety: plans from Swoopera have not been flown on a real drone. Never say that a plan is safe to fly. A person has to test it in a simulator and be the pilot.`;
 
 const str = (description) => ({ type: 'string', description }), obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const HOST = [
-  { name: 'open_app', title: 'Work in the open app', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, description: 'Opens Skycrew in the browser and works there from now on, so the person sees each change live and can undo it. If a film was opened or started here first, it is shown there.', inputSchema: obj({ browser: { type: 'boolean', description: 'false: only give the address, for the person to open' } }) },
+  { name: 'open_app', title: 'Work in the open app', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, description: 'Opens Swoopera in the browser and works there from now on, so the person sees each change live and can undo it. If a film was opened or started here first, it is shown there.', inputSchema: obj({ browser: { type: 'boolean', description: 'false: only give the address, for the person to open' } }) },
   { name: 'look', title: 'See a picture', annotations: { readOnlyHint: true, openWorldHint: false }, description: 'A picture of a moment of a shot, from the app (needs open_app). "drone": what the drone\'s camera sees. "set": the set from outside, with the flight path drawn.', inputSchema: obj({ shot: str('shot id or name; the one that is open if left out'), time: { type: 'number', description: 'seconds into the shot; halfway if left out', minimum: 0 }, view: { type: 'string', enum: ['drone', 'set'], description: 'whose view' }, from: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'for "set": where to look from, [x, y, z]; a view of the whole path if left out' } }) },
   { name: 'play', title: 'Play in the app', annotations: { readOnlyHint: true, openWorldHint: false }, description: 'Plays the film, one scene or one shot in the app, for the person to watch (needs open_app).', inputSchema: obj({ what: { type: 'string', enum: ['film', 'scene', 'shot', 'stop'], description: 'what to play' }, shot: str('start here') }, ['what']) },
   { name: 'undo', title: 'Undo', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, description: 'Takes back the last change to the film. In the app this may be a change the person made.', inputSchema: obj({}) },
-  { name: 'open_film', title: 'Open a film file', annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, description: 'Opens a film (.skycrew.json) from this computer. In the app, the film that was open stays under Open.', inputSchema: obj({ path: str('full path of the file') }, ['path']) },
-  { name: 'save_film', title: 'Save the film as a file', annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, description: 'Saves the film as a .skycrew.json file.', inputSchema: obj({ path: str('full path; left out: the file it was opened from'), overwrite: { type: 'boolean', description: 'replace another file that is already there; ask the person first' } }) },
+  { name: 'open_film', title: 'Open a film file', annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, description: 'Opens a film (.swoopera.json) from this computer. In the app, the film that was open stays under Open.', inputSchema: obj({ path: str('full path of the file') }, ['path']) },
+  { name: 'save_film', title: 'Save the film as a file', annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, description: 'Saves the film as a .swoopera.json file.', inputSchema: obj({ path: str('full path; left out: the file it was opened from'), overwrite: { type: 'boolean', description: 'replace another file that is already there; ask the person first' } }) },
   { name: 'save_plan', title: 'Save a drone file', annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, description: 'Like export_plan, but written to a file.', inputSchema: obj({ format: str('kind of file, as in export_plan'), shot: str('shot id or name, for formats that hold one shot'), path: str('full path of the file to write'), overwrite: { type: 'boolean', description: 'replace a file that is already there; ask the person first' } }, ['format', 'path']) },
   { name: 'add_real_place', title: 'Film in a real place', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }, description: 'Fetches real ground, buildings, roads, woods and water round a point from open map data (Overture Maps, OpenStreetMap, AWS terrain tiles) and puts a scene there. The map servers see the area asked for.', inputSchema: obj({ point: str('"latitude, longitude", or a link from a maps website that has them'), name: str('what to call the place'), scene: str('scene id or name; the whole film if left out') }, ['point']) },
 ];
@@ -63,7 +63,7 @@ async function serve(req, res) {
       if (link.page) { link.page.write('event: replaced\ndata: {}\n\n'); link.page.end(); } // the newest window is the one that counts
       link.page = res; link.lost = false; for (const f of link.wait.splice(0)) f();
       const beat = setInterval(() => res.write(': \n\n'), 15000);
-      req.on('close', () => { clearInterval(beat); if (link.page === res) { link.page = null; link.lost = true; for (const [, j] of link.jobs) j.no(new Error('The Skycrew window was closed.')); link.jobs.clear(); } });
+      req.on('close', () => { clearInterval(beat); if (link.page === res) { link.page = null; link.lost = true; for (const [, j] of link.jobs) j.no(new Error('The Swoopera window was closed.')); link.jobs.clear(); } });
       return;
     }
     if (req.method === 'POST' && url.pathname === '/agent/done') {
@@ -101,13 +101,13 @@ function show(url) {
   try { const c = spawn(cmd, args, { stdio: 'ignore', detached: true }); c.on('error', () => {}); c.unref(); } catch { /* the address is in the answer */ }
 }
 const inApp = (tool, args = {}, secs = 90) => new Promise((yes, no) => {
-  if (!link.page) return no(new Error(link.lost ? 'The Skycrew window is closed. Use open_app to open it again, or open_film to work on a file.' : 'This needs the app: use open_app first.'));
-  const id = ++link.n, t = setTimeout(() => { link.jobs.delete(id); no(new Error('Skycrew did not answer in time.')); }, secs * 1000);
+  if (!link.page) return no(new Error(link.lost ? 'The Swoopera window is closed. Use open_app to open it again, or open_film to work on a file.' : 'This needs the app: use open_app first.'));
+  const id = ++link.n, t = setTimeout(() => { link.jobs.delete(id); no(new Error('Swoopera did not answer in time.')); }, secs * 1000);
   link.jobs.set(id, { yes: (v) => { clearTimeout(t); yes(v); }, no: (e) => { clearTimeout(t); no(e); } });
   link.page.write(`data: ${JSON.stringify({ id, tool, args })}\n\n`);
 });
 // Whether the film to work on is the one in the app. After the window has closed, nothing is done quietly somewhere else.
-const appHas = () => { if (link.page) return true; if (link.lost && !desk.film) throw new Error('The Skycrew window is closed. Use open_app to open it again, or open_film or new_film to work on a file.'); return false; };
+const appHas = () => { if (link.page) return true; if (link.lost && !desk.film) throw new Error('The Swoopera window is closed. Use open_app to open it again, or open_film or new_film to work on a file.'); return false; };
 
 // ---------------------------------------------------------------- files
 
@@ -117,16 +117,16 @@ async function writeSafely(path, text, may) {
   const tmp = `${path}.${process.pid}.part`; await writeFile(tmp, text); await rename(tmp, path); // a half-written file never takes the place of a good one
 }
 async function readFilm(path) {
-  if (!/\.json$/i.test(path)) throw new Error('A Skycrew film is a .skycrew.json file.');
+  if (!/\.json$/i.test(path)) throw new Error('A Swoopera film is a .swoopera.json file.');
   if ((await stat(path).catch(() => { throw new Error(`There is no file at ${path}.`); })).size > 4e8) throw new Error('That file is too big.');
   let p; try { p = JSON.parse(await readFile(path, 'utf8')); } catch { throw new Error('That file could not be read as a film.'); }
-  if (!validProject(p)) throw new Error('That file is not a Skycrew film.');
+  if (!validProject(p)) throw new Error('That file is not a Swoopera film.');
   const models = p.models; delete p.models; upgrade(p); tidyFilm(p); return { film: p, models };
 }
 // The height tiles are PNG pictures whose colours are numbers: 8 bits a colour, not interlaced.
 async function pixels(bytes) {
   const b = Buffer.from(bytes), id = []; let i = 8, w = 0, h = 0, c = 3;
-  while (i < b.length) { const n = b.readUInt32BE(i), t = b.toString('latin1', i + 4, i + 8), d = b.subarray(i + 8, i + 8 + n); if (t === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); c = d[9] === 6 ? 4 : 3; if (d[8] !== 8 || ![2, 6].includes(d[9]) || d[12]) throw new Error('The height map came in a form Skycrew does not know.'); } if (t === 'IDAT') id.push(d); i += 12 + n; }
+  while (i < b.length) { const n = b.readUInt32BE(i), t = b.toString('latin1', i + 4, i + 8), d = b.subarray(i + 8, i + 8 + n); if (t === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); c = d[9] === 6 ? 4 : 3; if (d[8] !== 8 || ![2, 6].includes(d[9]) || d[12]) throw new Error('The height map came in a form Swoopera does not know.'); } if (t === 'IDAT') id.push(d); i += 12 + n; }
   const q = zlib.inflateSync(Buffer.concat(id)), out = new Uint8Array(w * h * 4), row = w * c; let up = new Uint8Array(row), k = 0;
   for (let y = 0; y < h; y++) {
     const f = q[k++], line = new Uint8Array(row);
@@ -154,7 +154,7 @@ const DO = {
     }
     if (!link.page) return { say: `Ask the person to open this address in Chrome or Edge on this computer: ${url}\nIt works as soon as the page is open; there is no need to call open_app again.` };
     let more = ''; if (desk.film) { await inApp('load', { film: desk.film, models: desk.models }); more = ` “${desk.film.name}” is open there.`; Object.assign(desk, { film: null, models: null, past: [], saved: null }); }
-    return { say: `Skycrew is open in the browser, and changes now appear there.${more}` };
+    return { say: `Swoopera is open in the browser, and changes now appear there.${more}` };
   },
   async look(a) { const r = await inApp('look', a); return { say: r.say, picture: r.picture }; },
   play: (a) => inApp('play', a),
@@ -176,7 +176,7 @@ const DO = {
     if (app) { const r = await inApp('pack'); film = r.film; models = r.models; if (r.missing.length) more = ` Not in the file, because the browser no longer has it: ${r.missing.join(', ')}.`; }
     if (!film) throw new Error(nothing);
     if (!a.path && !desk.path) throw new Error('Say where to save it (path).');
-    let path = a.path ? clean(a.path) : desk.path; if (!/\.skycrew\.json$/i.test(path)) path = path.replace(/(\.json)?$/i, '.skycrew.json');
+    let path = a.path ? clean(a.path) : desk.path; if (!/\.(swoopera|skycrew)\.json$/i.test(path)) path = path.replace(/(\.json)?$/i, '.swoopera.json');
     await writeSafely(path, JSON.stringify(models && Object.keys(models).length ? { ...film, models } : film, null, 1), a.overwrite || path === desk.path);
     desk.path = path; if (!app) desk.saved = film; return { say: `Saved as ${path}.${more}` };
   },
@@ -214,9 +214,9 @@ async function call(name, args = {}) {
 
 // ---------------------------------------------------------------- MCP
 
-const DOCS = [['plan-format', 'Skycrew flight plan format', 'docs/FLIGHT-PLAN-FORMAT.md'], ['adapters', 'Adding support for another drone', 'docs/ADAPTERS.md'], ['agents', 'Skycrew for AI agents', 'docs/AGENTS.md']].map(([id, name, file]) => ({ uri: `skycrew://docs/${id}`, name, mimeType: 'text/markdown', file }));
+const DOCS = [['plan-format', 'Swoopera flight plan format', 'docs/FLIGHT-PLAN-FORMAT.md'], ['adapters', 'Adding support for another drone', 'docs/ADAPTERS.md'], ['agents', 'Swoopera for AI agents', 'docs/AGENTS.md']].map(([id, name, file]) => ({ uri: `swoopera://docs/${id}`, name, mimeType: 'text/markdown', file }));
 const HANDLE = {
-  initialize: (q) => ({ protocolVersion: VERSIONS.includes(q.protocolVersion) ? q.protocolVersion : VERSIONS[0], capabilities: { tools: {}, resources: {} }, serverInfo: { name: 'skycrew', title: 'Skycrew', version: '0.5.0' }, instructions: HOW }),
+  initialize: (q) => ({ protocolVersion: VERSIONS.includes(q.protocolVersion) ? q.protocolVersion : VERSIONS[0], capabilities: { tools: {}, resources: {} }, serverInfo: { name: 'swoopera', title: 'Swoopera', version: '0.5.0' }, instructions: HOW }),
   ping: () => ({}),
   'tools/list': () => ({ tools: [...HOST, ...TOOLS] }),
   async 'tools/call'(q) { try { return await call(q.name, q.arguments || {}); } catch (e) { if (e.code === -32602) throw e; return { content: [{ type: 'text', text: e.message }], isError: true }; } },

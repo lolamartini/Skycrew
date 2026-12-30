@@ -1,4 +1,4 @@
-// Skycrew: places mapped from a video as rooms. Which room is this in, how big a camera move fits, carrying what is in a room when the
+// Swoopera: places mapped from a video as rooms. Which room is this in, how big a camera move fits, carrying what is in a room when the
 // room is moved, and putting rooms together. Pure.
 
 import { isPlace, insidePlace, modelHit, WALLS } from './outline.js';

@@ -1,4 +1,4 @@
-// Skycrew: the four tools for places mapped from a video: a tape measure, joining two rooms at a doorway, changing the simple shapes,
+// Swoopera: the four tools for places mapped from a video: a tape measure, joining two rooms at a doorway, changing the simple shapes,
 // and wiping the pictures clean. Only the screen part is here; the sums are in rooms.js and reshape.js, which are pure.
 
 import { isPlace } from './outline.js';
@@ -110,7 +110,7 @@ export function createTools({ pass, S, stage, thing, commit, redraw, inspect, to
       if (kindOf(s) !== 'block') h += (s.doors || []).length ? '<p class="hint">A wall with a doorway cannot be slanted.</p>' : '<div class="pair"><button data-tool-do="spin" data-by="-5" title="Five degrees anticlockwise, seen from above">↺ Turn 5°</button><button data-tool-do="spin" data-by="5" title="Five degrees clockwise, seen from above">↻ Turn 5°</button></div>';
       h += '<div class="pair"><button data-tool-do="copy" title="Ctrl+D">⧉ Duplicate</button><button data-tool-do="remove" title="Delete">✕ Delete it</button></div>';
     } else h += '<p class="hint">Click a wall or a box in the picture.</p>';
-    h += `<div class="pair"><button data-tool-do="addblock">＋ A box</button><button data-tool-do="addwall">＋ A wall</button></div>${th.shapes ? '<button data-tool-do="reset" title="Back to the shapes Skycrew found, with their pictures">↺ Start again from the video</button>' : ''}
+    h += `<div class="pair"><button data-tool-do="addblock">＋ A box</button><button data-tool-do="addwall">＋ A wall</button></div>${th.shapes ? '<button data-tool-do="reset" title="Back to the shapes Swoopera found, with their pictures">↺ Start again from the video</button>' : ''}
       <p class="hint">The flight check believes you: what you delete or cut open counts as free, and what you add or move counts as solid. So only change what is true of the real room.</p>`;
     return h;
   }

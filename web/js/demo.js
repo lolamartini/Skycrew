@@ -1,10 +1,10 @@
-// The example film Skycrew opens with: "Home before dark". Pure: it only builds a project.
+// The example film Swoopera opens with: "Home before dark". Pure: it only builds a project.
 //
 // A small story told with the camera, in four scenes. Mira is out at the edge of the forest when the light
 // starts to go. A bumblebee finds her first; then she sees how far the cabin is, and runs. Sam is waiting.
 // Everyone, the bee included, gets home before dark.
 //
-// It is also a tour of what Skycrew can do: scenes with their own light, transitions, planned routes for
+// It is also a tour of what Swoopera can do: scenes with their own light, transitions, planned routes for
 // people and creatures (with pauses, changes of speed and heights), a story clock that carries movement from
 // one shot to the next, long and wide lenses, a top-down shot, a dolly zoom, and a long pull-back to finish.
 
@@ -103,7 +103,7 @@ export function demoFilm() {
   return p;
 }
 
-// The starter film of Skycrew 0.1 to 0.3, if nobody added or removed anything: three preset shots around "Hero".
+// The starter film of Swoopera 0.1 to 0.3, if nobody added or removed anything: three preset shots around "Hero".
 export function looksLikeOldDemo(p) {
   return !p.scenes && p.name === 'My first film' && p.things.length === 9 && p.shots.length === 3
     && p.shots[0].name === 'Orbit · Hero' && p.shots[1].name === 'Reveal · Hero' && p.shots[2].name === 'Follow · Runner';

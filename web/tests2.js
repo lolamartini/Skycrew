@@ -363,7 +363,7 @@ export async function more(ok) {
         const o = a.run(p, sh); n++;
         if (/NaN|undefined|Infinity/.test(o.text)) bad = `${a.id}: a number that is not a number, in "${name}"`;
         if (/[\\/:*?"<>|\n\r]/.test(o.filename) || !/\.[a-z]+$/.test(o.filename) || o.filename.length > 120) bad = `${a.id}: a file name Windows would refuse: ${JSON.stringify(o.filename)}`;
-        if (a.id === 'skycrew') { const plan = JSON.parse(o.text); if (plan.shots.length !== p.shots.length || plan.film !== p.name || plan.shots[0].name !== p.shots[0].name) bad = 'the flight plan lost a shot or a name'; if (plan.shots.some((q) => q.path && q.path.some((r, i) => i && r.t <= q.path[i - 1].t))) bad = 'flight plan times not in order'; }
+        if (a.id === 'swoopera') { const plan = JSON.parse(o.text); if (plan.shots.length !== p.shots.length || plan.film !== p.name || plan.shots[0].name !== p.shots[0].name) bad = 'the flight plan lost a shot or a name'; if (plan.shots.some((q) => q.path && q.path.some((r, i) => i && r.t <= q.path[i - 1].t))) bad = 'flight plan times not in order'; }
         if (a.id === 'csv') { const L = o.text.trim().split('\n'), w = L[0].split(',').length; if (L.length < 3 || L.some((l) => l.split(',').length !== w)) bad = 'the spreadsheet has rows of different widths'; if (L.slice(1).some((l, i, all) => i && Number(l.split(',')[0]) <= Number(all[i - 1].split(',')[0]))) bad = 'the spreadsheet times are not in order'; }
         if (a.id === 'mavlink') { const L = o.text.trim().split('\n'); if (L[0] !== 'QGC WPL 110' || L.slice(1).some((l, i) => l.split('\t').length !== 12 || Number(l.split('\t')[0]) !== i)) bad = 'the ArduPilot mission has a broken row'; }
       }
@@ -381,9 +381,11 @@ export async function more(ok) {
 
   // ---- films that someone, or something, has damaged
   await section('damaged films', () => {
-    for (const junk of [null, undefined, 3, 'x', [], {}, { format: 'skycrew-project' }, { format: 'other', shots: [], things: [], drone: {}, settings: {} }, { format: emptyProject().format, shots: {}, things: [], drone: {}, settings: {} }])
+    for (const junk of [null, undefined, 3, 'x', [], {}, { format: 'swoopera-project' }, { format: 'other', shots: [], things: [], drone: {}, settings: {} }, { format: emptyProject().format, shots: {}, things: [], drone: {}, settings: {} }])
       if (validProject(junk)) ok(`damaged: ${JSON.stringify(junk)} is not taken for a film`, false);
     ok('damaged: things that are not films are turned away', true);
+    const early = { ...emptyProject(), format: 'skycrew-project' }; // the app's name until 2026-12-30
+    ok('a film saved as Skycrew still opens, and is saved as Swoopera', validProject(early) && validProject(upgrade(early)) && early.format === emptyProject().format && early.format === 'swoopera-project');
     const good = (t) => ({ t, x: t, y: 5, z: 0, yaw: 90, pitch: -10, focal: 24 }), F = emptyProject().format;
     const p = tidyFilm(upgrade({ format: F, name: 7, drone: { profile: 'no-such-drone', maxSpeed: 'fast', maxClimb: -2, focalMax: null }, settings: { aspect: 'weird', time: 'noon', ceiling: -5, floor: null, safeDistance: NaN, home: null },
       things: [null, 5, { kind: 'unicorn', x: 0, z: 0 }, { kind: 'person', x: 'left', z: 0 }, { id: 'a', kind: 'person', x: 1, z: 2, size: -1, name: 9, walk: [{ x: 1, z: 1 }, null, { x: 'q', z: 0 }], pace: 0 }, { id: 'a', kind: 'tree', x: 3, z: 3, walk: 'yes' }],

@@ -1,3 +1,3 @@
 @echo off
-title Skycrew
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0serve.ps1"
+rem The app is called Swoopera now. This only keeps older desktop shortcuts working.
+call "%~dp0Start Swoopera.bat"

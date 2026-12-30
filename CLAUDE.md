@@ -1,9 +1,9 @@
-# Skycrew: notes for Claude
+# Swoopera: notes for Claude
 
-Skycrew is Lola's open-source drone film planner (MIT OR Apache-2.0). Read `README.md` (what it does) and
+Swoopera is Lola's open-source drone film planner (MIT OR Apache-2.0). Read `README.md` (what it does) and
 `DESIGN.md` (architecture, speed rules, roadmap) before changing anything big.
 
-Lola is a researcher who has worked as a software developer for years. She hasn't made films yet: Skycrew is how
+Lola is a researcher who has worked as a software developer for years. She hasn't made films yet: Swoopera is how
 she plans to start. Technical detail is welcome, but the app itself is for creatives who aren't technical, so its
 wording stays plain. Test changes yourself and say plainly what you couldn't test. Lola uses she/her.
 
@@ -24,7 +24,7 @@ wording stays plain. Test changes yourself and say plainly what you couldn't tes
 - `roomtools.js` is the four tools for mapped rooms (tape measure, join, change shapes, wipe).
 - `spaceui.js` is the three screens of "A real place, from a video"; `spacework.js` is its worker.
 - `app.js` is the interface. `light()` is the cheap update used while dragging; `commit()` records undo, saves to
-  localStorage (`skycrew-project`) and redraws everything.
+  localStorage (`swoopera-project`) and redraws everything.
 - `tools/` is for developers: `clip-truth.mjs` (the clip solver) and `mission-export.mjs` + `mission-fly.py` (the drone file in ArduPilot's simulator).
 - `serve.ps1` is a static server on localhost (default port 8780, tries the next nine if busy).
 
@@ -37,7 +37,7 @@ wording stays plain. Test changes yourself and say plainly what you couldn't tes
   kind of input from outside (a file, a number box) gets its awkward cases in `tests2.js`.
 - Start a test server on another port: `powershell -NoProfile -ExecutionPolicy Bypass -File serve.ps1 -Port 8790 -NoBrowser`,
   open `/tests.html` (every line `ok`), then the app. Stop only the server you started.
-- `window.skycrew` exposes `S`, `stage` and `derived` for checks from the console.
+- `window.swoopera` exposes `S`, `stage` and `derived` for checks from the console.
 - The in-app test browser throttles animation frames when its pane is hidden, so playback and flying look slow
   there. Recording was tested by filling `S.rec.samples` by hand.
 - Check new UI at about 800 px wide as well as full width.
@@ -70,13 +70,16 @@ GitHub page to be prepared but not launched. How and why: DESIGN.md, "AI agents"
 - The flight path is `ribbon()` in `stage.js`: strips that keep one width on the screen (it was a one-pixel line). Written only when the path changes.
   The box of what the camera sees (`frustum`) is a thinner one. Lola wants that box clearly visible in pictures: show it from the side, not head-on.
 - README rewritten shorter, with pictures. The version is 0.5 in the README and in `tools/mcp.mjs`: keep them the same.
-- The repository is `lolamartini/skycrew`, lower case like Lola's others (renamed 2026-12-30). The program is
-  still written Skycrew. Pages addresses care about the case.
+- The program was called Skycrew until 2026-12-30 (a drone filming company and a drone show app have that name). The repository is
+  `lolamartini/swoopera`, lower case like Lola's others; Pages addresses care about the case. The old name stays only in
+  `formerly.js` (and `spacework.js` for its cache), which moves what an earlier version stored in the browser to the new names, in opening films
+  and backups saved as `.skycrew.json`, which are saved as Swoopera's from then on, and in `Start Skycrew.bat`, for older desktop shortcuts.
+- The tagline is "Your whole film, in one fell swoop." (Lola's choice). The wordmark is outlines, not text, so it looks the same everywhere.
 - The front page's "Turn a room into a set" waits for a picture: a frame of Lola's own room video beside the room in plain colours (the look with the
   video's pictures is too smeared for advertising).
 - Pictures with a mapped place need the credit line beside them. Do not publish pictures of the test office: its video is from a research set.
 - **Not tested: the MCP server on Windows (starting it, opening the browser), any client but Claude Code's connection check and a home-made one, the page on
-  GitHub Pages itself (served from a folder here), `Start Skycrew.bat` while the MCP server holds port 8780, the wider path line on a real graphics card.**
+  GitHub Pages itself (served from a folder here), `Start Swoopera.bat` while the MCP server holds port 8780, the wider path line on a real graphics card.**
 
 ## Earlier (2026-12-28: scenes in different places, real maps, slanted walls, more flight logs)
 
@@ -165,7 +168,7 @@ Lola asked for a second list "following the same guidelines", then "do all of th
 
 ## Earlier (2026-12-25: thirteen polishing tasks)
 
-Lola asked for gaps in what Skycrew already does, a list first, then "do them all". The how is at the end of DESIGN.md
+Lola asked for gaps in what Swoopera already does, a list first, then "do them all". The how is at the end of DESIGN.md
 ("Polishing"). 173 lines pass.
 
 - Your films (`films.js`, the Open button), steady video (`mp4.js`, `steadyVideo`), a lens button on fixed-lens drones, CSV with
@@ -242,7 +245,7 @@ Lola found the Director's view "very zoomed out" while the film plays and asked 
 
 - `stage.stayNear(x, y, z, dist)`: moves the orbit target and the director's camera together, so the angle and zoom
   chosen with the mouse are kept; with `dist` it first comes in to that distance. No allocations.
-- `app.js`: `NEAR` (localStorage `skycrew-near`, off by default), `heroOf(shot)` (the thing the shot's camera is
+- `app.js`: `NEAR` (localStorage `swoopera-near`, off by default), `heroOf(shot)` (the thing the shot's camera is
   kept on, else the first person), `nearHero(snap)` called from the frame loop only when the pose changed,
   `toggleNear()`. Button `#near` under the view label, ◎ on the film bar, key N in both.
 - Seen in the headless browser at 1280 px: planning view and the film's small Director's view both come in close
@@ -289,7 +292,7 @@ Fly mode, and for ideas of my own.
     and "⌖ Frame this" (`#frame-it`, key G): `frameThing`, `frameSelection`, hook `onFrame` in `stage.js`.
   - Saved viewpoints: `settings.views` (four of `{ p, t }` or null, kept with the film), `viewSpot(i, save)`,
     `renderSpots`, `stage.viewpoint()` / `stage.goTo(v)`. Keys 1 to 4 go, Shift saves; an empty one saves on click.
-  - Walk round: `TOUR`, `tour(i)`, `#tour`; shown once (localStorage `skycrew-tour`), again from the ? dialog,
+  - Walk round: `TOUR`, `tour(i)`, `#tour`; shown once (localStorage `swoopera-tour`), again from the ? dialog,
     never under an automated browser (`navigator.webdriver`). It blocks nothing. Keep `TOUR` in step with the UI.
   - `KEPT` / `markFile`: a dot on Save when the film differs from the last file saved or opened. `beforeunload`
     asks only when something would be lost: autosave failed, a model could not be stored (`loose`), or a clip is
@@ -338,18 +341,18 @@ packages and ffmpeg on Lola's PC); learned solvers need an NVIDIA card and have 
   `boxRoute(clip, placed, box, clock)` → a thing's `{ x, z, walk, pace, delay }`. Camera convention inside the file:
   x right, y down, z forward. `report.lensSure` says whether the lens was measured or assumed (30 mm).
 - `clipui.js`: New shot → "Import a movie clip…" (`#clipfile`). Reads frames by seeking a `<video>` at 12 a second
-  (fewer over 40 s), 640 px on the long side. `window.skycrew.clipImport.job` is the import in progress.
+  (fewer over 40 s), 640 px on the long side. `window.swoopera.clipImport.job` is the import in progress.
 - `app.js` `addClipShot`: the shot gets `source.kind = 'clip'` (the inspector's words come from `SOURCE_WORD`),
   starts at Smoothness 3, and followed people become things with `walk` routes (not `smooth`, to keep their timing).
 - Fixed in passing: `stage.js` `vp` used the window's height while a video was being recorded, so a recording
   made in a window taller or shorter than the video was shifted up or down. It now uses the video's height.
-- `tools/clip-truth.mjs` (developers only; Node and Playwright): films a known shot in Skycrew, solves it and
+- `tools/clip-truth.mjs` (developers only; Node and Playwright): films a known shot in Swoopera, solves it and
   prints the error against the true path. Rerun it after touching `clip.js`; the table in DESIGN.md came from it and
   from the same clips sent through the real screens as MP4 and WebM files (made with ffmpeg in the cloud session).
 - Tested in headless Chromium (software rendering): 113 lines on `tests.html` pass (the clip lines take about 8 s);
   the import through the real file picker with a mouse-dragged box, at 1280 and 800 px wide, MP4 and WebM; a clip
   with a cut; a blurred, noisy, over-compressed copy; a turn on the spot; a blank clip (refused in plain words).
-- **Not tested: any real film or drone footage** (only clips filmed inside Skycrew, which are kinder: no motion
+- **Not tested: any real film or drone footage** (only clips filmed inside Swoopera, which are kinder: no motion
   blur, rolling shutter, lens distortion or changing grain), Lola's computer and browser, clips from a phone
   (.mov / HEVC may not play in her browser), the Stop button mid-solve, a zoom through the screens (only in
   `tests.html`), cars and cats as followed things, more than one followed person, clips longer than 24 s.
@@ -374,8 +377,8 @@ video, cabin, people and hair work; Lola then asked for main to be merged in. Th
   `overlayAt` gives the black/white/ghost/title levels for a moment of playback. The light is per scene
   (`scene.time`); `settings.time` is only the default for old films.
 - `demo.js` (pure): `demoFilm()` builds "Home before dark" (4 scenes, 12 shots; Mira, Sam, a bumblebee, a bird).
-  A test checks every shot passes the flight check; rerun it after touching routes or the cabin. Lola asked for it to be the default: the first time this version runs in a browser (localStorage `skycrew-seen` is not `SEEN_NOW` in `app.js`) it opens, whatever was saved; a film of the user's own is copied to `skycrew-project-before-0.4` and offered under New as "Your earlier film". Storage is per port, so a server on another port shows another saved film. An untouched 0.3
-  starter film found in storage is replaced by it, with a copy kept in localStorage `skycrew-project-before-0.4`.
+  A test checks every shot passes the flight check; rerun it after touching routes or the cabin. Lola asked for it to be the default: the first time this version runs in a browser (localStorage `swoopera-seen` is not `SEEN_NOW` in `app.js`) it opens, whatever was saved; a film of the user's own is copied to `swoopera-project-before-0.4` and offered under New as "Your earlier film". Storage is per port, so a server on another port shows another saved film. An untouched 0.3
+  starter film found in storage is replaced by it, with a copy kept in localStorage `swoopera-project-before-0.4`.
 - Motion (`path.js`): `thing.walk` points may have `y` (height above ground), `wait`, `pace`; the thing may have
   `y`, `delay`, `smooth`, `repeat` ('once' | 'loop' | 'ping'). `routeOf(th)` gives legs and arrival times and is
   cached per thing; `thingAt` returns `{ x, z, y, heading }`. `shot.clock` is the story clock: pass
@@ -405,7 +408,7 @@ video, cabin, people and hair work; Lola then asked for main to be merged in. Th
     `userData.body` bobs and `userData.wings` beat. The bird's wing flaps by `scale.y`. Standing people now make
     the stage redraw whenever the time changes (playback, scrubbing), never when idle.
   - Film: Sam is a woman; they meet 0.95 m apart and hold hands; at story clock 104.5 (`HOME`) both
-    walk up the porch and in through the door (the cabin's door is its own mesh on a hinge, `userData.door`; `placeThings` swings it open for any person within about 2.5 m of the doorway and shut behind them; a glowing panel behind it is the lit room). A change of `pace` on a smooth route ramps in over the first third of the leg. Smiles and cheeks are `geo.grin` / `geo.cheek` / `geo.cheekBig`, drawn on the surface of the head so they hold from every angle. Later (Lola: hands "don't touch right", the kitty should "do kitty things and follow them into the house", they "walk into a white wall", design the inside): the cabin has a room (`room` list in `cabin()`, `roomMat` is an unlit material with the lamp's shading painted into vertex colours; floor 0.21 m, 5.9 × 4.5 m: rug, fireplace under the chimney, armchair, bookshelf, bed with a quilt, table for two, cat cushion at local (0.75, -0.75)); the front logs leave a doorway; each cabin has ONE real `PointLight` (no shadows) so people indoors are lit — the only exception to "no real lights". New kind `cat` (soft; sitting and trotting poses in `userData.cat`; washes a paw, watches the nearest person); the cabin's built-in porch cat (`userData.porchCat`) hides when the film has a `cat` thing; doors open for cats too. `thing.face` (compass degrees): the heading it turns to once its route has ended (no field in the editor yet). Holding hands: each arm is aimed at the midpoint between the two people. Biscuit is the cat. Lola asked for no indoor scene in the film ("I like it as is"): the last shot is unchanged, the room is only glimpsed through the door. Indoor camera work is not supported by the flight check (the cabin is one solid box to it). Later still (Lola: the bee "looks confused", should look at Sam then wait for Mira, and flutter round the house at the end; hands "abruptly jump up"; they "walk through the kitty"; title cards only on parts 1 and 4 "weird"): `thingAt` also returns `still` and `until` (seconds since it stopped / before it moves again); hands rise and let go with them. A hovering bee turns to the nearest person within 8 m, or to anyone walking towards her within 30 m. Marigold's route: Mira, then Sam's side, the meeting, the window, then laps of the cabin to the end. Biscuit waits north of the path and goes round the pair indoors. Title cards: the film's first scene shows the film's name with the scene beneath (`#title-card.opening`); every other titled scene is a small chapter line bottom-left (`.chapter`); all four scenes of the example have titles. After that (Lola: legs clip the dress when running, Sam's head "pointed weird" then "snaps up", the door shut on the kitty): women's stride is capped by `rig.reach` (0.52 rad) and the dress hem is wider; a person's gaze blends between the nearest bee and the nearest person (the person takes over from 10 m to 7 m) instead of jumping; Biscuit sets off at `HOME + 7.5` so the door never closes between Mira and her (simulate the door's opening over time after touching those routes). Lola then sent a recording of the film made on her computer (MP4, 1280 × 536, 2:05): 3701 frames, a steady ~30 a second, two hitches over 0.1 s. That is the first evidence from her machine; the recorder caps at 30, so it is not a speed reading. Watching it as frames led to: "Home, too" ends before the bee reaches the eaves (8.5 s); "Before dark" is 24 s; the two stand 0.72 m apart so held hands hang lower, and swing a little; the Lone pine is smaller (a 0.9 s wipe in "Between the pines"); "How far it is" keeps Mira in frame about 3 s; "The last steps" is over Sam's shoulder; hair has a little emissive of its own colour; window glow is `0.7 + 1.3 * night`; water roughness 0.42 (the dusk glint was a hard white bar). Film is 1:58. A whole-film WebM was recorded to the end in the headless browser. Film controls (Lola: "janky", could not move about and keep her place): a film that is playing has its own bar over the picture (`#filmbar` inside `#stage`, so it is there in full screen; shown while paused or while the mouse moves). `filmPlan()` caches the shots in play and their start times; `filmSeek(T)` goes to a film time and keeps playing/paused as it was; `filmScene(±1)` jumps scenes; `seek()` no longer leaves film mode. ▶ Film starts from the open shot at the playhead (`playFilmHere`). Keys in a film: Space, ←/→ 5 s (Shift 1 s), Page Up/Down scenes, Home, F full screen, D the small Director's view (`skycrew-film-pip`, off by default: it costs a second draw each frame), Esc back to planning; a click on the picture pauses. Full screen only changes the size and never restarts or stops the film. Tried in the headless browser only. "Setting off" is now a low shot she runs past; "Home" is a
+    walk up the porch and in through the door (the cabin's door is its own mesh on a hinge, `userData.door`; `placeThings` swings it open for any person within about 2.5 m of the doorway and shut behind them; a glowing panel behind it is the lit room). A change of `pace` on a smooth route ramps in over the first third of the leg. Smiles and cheeks are `geo.grin` / `geo.cheek` / `geo.cheekBig`, drawn on the surface of the head so they hold from every angle. Later (Lola: hands "don't touch right", the kitty should "do kitty things and follow them into the house", they "walk into a white wall", design the inside): the cabin has a room (`room` list in `cabin()`, `roomMat` is an unlit material with the lamp's shading painted into vertex colours; floor 0.21 m, 5.9 × 4.5 m: rug, fireplace under the chimney, armchair, bookshelf, bed with a quilt, table for two, cat cushion at local (0.75, -0.75)); the front logs leave a doorway; each cabin has ONE real `PointLight` (no shadows) so people indoors are lit — the only exception to "no real lights". New kind `cat` (soft; sitting and trotting poses in `userData.cat`; washes a paw, watches the nearest person); the cabin's built-in porch cat (`userData.porchCat`) hides when the film has a `cat` thing; doors open for cats too. `thing.face` (compass degrees): the heading it turns to once its route has ended (no field in the editor yet). Holding hands: each arm is aimed at the midpoint between the two people. Biscuit is the cat. Lola asked for no indoor scene in the film ("I like it as is"): the last shot is unchanged, the room is only glimpsed through the door. Indoor camera work is not supported by the flight check (the cabin is one solid box to it). Later still (Lola: the bee "looks confused", should look at Sam then wait for Mira, and flutter round the house at the end; hands "abruptly jump up"; they "walk through the kitty"; title cards only on parts 1 and 4 "weird"): `thingAt` also returns `still` and `until` (seconds since it stopped / before it moves again); hands rise and let go with them. A hovering bee turns to the nearest person within 8 m, or to anyone walking towards her within 30 m. Marigold's route: Mira, then Sam's side, the meeting, the window, then laps of the cabin to the end. Biscuit waits north of the path and goes round the pair indoors. Title cards: the film's first scene shows the film's name with the scene beneath (`#title-card.opening`); every other titled scene is a small chapter line bottom-left (`.chapter`); all four scenes of the example have titles. After that (Lola: legs clip the dress when running, Sam's head "pointed weird" then "snaps up", the door shut on the kitty): women's stride is capped by `rig.reach` (0.52 rad) and the dress hem is wider; a person's gaze blends between the nearest bee and the nearest person (the person takes over from 10 m to 7 m) instead of jumping; Biscuit sets off at `HOME + 7.5` so the door never closes between Mira and her (simulate the door's opening over time after touching those routes). Lola then sent a recording of the film made on her computer (MP4, 1280 × 536, 2:05): 3701 frames, a steady ~30 a second, two hitches over 0.1 s. That is the first evidence from her machine; the recorder caps at 30, so it is not a speed reading. Watching it as frames led to: "Home, too" ends before the bee reaches the eaves (8.5 s); "Before dark" is 24 s; the two stand 0.72 m apart so held hands hang lower, and swing a little; the Lone pine is smaller (a 0.9 s wipe in "Between the pines"); "How far it is" keeps Mira in frame about 3 s; "The last steps" is over Sam's shoulder; hair has a little emissive of its own colour; window glow is `0.7 + 1.3 * night`; water roughness 0.42 (the dusk glint was a hard white bar). Film is 1:58. A whole-film WebM was recorded to the end in the headless browser. Film controls (Lola: "janky", could not move about and keep her place): a film that is playing has its own bar over the picture (`#filmbar` inside `#stage`, so it is there in full screen; shown while paused or while the mouse moves). `filmPlan()` caches the shots in play and their start times; `filmSeek(T)` goes to a film time and keeps playing/paused as it was; `filmScene(±1)` jumps scenes; `seek()` no longer leaves film mode. ▶ Film starts from the open shot at the playhead (`playFilmHere`). Keys in a film: Space, ←/→ 5 s (Shift 1 s), Page Up/Down scenes, Home, F full screen, D the small Director's view (`swoopera-film-pip`, off by default: it costs a second draw each frame), Esc back to planning; a click on the picture pauses. Full screen only changes the size and never restarts or stops the film. Tried in the headless browser only. "Setting off" is now a low shot she runs past; "Home" is a
     two-shot from the south; "Home, too" shows the bee against the lit window; "Before dark" holds near, then
     pulls back (28 s; film 2:07). Watched as stills, five frames a shot; motion itself was not watched at speed.
   - Looks (Lola: the hero "a lighter skinned latina", some tan, dark brown fuller hair, cuter glasses with black
@@ -429,11 +432,11 @@ real downloads through Playwright. Nothing below has run on Lola's computer yet.
   dialog has a line to copy. Lola has not run it yet: **the alpine valley's real number is still unknown**; if it is
   over 16 ms, the first idea is splitting the instanced forests into sectors so trees behind the camera are skipped.
 - Storyboard: `#board` strip in the dock, `renderBoard` in `app.js`, `stage.snapshot(canvas, pose, aspect, t)`.
-  Pictures are taken mid-shot, one per frame, only when their signature changes. Toggle stored in `skycrew-board`.
+  Pictures are taken mid-shot, one per frame, only when their signature changes. Toggle stored in `swoopera-board`.
 - Preview video: `videoDialog`/`startVideo`/`stopVideo` in `app.js`, `stage.setCapture({w, h})`. Real-time
   `MediaRecorder`; produced a valid H.264 MP4 here (checked with ffprobe). Pauses when the tab is hidden. Not tested:
   Lola's browser, WebM, 1920 size, opening the file in an editor.
-- Models in the film: `saveFilm`/`openFilm` write and read `models` (base64) in `.skycrew.json`; autosave and undo
+- Models in the film: `saveFilm`/`openFilm` write and read `models` (base64) in `.swoopera.json`; autosave and undo
   never hold model data. Tested: save, open in a fresh profile, reload. Only with a 36-triangle archway.
 - Outline: `outline.js` (`outlineBuilder`, `outlineHit`, `modelHit`, `outlineFill`); `stage.addModel` returns
   `shape`, stored on the thing; `checkShot` uses it when present, else the old box. A selected model shows the
@@ -470,14 +473,14 @@ Added on Lola's requests, all seen working in the in-app browser (60 maths check
 - Boulders (`rockGeometry`, `rockMaterial` in `trees.js`): noise plus flat cuts, smooth normals, 3 variants.
 - Wind (`wind`, `sways` in `trees.js`; `stage.setWind`): a vertex-shader sway. It makes the stage redraw every
   frame, so Lola asked for it **off by default**; the switch is in the Scene panel, stored per computer in
-  localStorage `skycrew-wind`. Checked by comparing frames (pixels change with wind, not without); the motion itself
+  localStorage `swoopera-wind`. Checked by comparing frames (pixels change with wind, not without); the motion itself
   was not watched, because the test browser pauses animation.
 - `flightlog.js` (pure): `parseFlightLog` (CSV; loose column names; lat/lon or east/north; feet, milliseconds),
   `splitAt`, `smoothTolerance`. In the app: New shot → "Import a flight log…", "✂ Cut into two shots here", and
   "Shape the flight" on shots with a `source` (Smoothness refits `simplify` to the source; it overwrites hand edits).
 - `key.bend` (0 to 2, default 1) scales the curve's tangent at a knot (`curve` in `path.js`).
 - 3D models: `thing.kind === 'model'` with `model` (storage id), `file`, `dims {h, r}`, `turn`, `solid`. Files live
-  in IndexedDB (`skycrew` / `models`), not in the film. `stage.addModel` lazy-loads `vendor/loaders/GLTFLoader.js`
+  in IndexedDB (`swoopera` / `models`), not in the film. `stage.addModel` lazy-loads `vendor/loaders/GLTFLoader.js`
   (plus `vendor/utils/`), taken from the same three 0.188 package. Use `dimsOf(thing)` for sizes, not `KINDS`.
 - Dawn and dusk were nearly black; `setTime` now gives a blue-hour look with a glowing sky (seen at 5:36 and 19:18).
 - Not tested: a real Unreal or Blender .glb (only a hand-made box), a real drone's log (only made-up CSV), the file
@@ -510,7 +513,7 @@ Lola's idea, not built: importing Unreal Engine scenes and props (via glTF; in t
 Controllers (2026-12-23): Lola flew 0.1 with her DualSense and it worked, but found the drone-remote sticks
 unintuitive. Added `LAYOUTS` in `fly.js`: `game` (default; left stick moves, right stick looks, R1/L1 up/down) and
 `drone` (the original mode 2), an "Invert look" switch, and a controls picture (`padOverlay`, `H` toggles). The
-choices are per computer in localStorage `skycrew-pad`, not in the project. Tested by stepping `fly.read`/`fly.step`
+choices are per computer in localStorage `swoopera-pad`, not in the project. Tested by stepping `fly.read`/`fly.step`
 with a made-up gamepad (14 cases, both layouts); not yet tried by Lola on the real DualSense.
 
 Lola's drone is a Ruko (model not confirmed). She wants it to be the first real test; nothing about its app or
@@ -523,7 +526,7 @@ frame shapes, preset gallery, dolly zoom, Fly mode with keyboard, recording to k
 camera lock and unlock, undo, export dialog and take-off point.
 
 Not tested: a real game controller, actual file downloads and Open, the MAVLink file in a ground station or
-simulator, anything on a real drone, browsers other than the in-app one, `Start Skycrew.bat` by double-click.
+simulator, anything on a real drone, browsers other than the in-app one, `Start Swoopera.bat` by double-click.
 
 Planned next (see DESIGN.md roadmap): moving subjects, whole-film playback, real terrain, cinematic light
 (sun and sky by time of day, film lights from IES files; `C:\Users\Lola\Documents\polartrace` has IES/LDT parsers

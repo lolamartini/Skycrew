@@ -30,13 +30,13 @@ export function createMapImport({ dlg, openDialog, esc, use }) {
   function open(point = '', name = '', trouble = '') {
     stop();
     openDialog(`<div id="map-box"><h1>A real place, from a map</h1>
-      <p class="sub">Skycrew brings in the real shape of the ground, the buildings, roads, woods and water round one point: about 1 km across in detail, and the hills beyond.</p>
+      <p class="sub">Swoopera brings in the real shape of the ground, the buildings, roads, woods and water round one point: about 1 km across in detail, and the hills beyond.</p>
       ${trouble ? `<p class="warn">${esc(trouble)}</p>` : ''}
       <div class="form"><label class="row"><span>Where</span><input type="text" id="map-point" value="${esc(point)}" placeholder="40.4168, -3.7038" autocomplete="off"></label>
       <p class="hint">Find the spot in a maps app, right-click it (on a phone, hold it) and copy the two numbers. Pasting a link from Google Maps or OpenStreetMap often works too.</p>
       <label class="row"><span>Name</span><input type="text" id="map-name" value="${esc(name)}" placeholder="My location" maxlength="40"></label></div>
       <p class="hint">Just curious? ${TRY.map((t, i) => `<button class="mini" data-map-try="${i}">${t[0]}</button>`).join(' ')}</p>
-      <p class="hint">This asks two free public map services on Amazon's servers for the area, usually 1 to 15 MB. They see which area you ask for, and nothing about you or your film from Skycrew. The place is then kept in the film, so it works without the internet.</p>
+      <p class="hint">This asks two free public map services on Amazon's servers for the area, usually 1 to 15 MB. They see which area you ask for, and nothing about you or your film from Swoopera. The place is then kept in the film, so it works without the internet.</p>
       <div class="buttons"><span class="grow"></span><button data-close>Cancel</button><button class="primary" data-map="go">Fetch the place</button></div></div>`);
     $('#map-point').focus();
   }

@@ -1,4 +1,4 @@
-// Skycrew flight maths: turning keyframes into a smooth flight, and checking that a drone can fly it.
+// Swoopera flight maths: turning keyframes into a smooth flight, and checking that a drone can fly it.
 // Pure functions, no drawing, so they can be tested on their own (see web/tests.html).
 
 import { strideOf } from './gait.js';
@@ -390,7 +390,7 @@ export function checkShot(samples, project) {
   }
   const met = new Map(), meets = (s) => { if (!met.has(s)) met.set(s, sceneryHit(s.x, s.y, s.z)); return met.get(s); }; // a real place says what is in the way
   if (world_ && world_.real) {
-    tests.push({ kind: 'building', v: (s) => ({ building: 1, guess: 2 }[meets(s)] || 0), bad: (v) => v > 0, msg: (p) => `The path goes into a building, or within 2 m of one.${p > 1 ? ' Its height is not on the map, so Skycrew guessed it: look at the real one.' : ''}` });
+    tests.push({ kind: 'building', v: (s) => ({ building: 1, guess: 2 }[meets(s)] || 0), bad: (v) => v > 0, msg: (p) => `The path goes into a building, or within 2 m of one.${p > 1 ? ' Its height is not on the map, so Swoopera guessed it: look at the real one.' : ''}` });
     tests.push({ kind: 'wires', v: (s) => (meets(s) === 'wires' ? 1 : 0), bad: (v) => v > 0, msg: () => 'A power line or cable runs here, and the path comes close to it or under it. Wires are hard to see and this is where many drones are lost: stay well away.' });
     tests.push({ kind: 'trees', v: (s) => (meets(s) === 'trees' ? 1 : 0), bad: (v) => v > 0, msg: () => 'The path goes through trees. The wood is real, but where each tree stands is made up: go over it, or look at the place first.' });
   } else if (sceneryHit) tests.push({ kind: 'trees', v: (s) => (sceneryHit(s.x, s.y, s.z) ? 1 : 0), bad: (v) => v > 0,
@@ -449,7 +449,7 @@ export function tripOf(project, shot, samples) {
   let h = Math.min(top, Math.max(a.y, b.y, T.y + 10)), good = clear(h);
   while (!good && h < top) { h = Math.min(top, h + 3); good = clear(h); }
   const inDoors = project.things.find((th) => th.solid !== false && isPlace(th) && F.samples.some((s, i) => i % 5 === 0 && insidePlace(th, ground(th.x, th.z), s.x, s.y, s.z)));
-  const issues = inDoors ? [{ kind: 'trip', about: 'indoors', message: `This shot is inside ${inDoors.name}. If that is under a roof, satellite positioning does not work there: leave the drone files alone and fly it by hand. The video did not show a ceiling, so Skycrew cannot tell.` }] : [], say = (when, list, about) => { for (const q of list) { const message = `${when}: ${q.message[0].toLowerCase()}${q.message.slice(1)}`; if (!issues.some((o) => o.message === message)) issues.push({ kind: 'trip', about, message }); } };
+  const issues = inDoors ? [{ kind: 'trip', about: 'indoors', message: `This shot is inside ${inDoors.name}. If that is under a roof, satellite positioning does not work there: leave the drone files alone and fly it by hand. The video did not show a ceiling, so Swoopera cannot tell.` }] : [], say = (when, list, about) => { for (const q of list) { const message = `${when}: ${q.message[0].toLowerCase()}${q.message.slice(1)}`; if (!issues.some((o) => o.message === message)) issues.push({ kind: 'trip', about, message }); } };
   const up = { x: T.x, y: h, z: T.z };
   if (!good) issues.push({ kind: 'trip', about: 'pad', message: 'There is no clear way between the take-off spot and this shot under your ceiling. Move the take-off spot.' });
   if (F.pre) say('Getting up to speed before the shot', checkShot(F.samples.filter((s) => s.t < F.pre), project), 'in');

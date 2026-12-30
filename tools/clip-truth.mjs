@@ -1,10 +1,10 @@
 // For developers: checks the clip solver (web/js/clip.js) against the truth.
-// It films a shot inside Skycrew, where the camera's real path is known, follows details through the pictures
+// It films a shot inside Swoopera, where the camera's real path is known, follows details through the pictures
 // exactly as the app does, solves the camera, and prints how far the answer is from the real path.
 //
 //   1. serve web/ on a port (any static server; e.g. `python3 -m http.server 8791` inside web/)
 //   2. node tools/clip-truth.mjs orbit            (or: fly, follow, "Before dark", or any shot name of the example film)
-//      PORT=8791 by default. Needs Node and Playwright, which Skycrew itself does not.
+//      PORT=8791 by default. Needs Node and Playwright, which Swoopera itself does not.
 //
 // "follow" also marks Mira with a box and checks her walk. Pictures of the first, middle and last frame, with the
 // followed details drawn on, are written next to this file as clip-truth-*.jpg (ignored by git).
@@ -19,10 +19,10 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
 await page.goto(`http://localhost:${PORT}/index.html`);
-await page.waitForFunction(() => window.skycrew && window.skycrew.S.project);
+await page.waitForFunction(() => window.swoopera && window.swoopera.S.project);
 await page.waitForTimeout(1500);
 const out = await page.evaluate(async ({ which, W, FPS }) => {
-  const { S, stage } = window.skycrew, clipjs = await import('/js/clip.js'), path = await import('/js/path.js'), model = await import('/js/model.js');
+  const { S, stage } = window.swoopera, clipjs = await import('/js/clip.js'), path = await import('/js/path.js'), model = await import('/js/model.js');
   const p = S.project, DEG = Math.PI / 180, g = path.groundAt;
   let shot, clock = 0, box = null;
   const K = (t, x, z, up, focal, yaw, pitch) => ({ t, x, y: g(x, z) + up, z, yaw, pitch, focal });

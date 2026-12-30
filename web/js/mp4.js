@@ -50,7 +50,7 @@ export function writeMp4(video, audio = null) {
     const stts = runs(t.times), ctts = t.shift && t.shift.some((v) => v) ? runs(t.shift) : null, dur = Math.round(t.secs * movie);
     return box('trak', full('tkhd', 0, 3, u32(0, 0, t.id, 0, dur, 0, 0), u16(0, 0, t.kind === 'soun' ? 0x100 : 0, 0), MATRIX, u32((t.w || 0) * 65536, (t.h || 0) * 65536)),
       box('mdia', full('mdhd', 0, 0, u32(0, 0, t.scale, t.dur), u16(0x55c4, 0)),
-        full('hdlr', 0, 0, u32(0), enc.encode(t.kind), u32(0, 0, 0), enc.encode('Skycrew\0')),
+        full('hdlr', 0, 0, u32(0), enc.encode(t.kind), u32(0, 0, 0), enc.encode('Swoopera\0')),
         box('minf', t.kind === 'soun' ? full('smhd', 0, 0, u32(0)) : full('vmhd', 0, 1, u32(0, 0)),
           box('dinf', full('dref', 0, 0, u32(1), full('url ', 0, 1))),
           box('stbl', full('stsd', 0, 0, u32(1), t.entry), full('stts', 0, 0, u32(stts.length, ...stts.flat())),

@@ -1,10 +1,10 @@
-// Skycrew data model: what a project is made of. No drawing code here.
+// Swoopera data model: what a project is made of. No drawing code here.
 //
 // Coordinates: metres. x = east, y = up (altitude above the take-off ground), z = south (so north is -z).
 // Heading (yaw): compass degrees, 0 = north, 90 = east. Tilt (pitch): 0 = level, -90 = straight down.
 // Lens (focal): millimetres, "35 mm equivalent", the number photographers already know.
 
-export const FORMAT = 'skycrew-project';
+export const FORMAT = 'swoopera-project', FORMERLY = 'skycrew-project'; // films saved before the name changed still open
 export const VERSION = 1;
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
@@ -102,17 +102,18 @@ export function emptyProject() {
 }
 
 export function validProject(p) {
-  return !!p && p.format === FORMAT && Array.isArray(p.shots) && Array.isArray(p.things) && !!p.drone && !!p.settings;
+  return !!p && (p.format === FORMAT || p.format === FORMERLY) && Array.isArray(p.shots) && Array.isArray(p.things) && !!p.drone && !!p.settings;
 }
-// Fills in anything a film saved by an older Skycrew doesn't have yet.
+// Fills in anything a film saved by an older Swoopera doesn't have yet.
 export function upgrade(p) {
   const fresh = emptyProject().settings;
+  p.format = FORMAT;
   p.settings = { ...fresh, ...p.settings };
   p.drone = { ...(DRONES[p.drone.profile] || DRONES.cine), ...p.drone };
   mend(p, fresh);
   return p;
 }
-// A film file is plain text that anyone, or any other program, may have written or edited. Whatever would stop Skycrew
+// A film file is plain text that anyone, or any other program, may have written or edited. Whatever would stop Swoopera
 // from drawing is put right here, once, when the film is opened: numbers that are not numbers, keyframes out of order,
 // a shot with nothing in it, a camera kept on somebody who is no longer on the set.
 function mend(p, fresh) {

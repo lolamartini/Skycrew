@@ -1,7 +1,7 @@
 // The DualSense's own tricks: triggers that push back, and small rumbles.
 //
 // A browser's gamepad support reads how far a trigger is squeezed, but it cannot make one push back. For that
-// Skycrew talks to the controller directly (WebHID, in Chrome and Edge), after the person has allowed it once.
+// Swoopera talks to the controller directly (WebHID, in Chrome and Edge), after the person has allowed it once.
 // Only over a USB cable: over Bluetooth the same message switches the controller into another way of reporting,
 // which could stop the sticks from working, so there it is left alone. Reading the sticks never changes.
 

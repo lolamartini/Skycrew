@@ -1,4 +1,4 @@
-// Drone adapters: each one turns a Skycrew shot into a file some drone software understands.
+// Drone adapters: each one turns a Swoopera shot into a file some drone software understands.
 // To support another drone, add an object to ADAPTERS with the same shape. See docs/ADAPTERS.md.
 
 import { sampleShot, wholeFlight, toENU, toLatLon, dirFromYawPitch, aimAt, takeoffOf, tripOf, angDiff } from './path.js';
@@ -9,7 +9,7 @@ const r = (v, d = 2) => Number(v.toFixed(d));
 const safeName = (s) => (s || 'shot').trim().replace(/[^\w\-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'shot';
 const hasHome = (p) => Number.isFinite(p.settings.home.lat) && Number.isFinite(p.settings.home.lon);
 
-// Skycrew's own axes start at the middle of the set. Every exported position is measured from the take-off spot instead,
+// Swoopera's own axes start at the middle of the set. Every exported position is measured from the take-off spot instead,
 // because that is where a drone's own zero is.
 const fromTakeoff = (T) => (p) => { const q = toENU({ x: p.x - T.x, y: p.y - T.y, z: p.z - T.z }); return { e: r(q.e), n: r(q.n), u: r(q.u) }; };
 // `settings.home` is the middle of the set on the map; this is the take-off spot on the map.
@@ -18,7 +18,7 @@ export function takeoffOnMap(project, T = takeoffOf(project)) {
   return hasHome(project) ? toLatLon(project.settings.home, q.e, q.n) : null;
 }
 
-// One shot in the open Skycrew flight plan form (docs/FLIGHT-PLAN-FORMAT.md).
+// One shot in the open Swoopera flight plan form (docs/FLIGHT-PLAN-FORMAT.md).
 export const planShot = (project, shot, rate = 10) => withPlace(project, shot.scene, (p) => planOne(p, shot, rate, manyPlaces(project)));
 const limitsOf = (s) => ({ ceiling: s.ceiling, floor: s.floor, safeDistance: s.safeDistance, ...(s.wallDistance != null ? { wallDistance: s.wallDistance } : {}) });
 function planOne(project, shot, rate, many) {
@@ -49,7 +49,7 @@ function mission({ id, name, blurb, curved }) {
     // What the file cannot say about this shot, in plain words.
     warn(project, shot) {
       const f = shot.keys.map((k) => k.focal), lo = Math.round(Math.min(...f)), hi = Math.round(Math.max(...f)), top = Math.max(0, ...sampleShot(shot, project.things).map((q) => q.speed));
-      return (hi - lo > 1 ? `This shot zooms between ${lo} and ${hi} mm, and this kind of file cannot carry a zoom. The drone will fly the path with whatever lens is set; zoom by hand, or use the Skycrew flight plan.`
+      return (hi - lo > 1 ? `This shot zooms between ${lo} and ${hi} mm, and this kind of file cannot carry a zoom. The drone will fly the path with whatever lens is set; zoom by hand, or use the Swoopera flight plan.`
         : `Set the lens to ${lo} mm yourself: this kind of file does not carry it.`)
         + (curved && top > 3 ? ' This is a fast shot: in ArduPilot’s simulator, shots like it took up to half as long again as planned, because the drone speeds up and brakes gently. If people or cars must be in step with it, slow the shot down first.' : '');
     },
@@ -104,11 +104,11 @@ function mission({ id, name, blurb, curved }) {
 
 export const ADAPTERS = [
   {
-    id: 'skycrew', name: 'Skycrew flight plan', ext: '.flightplan.json', scope: 'film',
-    blurb: 'The open Skycrew format: every shot as a timed path (10 points a second) with heading, camera tilt and zoom. For your own drone software.',
+    id: 'swoopera', name: 'Swoopera flight plan', ext: '.flightplan.json', scope: 'film',
+    blurb: 'The open Swoopera format: every shot as a timed path (10 points a second) with heading, camera tilt and zoom. For your own drone software.',
     run(project) {
       const plan = {
-        format: 'skycrew-flightplan', version: 1, film: project.name,
+        format: 'swoopera-flightplan', version: 1, film: project.name,
         frame: 'ENU metres from the take-off point; heading in compass degrees; gimbalPitch 0 = level, -90 = straight down',
         home: takeoffOnMap(project),
         aspect: aspectOf(project),

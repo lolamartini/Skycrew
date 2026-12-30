@@ -1,4 +1,4 @@
-// Skycrew simple shapes: a place mapped from a video (space.js) redrawn as a clean model: a floor, straight walls and plain boxes.
+// Swoopera simple shapes: a place mapped from a video (space.js) redrawn as a clean model: a floor, straight walls and plain boxes.
 // Pure. It is for planning, so it keeps where things are and how big they are, and drops everything else.
 // The place is already square to the map (`upright` in space.js), so most walls and all boxes run along x or z; slanted and curved walls are in bends.js.
 

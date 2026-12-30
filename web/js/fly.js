@@ -1,4 +1,4 @@
-// Skycrew flight simulator input: flying the drone by hand with a game controller or the keyboard.
+// Swoopera flight simulator input: flying the drone by hand with a game controller or the keyboard.
 //
 // Two controller layouts (button names are PlayStation / Xbox):
 //   "game", like a first-person game:

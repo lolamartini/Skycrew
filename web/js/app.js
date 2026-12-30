@@ -1,7 +1,8 @@
-// Skycrew app: the screen (lists, inspector, timeline, dialogs) and the glue between the pieces.
+// Swoopera app: the screen (lists, inspector, timeline, dialogs) and the glue between the pieces.
 // model.js = what a project is · path.js = flight maths · presets.js = ready-made moves
 // stage.js = 3D drawing · fly.js = flying by hand · exporters.js = files for drones · outline.js = model shapes
 
+import { moveOld } from './formerly.js'; // first: it moves what an earlier version stored
 import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, REPEATS, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration, bytesToBase64, base64ToBytes, modelIds, lookOf, inScene, forScene, placeOf, rigOf, droneOf, atPlace, setPlace, manyPlaces, FIGURES, HAIR_STYLES, HAIR_COLORS, SKIN_TONES, GLASSES, OUTFITS, pickDrone } from './model.js';
 import { outlineFill } from './outline.js';
 import { clamp, poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, aimAt, thingAt, routeOf, groundAt, setWorld, setPicture, takeoffOf, tripOf, checkView, easesOf } from './path.js';
@@ -40,8 +41,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const r2 = (v) => Math.round(v * 100) / 100;
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
 const fmtT = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
-const STORE = 'skycrew-project';
-const SEEN = 'skycrew-seen', SEEN_NOW = '0.4-story', EARLIER = STORE + '-before-0.4'; // see the start-up code at the bottom
+const STORE = 'swoopera-project';
+const SEEN = 'swoopera-seen', SEEN_NOW = '0.4-story', EARLIER = STORE + '-before-0.4'; // see the start-up code at the bottom
 const IDLE = { x: 0, y: 3, z: 14, yaw: 0, pitch: -5, focal: 24, speed: 0 };
 
 const S = { project: null, sceneId: null, board: false, shotId: null, t: 0, selKey: null, selThing: null, selWalk: null, playAll: false, mode: 'plan', view: 'director', playing: false, rec: null, flyPose: null, poseDirty: true };
@@ -52,14 +53,14 @@ const PAD = { layout: 'game', invertY: false, overlay: true, move: 1, look: 1, z
 let filmFrom = null; // the big picture before a film took it over
 let panel = '', panelsShown = ''; // phones: which panel is open under the picture
 let viewBefore = 'director'; // the big picture before Fly mode took it over
-try { Object.assign(PAD, JSON.parse(localStorage.getItem('skycrew-pad')) || {}); } catch { /* keep the defaults */ }
+try { Object.assign(PAD, JSON.parse(localStorage.getItem('swoopera-pad')) || {}); } catch { /* keep the defaults */ }
 if (!LAYOUTS[PAD.layout]) PAD.layout = 'game';
 // The phone layout (the last part of styles.css asks the same question), and whether fingers do the pointing.
 const PHONE = matchMedia('(max-width: 760px), (max-height: 500px) and (pointer: coarse)'), TOUCH = matchMedia('(pointer: coarse)');
-// Wind is also a per-computer choice: it makes Skycrew redraw continuously, which slower computers may not like.
-const WIND = { on: localStorage.getItem('skycrew-wind') === 'on' }; // off unless switched on
-const BOARD = { on: localStorage.getItem('skycrew-board') !== 'off' }; // the storyboard strip, shown unless hidden
-const savePad = () => { try { localStorage.setItem('skycrew-pad', JSON.stringify(PAD)); } catch { /* not saved, still works */ } renderChrome(); };
+// Wind is also a per-computer choice: it makes Swoopera redraw continuously, which slower computers may not like.
+const WIND = { on: localStorage.getItem('swoopera-wind') === 'on' }; // off unless switched on
+const BOARD = { on: localStorage.getItem('swoopera-board') !== 'off' }; // the storyboard strip, shown unless hidden
+const savePad = () => { try { localStorage.setItem('swoopera-pad', JSON.stringify(PAD)); } catch { /* not saved, still works */ } renderChrome(); };
 const PAD_ART = `<svg viewBox="0 0 200 120" aria-hidden="true"><path d="M52 22h96c22 0 34 16 40 44 5 24 4 44-10 44-12 0-18-12-28-26H50c-10 14-16 26-28 26-14 0-15-20-10-44 6-28 18-44 40-44z" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.55)" stroke-width="2"/>
   <rect x="36" y="10" width="34" height="9" rx="4" class="hl"/><rect x="130" y="10" width="34" height="9" rx="4" class="hl"/>
   <circle cx="72" cy="72" r="13" class="hl"/><circle cx="128" cy="72" r="13" class="hl"/>
@@ -168,7 +169,7 @@ function markFile(j) {
   const b = document.querySelector('#save');
   if (b) { const d = j !== KEPT.file; b.classList.toggle('unsaved', d); b.title = d ? 'There are changes since you last saved a file. Your work is also kept in this browser, on this computer only.' : 'Save the film as a file'; }
 }
-// The film is kept in the browser after every change. If another Skycrew window has saved since, this one stops, so that
+// The film is kept in the browser after every change. If another Swoopera window has saved since, this one stops, so that
 // neither quietly wipes out the other's work, and asks which film to keep.
 const OTHER = { on: false };
 function autosave(j) {
@@ -176,7 +177,7 @@ function autosave(j) {
   try { localStorage.setItem(STORE, j); KEPT.failed = false; } catch { KEPT.failed = true; /* storage full or blocked: the film still works, it just isn't auto-saved */ }
 }
 // "Your films" (films.js): each film goes on the shelf from its first change on. An example nobody has touched stays off it.
-const SHELF = { born: null, timer: 0, ok: true, saved: '' }, FRESH = 'skycrew-fresh';
+const SHELF = { born: null, timer: 0, ok: true, saved: '' }, FRESH = 'swoopera-fresh';
 // the first picture of the storyboard strip, if it has been drawn
 function drawnBoard() { const c = document.querySelector('#board canvas'); try { return c && c.width && c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] ? c : null; } catch { return null; } }
 function shelve(j, now) {
@@ -340,7 +341,7 @@ function renderScene() {
     ${row(S.project.scenes.length > 1 ? 'Where this scene is' : 'Location', `<select id="loc">${placesOf().map(([id, name]) => `<option value="${id}" ${id === placeOf(S.project, sc.id) ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`)}
     ${S.project.maps && S.project.maps[placeOf(S.project, sc.id)] ? `<p class="hint">Real map data. If you show the film or pictures from it, credit the makers: ${esc(CREDIT)}</p>` : ''}
     ${manyPlaces(S.project) ? `<button class="mini quiet" id="loc-all" title="Puts every scene of the film at this place">Use this place for the whole film</button><p class="hint">People and props come along to every place. Select one under On set to choose its scenes.</p>` : ''}
-    <label class="onoff" title="Trees sway and loose strands of hair flutter. Turn it off if Skycrew feels slow or your laptop gets warm."><input type="checkbox" id="wind" ${WIND.on ? 'checked' : ''}> Wind in the trees</label>
+    <label class="onoff" title="Trees sway and loose strands of hair flutter. Turn it off if Swoopera feels slow or your laptop gets warm."><input type="checkbox" id="wind" ${WIND.on ? 'checked' : ''}> Wind in the trees</label>
     <button id="speed" class="mini quiet" title="Times how long this computer takes to draw the picture">⏱ Measure drawing speed</button>`;
 }
 
@@ -425,7 +426,7 @@ function renderInspector() {
       <p class="hint">Changing the length stretches the whole move: longer means slower and smoother.</p>
       ${sh.keys.length > 1 && paced(sh) ? row('Speed', `<em class="wide">keeps pace with ${esc(thing(sh.live.target).name)}</em>`) : sh.keys.length > 1 ? row('Speed', `<select data-c="shot.flow" title="Even: the drone keeps one speed along the whole path, and the keyframes only say where it goes"><option value="no">As the keyframes say</option><option value="yes" ${sh.flow ? 'selected' : ''}>Even all the way</option></select>`) : ''}
       ${sh.flow ? `${sh.roll && sh.roll.in ? '' : slider('shot.flowIn', 'Gathers speed over', sh.flow.in ?? 2, 0.5, 8, 0.5, outText['shot.flowIn'](sh.flow.in ?? 2))}${sh.roll && sh.roll.out ? '' : slider('shot.flowOut', 'Slows down over', sh.flow.out ?? 2, 0.5, 8, 0.5, outText['shot.flowOut'](sh.flow.out ?? 2))}
-        <p class="hint">The keyframes say where the drone goes; Skycrew works out when. ${(() => { const [a, b] = easesOf(sh), want = (sh.roll && sh.roll.in ? 0 : sh.flow.in ?? 2) + (sh.roll && sh.roll.out ? 0 : sh.flow.out ?? 2); return a + b < want - 0.05 ? 'This shot is too short for easing that long, so both are shortened to fit. ' : ''; })()}Sliding a keyframe along the timeline goes back to timing them yourself.</p>` : ''}
+        <p class="hint">The keyframes say where the drone goes; Swoopera works out when. ${(() => { const [a, b] = easesOf(sh), want = (sh.roll && sh.roll.in ? 0 : sh.flow.in ?? 2) + (sh.roll && sh.roll.out ? 0 : sh.flow.out ?? 2); return a + b < want - 0.05 ? 'This shot is too short for easing that long, so both are shortened to fit. ' : ''; })()}Sliding a keyframe along the timeline goes back to timing them yourself.</p>` : ''}
       ${row('Comes in with', `<select data-c="shot.intoKind">${Object.entries(TRANSITIONS).map(([id, T]) => `<option value="${id}" ${id === intoOf(p, sh).kind ? 'selected' : ''}>${T.label}</option>`).join('')}</select>`)}
       ${p.things.some((t) => (t.walk || []).length) ? `${num('shot.clock', 'Story clock', sh.clock || 0, 0, 3600, 0.5, 's')}
         <p class="hint">How far into everyone's planned movement this shot starts. At 0 they are on their marks.</p>
@@ -474,7 +475,7 @@ function renderInspector() {
       ${num('set.floor', 'Stay above the ground', set.floor, 0.1, 50, 0.1, 'm')}
       ${d.profile === 'indoor' ? '<p class="hint">Indoors, 1 m from people is close. Use a small drone with guards round its propellers, fly slowly, and only near people who know and agree.</p>' : ''}
       <h2 class="sub2">Take-off spot</h2>
-      <p class="hint">The <b>H</b> on the set, ${f1(Math.hypot(padAt.x, padAt.z))} m from the middle. ${set.takeoff ? 'You placed it.' : 'Skycrew keeps it clear of everyone until you place it.'} Click it in the picture and drag its arrows.</p>
+      <p class="hint">The <b>H</b> on the set, ${f1(Math.hypot(padAt.x, padAt.z))} m from the middle. ${set.takeoff ? 'You placed it.' : 'Swoopera keeps it clear of everyone until you place it.'} Click it in the picture and drag its arrows.</p>
       <div class="pair"><button data-act="pick-pad">Show me</button>${set.takeoff ? '<button data-act="auto-pad">Choose for me</button>' : ''}</div>
       <p class="hint">Starting numbers for a typical drone; change them to match yours. 120 m is a common legal ceiling: check the rules where you fly.</p>
     </details></section>`;
@@ -483,7 +484,7 @@ function renderInspector() {
 function renderChecks() {
   const sh = shot(), more = deepOf(S.shotId), list = D().issues, trip = more.trip.issues, notes = more.notes;
   $('#checks').innerHTML = !sh || !sh.keys.length ? '' : `<section><h2>Flight check <span class="air" title="With getting there and back">${more.trip.seconds ? `about ${f1((more.trip.seconds + shotDuration(sh)) / 60)} min in the air` : ''}</span></h2>${list.length || trip.length
-    ? (list.length > 1 && list.some((q) => canFix(q.kind)) ? '<button class="mini" data-fixall title="Works through the list below with the smallest changes it can find. Undo takes them back.">🔧 Fix what can be fixed</button>' : '') + list.map((q, i) => `<div class="fixrow"><button class="issue" data-seek="${q.from}"><b>${fmtT(q.from)}${q.to - q.from > 0.15 ? '–' + fmtT(q.to) : ''}</b>${esc(q.message)}</button>${canFix(q.kind) ? `<button class="mini fix" data-fix="${i}" title="Skycrew finds the smallest change that settles this. Undo takes it back.">🔧 ${fixLabel(q.kind, S.project.things.some(isPlace))}</button>` : ''}</div>`).join('') + trip.map((q, i) => `<div class="fixrow"><div class="issue"><b>THERE AND BACK</b>${esc(q.message)}</div>${canFixTrip(q) && trip.findIndex((o) => o.about === q.about) === i ? `<button class="mini fix" data-fixtrip="${q.about}" title="Undo takes it back.">🔧 ${tripLabel(q)}</button>` : ''}</div>`).join('')
+    ? (list.length > 1 && list.some((q) => canFix(q.kind)) ? '<button class="mini" data-fixall title="Works through the list below with the smallest changes it can find. Undo takes them back.">🔧 Fix what can be fixed</button>' : '') + list.map((q, i) => `<div class="fixrow"><button class="issue" data-seek="${q.from}"><b>${fmtT(q.from)}${q.to - q.from > 0.15 ? '–' + fmtT(q.to) : ''}</b>${esc(q.message)}</button>${canFix(q.kind) ? `<button class="mini fix" data-fix="${i}" title="Swoopera finds the smallest change that settles this. Undo takes it back.">🔧 ${fixLabel(q.kind, S.project.things.some(isPlace))}</button>` : ''}</div>`).join('') + trip.map((q, i) => `<div class="fixrow"><div class="issue"><b>THERE AND BACK</b>${esc(q.message)}</div>${canFixTrip(q) && trip.findIndex((o) => o.about === q.about) === i ? `<button class="mini fix" data-fixtrip="${q.about}" title="Undo takes it back.">🔧 ${tripLabel(q)}</button>` : ''}</div>`).join('')
     : '<p class="okay">✓ This shot looks flyable for this drone.</p>'}${notes.map((q, i) => `<div class="fixrow"><button class="issue pic" data-seek="${q.from}"><b>${q.to - q.from > 0.15 ? fmtT(q.from) + '–' + fmtT(q.to) : 'PICTURE'}</b>${esc(q.message)}</button><button class="mini fix" data-fixview="${i}" title="Undo takes it back.">🔧 ${viewLabel(q, sh)}</button></div>`).join('')}</section>`;
   const el = document.querySelector(`#shots [data-shot="${S.shotId}"] .dot`);
   if (el) el.outerHTML = dot(S.shotId);
@@ -500,11 +501,11 @@ function repair(i) {
     sh.keys = r.shot.keys; if (sh.live && r.shot.live) sh.live = r.shot.live;
     said.push(r.say); recompute(true); return true;
   };
-  if (i != null) { const q = D().issues[i]; if (!q) return; if (q.kind === 'hit' && shot().door) return toast(TIGHT); if (!once(q)) return toast(/fast|climb|descend|spin|accel/.test(q.kind) ? 'Skycrew could not settle this by making the shot longer. Try moving the keyframes further apart, or further from whoever the camera follows.' : q.kind === 'hit' && forScene(S.project, shot().scene).things.some(isPlace) ? 'No smaller version of this shot fits. ' + TIGHT : 'Skycrew found no small change that settles this. Try moving the keyframes, or whatever is in the way.'); }
+  if (i != null) { const q = D().issues[i]; if (!q) return; if (q.kind === 'hit' && shot().door) return toast(TIGHT); if (!once(q)) return toast(/fast|climb|descend|spin|accel/.test(q.kind) ? 'Swoopera could not settle this by making the shot longer. Try moving the keyframes further apart, or further from whoever the camera follows.' : q.kind === 'hit' && forScene(S.project, shot().scene).things.some(isPlace) ? 'No smaller version of this shot fits. ' + TIGHT : 'Swoopera found no small change that settles this. Try moving the keyframes, or whatever is in the way.'); }
   else {
     // where it flies first, how long it takes last, because a detour takes longer
     for (let n = 0; n < 12; n++) { const list = D().issues.filter((q) => canFix(q.kind) && !q.tried && !(q.kind === 'hit' && shot().door)).sort((a, b) => /fast|climb|descend|spin|accel/.test(a.kind) - /fast|climb|descend|spin|accel/.test(b.kind)); if (!list.length) break; if (!once(list[0])) list[0].tried = true; }
-    if (!said.length) return toast('Skycrew found no small change that settles these. Try moving the keyframes, or whatever is in the way.');
+    if (!said.length) return toast('Swoopera found no small change that settles these. Try moving the keyframes, or whatever is in the way.');
   }
   S.selKey = null; S.t = Math.min(S.t, shotDuration(shot())); commit();
   const left = D().issues.length;
@@ -514,7 +515,7 @@ function repairTrip(about) {
   const sh = shot();
   if (about === 'pad') {
     const T = findPad(S.project, sh);
-    if (!T) return toast('Skycrew found no nearby spot with a clear way for every shot. Try moving the H yourself, or moving the shot.');
+    if (!T) return toast('Swoopera found no nearby spot with a clear way for every shot. Try moving the H yourself, or moving the shot.');
     rig().settings.takeoff = T; commit();
     return toast(`The take-off spot is now ${f1(Math.hypot(T.x, T.z))} m from the middle of the set, with a clear way for this shot. Undo takes it back.`);
   }
@@ -523,7 +524,7 @@ function repairTrip(about) {
 }
 function repairView(i) {
   const sh = shot(), r = fixView(S.project, sh, deepOf(sh.id).notes[i]);
-  if (!r) return toast('Skycrew found no small change that settles this. Try moving the drone, or whatever is in the way.');
+  if (!r) return toast('Swoopera found no small change that settles this. Try moving the drone, or whatever is in the way.');
   if (r.scene) { const th = thing(r.who); th.scenes.push(r.scene); }
   else { if (r.hand) byHand(sh); sh.keys = r.shot.keys; sh.lookAt = r.shot.lookAt; for (const k of ['place', 'watch']) if (r.shot[k] === undefined) delete sh[k]; }
   commit(); toast(`${r.say} Undo takes it back.`);
@@ -819,7 +820,7 @@ function practiceTick(dt) {
   openDialog(`<h1>${r.word}</h1><p class="sub">${esc(P.name)}, flown by hand and compared with the plan.</p>
     <div class="score"><div><b>${f1(r.off)} m</b><span>from the plan, on average</span></div><div><b>${f1(r.worst.d)} m</b><span>at the furthest, ${f1(Math.max(0, r.worst.t))} s in</span></div><div><b>${Math.round(r.aim)}°</b><span>between your camera and the plan’s</span></div></div>
     ${r.tips.map((q) => `<p class="hint">${q}</p>`).join('')}
-    <p class="hint">This is Skycrew’s simple drone in still air. A real one drifts, and its sticks feel different.</p>
+    <p class="hint">This is Swoopera’s simple drone in still air. A real one drifts, and its sticks feel different.</p>
     <div class="buttons"><button data-prac="keep" title="Adds what you flew as a shot of its own; the plan stays as it is">Keep my flight as a shot</button><span class="grow"></span><button data-close>Done</button><button class="primary" data-prac="again">↺ Fly it again</button></div>`);
 }
 $('dialog').addEventListener('click', (e) => {
@@ -886,7 +887,7 @@ async function importLog(file) {
     if (log.home && rig().settings.home.lat == null) rig().settings.home = { lat: r6(log.home.lat), lon: r6(log.home.lon) };
     S.project.shots.push(sh); S.shotId = sh.id; S.selKey = null; S.t = 0; commit();
     toast(`Imported ${f1(log.duration)}s of flight as ${sh.keys.length} knots.${log.notes.length ? ' Note: ' + log.notes.join('; ') + '.' : ''}`);
-  } catch (err) { toast(err.message || "Skycrew couldn't read that flight log."); }
+  } catch (err) { toast(err.message || "Swoopera couldn't read that flight log."); }
 }
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
 // A camera move worked out from a movie clip (clip.js, clipui.js) becomes a shot the same way, with the solved
@@ -971,12 +972,12 @@ async function addSpace(o) {
 const clipImport = createClipImport({ dlg: $('#dlg'), openDialog: (html) => openDialog(html), toast: (m) => toast(m), esc, add: addClipShot });
 
 // Imported 3D models are big, so the files are kept in this browser's own storage (IndexedDB), not inside the film.
-const modelStore = (mode, fn) => new Promise((res, rej) => {
-  const o = indexedDB.open('skycrew', 1);
+const modelStore = async (mode, fn) => (await moveOld('skycrew', 'swoopera', 'models', (db) => db.createObjectStore('models')), new Promise((res, rej) => {
+  const o = indexedDB.open('swoopera', 1);
   o.onupgradeneeded = () => o.result.createObjectStore('models');
   o.onerror = () => rej(o.error);
   o.onsuccess = () => { const tx = o.result.transaction('models', mode), rq = fn(tx.objectStore('models')); tx.oncomplete = () => res(rq.result); tx.onerror = () => rej(tx.error); };
-});
+}));
 const asked = new Set(), loose = new Map(); // `loose`: model files the browser refused to store, kept for this visit only
 // Fetch any models the film uses that aren't on screen yet.
 function ensureModels() {
@@ -1007,14 +1008,14 @@ async function importModel(file) {
     }
     S.relink = null; commit();
     toast(`${file.name}: ${f1(d.r * 2)} m across, ${f1(d.h)} m tall, ${d.triangles.toLocaleString()} triangles.${d.r > 25 ? ' It is large, so I placed it as a backdrop the flight check ignores.' : ''}${kept ? '' : ' It could not be stored, so it will need choosing again next time.'}`);
-  } catch { S.relink = null; toast("Skycrew couldn't read that model. It needs a .glb file (glTF binary) without Draco or Meshopt compression."); }
+  } catch { S.relink = null; toast("Swoopera couldn't read that model. It needs a .glb file (glTF binary) without Draco or Meshopt compression."); }
 }
 
 // A saved film carries its 3D models inside it (as text), so it opens complete on another computer.
 // Every film on the shelf in one file, with each sound and 3D model once. `openFilm` puts them back.
 async function backUp() {
   toast('Gathering your films…');
-  const films = (await shelf.all().catch(() => [])).map((f) => ({ ...f, project: JSON.parse(f.json), json: undefined })), ids = new Map(), parts = [JSON.stringify({ format: 'skycrew-films', version: 1, films }).slice(0, -1), ', "models": {'], missing = [];
+  const films = (await shelf.all().catch(() => [])).map((f) => ({ ...f, project: JSON.parse(f.json), json: undefined })), ids = new Map(), parts = [JSON.stringify({ format: 'swoopera-films', version: 1, films }).slice(0, -1), ', "models": {'], missing = [];
   if (!films.length) return toast('There are no films to back up yet.');
   for (const f of films) for (const id of [...modelIds(f.project), ...(f.project.settings.music ? [f.project.settings.music.id] : [])]) ids.set(id, f.name);
   let n = 0, bytes = 0;
@@ -1025,7 +1026,7 @@ async function backUp() {
   }
   parts.push('}}');
   const d = new Date(), two = (v) => String(v).padStart(2, '0');
-  download(`Skycrew films ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.skycrew.json`, parts);
+  download(`Swoopera films ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.swoopera.json`, parts);
   toast(`${films.length} film${films.length === 1 ? '' : 's'} saved to your Downloads folder in one file.${missing.length ? ` A sound or 3D model is missing from this computer, so it is not included for: ${[...new Set(missing)].join(', ')}.` : ''}`);
 }
 async function restore(all) {
@@ -1058,18 +1059,18 @@ async function saveFilm() {
   const { files, missing } = await packFiles(p), n = files.length, bytes = files.reduce((q, f) => q + f.bytes, 0);
   files.forEach((f, i) => parts.push(`${i ? ',' : ',\n "models": {'}\n  ${JSON.stringify(f.id)}: {"file": ${JSON.stringify(f.file)}, "data": "`, f.data, '"}'));
   parts.push(n ? '\n }\n}' : '\n}');
-  download((p.name.replace(/[^\w\- ]+/g, '').trim() || 'film') + '.skycrew.json', parts);
+  download((p.name.replace(/[^\w\- ]+/g, '').trim() || 'film') + '.swoopera.json', parts);
   KEPT.file = JSON.stringify(p); markFile(KEPT.file);
   toast(`Saved to your Downloads folder${n ? `, with ${[n - (song ? 1 : 0) > 0 ? `${n - (song ? 1 : 0)} 3D model${n - (song ? 1 : 0) > 1 ? 's' : ''}` : '', song ? 'the music' : ''].filter(Boolean).join(' and ')} inside (${f1(bytes / 1048576)} MB)` : ''}.${missing.length ? ` Not included, because the file isn't on this computer: ${missing.join(', ')}.` : ''}`);
 }
 async function openFilm(file) {
-  try { await openData(JSON.parse(await file.text())); } catch { toast("That file isn't a Skycrew film (.skycrew.json)."); }
+  try { await openData(JSON.parse(await file.text())); } catch { toast("That file isn't a Swoopera film (.swoopera.json)."); }
 }
 async function openData(p) {
   const packed = p.models || {};
-  if (p.format === 'skycrew-films' && Array.isArray(p.films)) return void await restore(p);
+  if ((p.format === 'swoopera-films' || p.format === 'skycrew-films') && Array.isArray(p.films)) return void await restore(p);
   delete p.models; // the files go to this browser's storage; the film itself stays small
-  if (!validProject(p)) throw new Error('not a Skycrew film');
+  if (!validProject(p)) throw new Error('not a Swoopera film');
   let n = 0, bad = 0;
   for (const [id, m] of Object.entries(packed)) {
     try {
@@ -1137,7 +1138,7 @@ dlg.addEventListener('click', (e) => { if (e.target.closest('[data-tour-start]')
 function filmGuide() {
   openDialog(`<h1>How to film a place</h1><p class="sub">Ten minutes of care here saves a lot of mending afterwards.</p>
     <h2 class="sub2">Before you film</h2>
-    <ul class="poor"><li><b>One room, one video</b>, half a minute to a minute and a half each. Skycrew joins the rooms afterwards, so film the doorways well.</li>
+    <ul class="poor"><li><b>One room, one video</b>, half a minute to a minute and a half each. Swoopera joins the rooms afterwards, so film the doorways well.</li>
     <li><b>Mark a real distance.</b> Put two crosses of bright tape on the floor, 2 m apart or more, out in the open. A video has no metres in it: this is what gives the room its true size. Write the distance down.</li>
     <li><b>Turn the lights on</b> and open the curtains. Ask people and pets to wait outside.</li>
     <li><b>iPhone:</b> choose Settings, Camera, Formats, <b>Most Compatible</b> first.</li></ul>
@@ -1145,7 +1146,7 @@ function filmGuide() {
     <ul class="poor"><li><b>Walk slowly round the room in one take</b>, at chest or eye height. Do not zoom.</li>
     <li><b>Step sideways, do not only turn.</b> Depth comes from seeing the same thing from two places. Turning on the spot shows none.</li>
     <li><b>Tilt down to the floor and into the corners</b>, and film both tape marks from two sides.</li>
-    <li><b>End where you began</b>, so Skycrew can check itself.</li></ul>
+    <li><b>End where you began</b>, so Swoopera can check itself.</li></ul>
     <p class="hint">Mirrors, windows and bare white walls confuse it. What the camera never sees stays open. Film at home or where you have permission, and tell the people who live there.</p>
     <div class="buttons"><span class="grow"></span><button data-close>Close</button><button class="primary" data-new-place>Choose a video…</button></div>`);
 }
@@ -1252,7 +1253,7 @@ function exportDialog() {
       <p class="hint">The middle of your set on the map. The drone takes off from the H on the set, ${f1(Math.hypot(padAt.x, padAt.z))} m from there (drag it in the picture; more under Drone). Only needed for MAVLink files. Find it by right-clicking the spot in a maps app.</p>
       ${row('Latitude', `<input type="number" step="any" data-home="lat" value="${home.lat ?? ''}" placeholder="for example 40.4168">`)}
       ${row('Longitude', `<input type="number" step="any" data-home="lon" value="${home.lon ?? ''}" placeholder="for example -3.7038">`)}</div>
-    <p class="warn">Skycrew has not been flown on a real drone yet. Try every file in a simulator first, keep the drone in sight, and follow your local flying rules. North in Skycrew is true north on the map.</p>`);
+    <p class="warn">Swoopera has not been flown on a real drone yet. Try every file in a simulator first, keep the drone in sight, and follow your local flying rules. North in Swoopera is true north on the map.</p>`);
 }
 
 // How fast this computer draws the picture. The stage times real draws, so the answer does not depend on the
@@ -1263,7 +1264,7 @@ function speedDialog() {
     const m = stage.measure();
     if (!m) return toast('Nothing to measure yet.');
     const fine = m.both <= 16, okMove = m.moving <= 16;
-    const line = `Skycrew speed: ${m.location}, ${m.both} ms both views (director ${m.director}, drone ${m.drone}, moving ${m.moving}), ${m.width}×${m.height} px at ×${m.pixelRatio}, ${Math.round(m.triangles / 1000)}k triangles, wind ${WIND.on ? 'on' : 'off'}, ${m.gpu}`;
+    const line = `Swoopera speed: ${m.location}, ${m.both} ms both views (director ${m.director}, drone ${m.drone}, moving ${m.moving}), ${m.width}×${m.height} px at ×${m.pixelRatio}, ${Math.round(m.triangles / 1000)}k triangles, wind ${WIND.on ? 'on' : 'off'}, ${m.gpu}`;
     openDialog(`<h1>Drawing speed</h1><p class="sub">${esc(m.location)}, as it is on screen now (${m.width} × ${m.height} pixels).</p>
       <div class="speed ${fine ? 'good' : 'slow'}"><b>${m.both} ms</b><span>to draw both views once. ${fine ? `Comfortable: under the 16 ms a screen allows at 60 pictures a second.` : `Over the 16 ms a screen allows at 60 pictures a second, so movement will look less smooth (about ${Math.round(1000 / m.both)} pictures a second).`}</span></div>
       <div class="form">
@@ -1273,7 +1274,7 @@ function speedDialog() {
         ${row('Scene', `<em class="wide">${Math.round(m.triangles / 1000).toLocaleString()} thousand triangles</em>`)}
         ${row('Graphics', `<em class="wide">${esc(m.gpu)}</em>`)}
       </div>
-      <p class="hint">Each number is the middle one of 24 timed draws. A smaller window draws faster. Skycrew only draws when something changes, so this matters while you play, fly or drag.</p>
+      <p class="hint">Each number is the middle one of 24 timed draws. A smaller window draws faster. Swoopera only draws when something changes, so this matters while you play, fly or drag.</p>
       <textarea id="speed-line" readonly rows="3">${esc(line)}</textarea>
       <div class="buttons"><span class="grow"></span><button data-copy>Copy this line</button><button class="primary" data-close>Done</button></div>`);
   }, 60);
@@ -1303,8 +1304,8 @@ async function videoDialog() {
       <div class="buttons"><span class="grow"></span><button class="primary" data-video>● Save the video</button></div>`
     : '<p class="warn">This browser cannot record video. A current Chrome, Edge or Firefox can.</p>'}`);
 }
-const videoHow = (type) => (type === 'steady' ? `Skycrew draws the film one picture at a time (${FPS} for every second), so a slow moment on this computer never shows. It may take less or more time than the film lasts. Keep this window open until it finishes.`
-  : 'Skycrew plays the film once and records it as it plays, so this takes as long as the film, and a stutter on this computer ends up in the video. Keep this window in front until it finishes; recording pauses if you switch away.');
+const videoHow = (type) => (type === 'steady' ? `Swoopera draws the film one picture at a time (${FPS} for every second), so a slow moment on this computer never shows. It may take less or more time than the film lasts. Keep this window open until it finishes.`
+  : 'Swoopera plays the film once and records it as it plays, so this takes as long as the film, and a stutter on this computer ends up in the video. Keep this window in front until it finishes; recording pauses if you switch away.');
 dlg.addEventListener('change', (e) => { if (e.target.id === 'v-type') $('#v-how').textContent = videoHow(e.target.value); });
 function startVideo(scope, long, type) {
   const p = S.project, size = videoSize(long, aspectOf(p)), kind = VIDEO_TYPES.find((v) => v[0] === type);
@@ -1514,7 +1515,7 @@ async function makeSheet() {
   lastLook = ''; syncStage();
   if (items.length < shots.length || !dlg.open) return;
   const html = shotSheet(p, items, new Date().toLocaleDateString());
-  openDialog(`<h1>Shot sheet</h1><p class="sub">Print it and take it with you, or save it to open on a phone. It works without Skycrew.</p><iframe id="sheet" title="Shot sheet"></iframe>
+  openDialog(`<h1>Shot sheet</h1><p class="sub">Print it and take it with you, or save it to open on a phone. It works without Swoopera.</p><iframe id="sheet" title="Shot sheet"></iframe>
     <div class="buttons"><span class="grow"></span><button data-sheet-file>Save as a file</button><button class="primary" data-print>Print</button></div>`, 'sheetbox');
   $('#sheet').srcdoc = html;
 }
@@ -1575,7 +1576,7 @@ function musicDialog() {
       ${row('Fades out over', `<input type="number" data-music="fadeOut" min="0" max="30" step="0.5" value="${m.fadeOut || 0}"><em>s</em>`)}</div>
     <p class="hint">It fades out towards the end of the film, or of the music if that ends first.</p>
     <h2>Mark the beat</h2><div class="buttons"><button data-mus="1">Every beat</button><button data-mus="2">Every 2nd</button><button data-mus="4">Every 4th</button></div>
-    <p class="hint">Skycrew listens for a steady beat. It suits music with a clear pulse and one tempo; for anything else, tap <b>M</b> while the film plays.</p>`
+    <p class="hint">Swoopera listens for a steady beat. It suits music with a clear pulse and one tempo; for anything else, tap <b>M</b> while the film plays.</p>`
     : '<div class="buttons"><button class="primary" data-mus="pick">Choose a sound file…</button></div><p class="hint">It stays on this computer and travels inside the film when you Save. Use music you are allowed to share.</p>'}
     <h2>Marks: ${n}</h2><p class="hint">Press <b>M</b> at any moment to add one, or click the sound strip on the Film board.</p>
     <div class="buttons">${n ? '<button data-mus="clear">Clear all marks</button>' : ''}<span class="grow"></span><button class="primary" data-close>Done</button></div>`);
@@ -1590,7 +1591,7 @@ dlg.addEventListener('click', async (e) => {
   if (!buf) return toast("The sound file isn't on this computer. Choose it again.");
   toast('Listening for the beat…');
   const s = await decode(buf), beats = findBeats(s.samples, s.rate);
-  if (!beats || beats.sure < 0.12) return toast("Skycrew couldn't hear a steady beat in this. Tap M while the film plays instead.");
+  if (!beats || beats.sure < 0.12) return toast("Swoopera couldn't hear a steady beat in this. Tap M while the film plays instead.");
   set.marks = beatMarks(beats, m, filmDuration(S.project) || m.dur, Number(k)); commit(); musicDialog();
   toast(`${set.marks.length} marks, at ${Math.round(60 / beats.period)} beats a minute${beats.sure < 0.3 ? '. The beat was hard to hear, so check it by ear' : ''}. Undo takes them away.`);
 });
@@ -1951,7 +1952,7 @@ function titleWords(sc) { // the two boxes for a scene's own title words, in the
 }
 function titlesDialog() {
   const p = S.project, c = p.settings.credits || {}, last = p.shots.at(-1), dur = last ? shotDuration(last) : 0;
-  openDialog(`<h1>Titles and credits</h1><p class="sub">Grey words are what Skycrew shows if you write nothing. Titles last about four seconds.</p>
+  openDialog(`<h1>Titles and credits</h1><p class="sub">Grey words are what Swoopera shows if you write nothing. Titles last about four seconds.</p>
     ${p.scenes.map((sc, i) => `<div class="wordrow"><label class="onoff"><input type="checkbox" data-scene-title="${sc.id}" ${sc.title ? 'checked' : ''}> ${roman(i + 1)} · ${esc(sc.name)}</label><div>${titleWords(sc)}</div></div>`).join('')}
     <h2>End credits</h2><textarea data-credits="text" rows="5" maxlength="1200" placeholder="One line each, for example&#10;Directed by …&#10;Thank you to …">${esc(c.text || '')}</textarea>
     <div class="form">${row('Shown for the last', `<input type="number" data-credits="time" min="1" max="20" step="0.5" value="${c.time || 5}"><em>s</em>`)}</div>
@@ -2050,7 +2051,7 @@ function frame(now) {
     if (r && S.view !== 'director' && !small) { // it is the small picture just now: a real push, not a nudge, brings it up
       if (Math.abs(r.f) + Math.abs(r.r) + Math.abs(r.u) + Math.abs(r.yaw) + Math.abs(r.tilt) + Math.abs(r.zoom) > 0.35) setView('director');
     } else if (r) {
-      if (NEAR.on && (r.f || r.r || r.u)) { NEAR.on = false; try { localStorage.setItem('skycrew-near', 'off'); } catch { /* still works */ } renderChrome(); } // walking away lets go of the hero
+      if (NEAR.on && (r.f || r.r || r.u)) { NEAR.on = false; try { localStorage.setItem('swoopera-near', 'off'); } catch { /* still works */ } renderChrome(); } // walking away lets go of the hero
       stage.roam(r, dt, groundAt);
     }
   } else fly.still();
@@ -2163,9 +2164,9 @@ $('#mode').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (b) 
 $('#undo').onclick = () => travel(-1);
 $('#redo').onclick = () => travel(1);
 $('#examples').onclick = () => { $('#new').onclick(); $('#dialog h1, dialog h1').textContent = 'Example films'; $('dialog [data-watch]')?.scrollIntoView({ block: 'center' }); };
-$('#new').onclick = () => openDialog(`<h1>New film</h1><p class="sub">${SHELF.ok ? 'The film you have open is kept: you will find it under <b>Open</b>.' : 'This browser is not letting Skycrew keep films, so save yours as a file first.'}</p>
+$('#new').onclick = () => openDialog(`<h1>New film</h1><p class="sub">${SHELF.ok ? 'The film you have open is kept: you will find it under <b>Open</b>.' : 'This browser is not letting Swoopera keep films, so save yours as a file first.'}</p>
   <div class="adapters"><div class="adapter"><div><b>An empty film</b><p>One scene, one person on the set, no shots.</p></div><button class="primary" data-new="empty">Start empty</button></div>
-  <div class="adapter"><div><b>A real place, from a video</b><p>Film a walk through a room or a garden. Skycrew builds it in 3D, and you plan shots inside it.</p></div><button data-how-film>How to film it</button><button data-new-place>Choose a video…</button></div>
+  <div class="adapter"><div><b>A real place, from a video</b><p>Film a walk through a room or a garden. Swoopera builds it in 3D, and you plan shots inside it.</p></div><button data-how-film>How to film it</button><button data-new-place>Choose a video…</button></div>
   </div><h2>Example films</h2><p class="hint">${TOUCH.matches ? 'While one plays, tap the picture to pause; <b>◰</b> shows the drone at work in a small second picture, and <b>✎</b> stops.' : 'While one plays, <b>D</b> shows the drone at work in a small second picture, and <b>Esc</b> stops.'}</p><div class="adapters">${EXAMPLES.map((q) => `<div class="adapter"><div><b>${q.name}</b><p>${q.blurb}</p><small>${q.length}</small></div><button data-new="${q.id}" title="Open it to look at how it is made">Open</button><button class="primary" data-new="${q.id}" data-watch="1" title="Open it and play it">▶ Watch</button></div>`).join('')}</div>`);
 $('#save').onclick = saveFilm;
 async function filmsDialog() {
@@ -2173,7 +2174,7 @@ async function filmsDialog() {
   let list = []; try { list = await shelf.all(); } catch { SHELF.ok = false; }
   const here = S.project.id, n = (v, w) => `${v} ${w}${v === 1 ? '' : 's'}`;
   openDialog(`<h1>Your films</h1><p class="sub">Every film you change is kept here, in this browser on this computer. Use <b>Save</b> for a copy that is safe if the browser's data is cleared, or to take a film elsewhere.</p>
-    ${SHELF.ok ? '' : '<p class="warn">This browser is not letting Skycrew keep films (a private window does that). Save yours as a file.</p>'}
+    ${SHELF.ok ? '' : '<p class="warn">This browser is not letting Swoopera keep films (a private window does that). Save yours as a file.</p>'}
     <div class="adapters films">${list.map((f) => `<div class="adapter film" data-film="${f.id}">${f.picture ? `<img src="${f.picture}" alt="">` : '<span class="nopic">🎬</span>'}<div><b>${esc(f.name)}</b>${f.id === here ? '<span class="tag here">open now</span>' : ''}
       <p>${n(f.scenes, 'scene')}, ${n(f.shots, 'shot')}, ${fmtT(f.secs)}</p><small>Changed ${ago(f.when)}</small></div>
       <button data-film-copy title="Make a copy, to try things without touching this one">⧉ Copy</button>${f.id === here ? '' : '<button data-film-drop title="Remove it from this browser">✕</button><button class="primary" data-film-open>Open</button>'}</div>`).join('') || '<p class="hint">Nothing here yet. A film appears as soon as you change something in it.</p>'}</div>
@@ -2232,11 +2233,11 @@ function playFrom(first, scope, t = 0) {
 // ---- moving about in a film that is playing. Film time runs over every shot of the film (or of the scene, for ▶ Scene).
 const clearGhost = () => { const g = $('#ghost'), c = g.getContext && g.getContext('2d'); if (c) c.clearRect(0, 0, g.width, g.height); };
 const FILMPIP = { on: false }; // the small Director's view while a film plays: off unless asked for, remembered on this computer
-try { FILMPIP.on = localStorage.getItem('skycrew-film-pip') === 'on'; } catch { /* stays off */ }
+try { FILMPIP.on = localStorage.getItem('swoopera-film-pip') === 'on'; } catch { /* stays off */ }
 // "Near the hero": the Director's view comes in close and travels with the person the shot is about, instead of
 // watching the whole valley from far off. Remembered on this computer.
 const NEAR = { on: false, id: null, dist: 13 };
-try { NEAR.on = localStorage.getItem('skycrew-near') === 'on'; } catch { /* stays off */ }
+try { NEAR.on = localStorage.getItem('swoopera-near') === 'on'; } catch { /* stays off */ }
 function heroOf(sh) { // who a shot is about: whoever its camera is kept on, else the first person in the film
   return (sh && thing(sh.lookAt)) || S.project.things.find((t) => t.kind === 'person') || null;
 }
@@ -2251,7 +2252,7 @@ function nearHero(snap) {
 function toggleNear() {
   if (!NEAR.on && !heroOf(shot())) return toast('There is nobody in this film to stay near. Add a person to the set first.');
   NEAR.on = !NEAR.on; NEAR.id = null;
-  try { localStorage.setItem('skycrew-near', NEAR.on ? 'on' : 'off'); } catch { /* still works */ }
+  try { localStorage.setItem('swoopera-near', NEAR.on ? 'on' : 'off'); } catch { /* still works */ }
   if (NEAR.on) { nearHero(true); const h = heroOf(shot()); toast(`The Director's view stays near ${h.name || 'the hero'}. Drag to look round, scroll to come closer.`); }
   renderChrome(); stage.invalidate();
 }
@@ -2320,7 +2321,7 @@ function tour(i) {
   const el = $('#tour'), TOUR = PHONE.matches ? PHONE_TOUR : DESK_TOUR;
   document.querySelector('.tour-on')?.classList.remove('tour-on');
   tourAt = i;
-  if (i < 0 || i >= TOUR.length) { el.hidden = true; tourAt = -1; try { localStorage.setItem('skycrew-tour', 'seen'); } catch { /* it will offer itself again */ } return; }
+  if (i < 0 || i >= TOUR.length) { el.hidden = true; tourAt = -1; try { localStorage.setItem('swoopera-tour', 'seen'); } catch { /* it will offer itself again */ } return; }
   let [sel, head, text] = TOUR[i], target = $(sel);
   if (!target || !target.offsetParent) return tour(i + 1); // not on screen in a narrow window: skip it
   target.scrollIntoView({ block: 'nearest' });
@@ -2339,7 +2340,7 @@ window.addEventListener('resize', () => { if (tourAt >= 0) tour(tourAt); });
 window.addEventListener('beforeunload', (e) => { if (KEPT.failed || loose.size || CLIPS.size) { e.preventDefault(); e.returnValue = ''; } });
 
 function swapFilm() { if (!FILMPIP.on) toggleFilmPip(); setView(S.view === 'director' ? 'drone' : 'director'); }
-function toggleFilmPip() { if (S.view === 'director') return setView('drone'); FILMPIP.on = !FILMPIP.on; try { localStorage.setItem('skycrew-film-pip', FILMPIP.on ? 'on' : 'off'); } catch { /* still works */ } renderChrome(); stage.invalidate(); }
+function toggleFilmPip() { if (S.view === 'director') return setView('drone'); FILMPIP.on = !FILMPIP.on; try { localStorage.setItem('swoopera-film-pip', FILMPIP.on ? 'on' : 'off'); } catch { /* still works */ } renderChrome(); stage.invalidate(); }
 const FB = { sig: '', list: [], off: [], total: 0, marks: [], scene: '' };
 function filmPlan() { // which shots are playing and when each starts; rebuilt only when the film changes
   const p = S.project, sh = shot(), list = S.playAll === 'scene' && sh ? sceneShots(p, sh.scene) : p.shots;
@@ -2419,7 +2420,7 @@ $('#scene').addEventListener('input', (e) => {
 });
 $('#scene').addEventListener('change', (e) => {
   if (e.target.id === 'tod-moves') { if (e.target.checked) scene().until = Math.min(19.5, scene().time + 1.5); else delete scene().until; lastHour = null; lastLook = ''; commit(); return; }
-  if (e.target.id === 'wind') { WIND.on = e.target.checked; try { localStorage.setItem('skycrew-wind', WIND.on ? 'on' : 'off'); } catch { /* still works */ } stage.setWind(WIND.on); return; }
+  if (e.target.id === 'wind') { WIND.on = e.target.checked; try { localStorage.setItem('swoopera-wind', WIND.on ? 'on' : 'off'); } catch { /* still works */ } stage.setWind(WIND.on); return; }
   if (e.target.id === 'scene-name') scene().name = e.target.value.trim() || 'Scene';
   if (e.target.id === 'scene-title') scene().title = e.target.checked;
   if (e.target.id === 'loc') return goPlace(e.target.value);
@@ -2430,7 +2431,7 @@ $('#board').onclick = (e) => {
   const cell = e.target.closest('[data-shot]');
   if (cell && cell.dataset.shot !== S.shotId) { S.shotId = cell.dataset.shot; S.selKey = null; S.t = 0; S.playing = false; full(); }
 };
-$('#board-toggle').onclick = () => { BOARD.on = !BOARD.on; try { localStorage.setItem('skycrew-board', BOARD.on ? 'on' : 'off'); } catch { /* still works */ } renderBoard(); renderChrome(); drawSpeed(); };
+$('#board-toggle').onclick = () => { BOARD.on = !BOARD.on; try { localStorage.setItem('swoopera-board', BOARD.on ? 'on' : 'off'); } catch { /* still works */ } renderBoard(); renderChrome(); drawSpeed(); };
 $('#video').onclick = videoDialog;
 $('#video-cancel').onclick = () => stopVideo(true);
 $('#rewind').onclick = () => (S.playAll ? filmSeek(0) : seek(0));
@@ -2692,13 +2693,13 @@ async function agentDoes(tool, a) {
   if (S.mode === 'fly' || S.rec) throw new Error('The person is flying right now. Wait until they are back in Plan.');
   if (nudgeTimer) { clearTimeout(nudgeTimer); nudgeTimer = 0; commit(); } // what the person was doing by hand is finished first
   if (tool === 'pack') { const { files, missing } = await packFiles(S.project); return { film: S.project, models: Object.fromEntries(files.map((f) => [f.id, { file: f.file, data: f.data }])), missing }; }
-  if (tool === 'load') { if (!validProject(a.film)) throw new Error('That is not a Skycrew film.'); await openData({ ...a.film, models: a.models }); return { say: `“${S.project.name}” is open.` }; }
+  if (tool === 'load') { if (!validProject(a.film)) throw new Error('That is not a Swoopera film.'); await openData({ ...a.film, models: a.models }); return { say: `“${S.project.name}” is open.` }; }
   if (tool === 'undo') { if (hi <= 0) return { say: 'There is nothing to undo.' }; travel(-1); return { say: 'The last change is taken back.' }; }
   if (tool === 'play') {
     if (a.what === 'stop') { S.playing = false; S.playAll = false; full(); return { say: 'It has stopped.' }; }
     const sh = a.shot ? whichShot(a.shot) : a.what === 'film' ? S.project.shots[0] : shot(); if (!sh) throw new Error('There is no shot to play.');
     if (a.what === 'shot') { gotoShot(sh.id); S.playing = true; renderChrome(); } else playFrom(sh, a.what);
-    return { say: `Playing ${a.what === 'film' ? 'the film' : a.what === 'scene' ? 'the scene' : sh.name}${document.hidden ? '. The Skycrew window is hidden, so it will play when it is looked at' : ''}.` };
+    return { say: `Playing ${a.what === 'film' ? 'the film' : a.what === 'scene' ? 'the scene' : sh.name}${document.hidden ? '. The Swoopera window is hidden, so it will play when it is looked at' : ''}.` };
   }
   if (tool === 'look') return agentLooks(a);
   const r = tool === 'map' ? useMap(S.project, a.scene, a.data) : runTool(S.project, tool, a), f = r.focus || {};
@@ -2764,10 +2765,10 @@ try {
 } catch { /* none */ }
 if (welcome) toast(welcome);
 renderSpots();
-try { if (localStorage.getItem('skycrew-tour') !== 'seen' && !navigator.webdriver) setTimeout(() => tour(0), 900); } catch { /* no tour */ }
+try { if (localStorage.getItem('swoopera-tour') !== 'seen' && !navigator.webdriver) setTimeout(() => tour(0), 900); } catch { /* no tour */ }
 stage.setWind(WIND.on);
 if (placeOf(S.project, S.sceneId) === 'plain') lookAtPlace();
 else if (PHONE.matches && heroOf(shot())) { const h = heroOf(shot()), at = thingAt(h, storyNow()); stage.stayNear(at.x, groundAt(at.x, at.z) + (at.y || 0) + 1.2, at.z, 22); } // a small, narrow picture would open on empty ground
-window.skycrew = { agentDoes, tools, feel, droneHere, makeSheet, importMusic, musicDialog, addMark, padDialog, deepOf, TUNE, S, stage, derived, fly, PAD, importLog, clipImport, spaceImport, addSpace, addClipShot, importModel, saveFilm, openFilm, startVideo, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
+window.swoopera = { agentDoes, tools, feel, droneHere, makeSheet, importMusic, musicDialog, addMark, padDialog, deepOf, TUNE, S, stage, derived, fly, PAD, importLog, clipImport, spaceImport, addSpace, addClipShot, importModel, saveFilm, openFilm, startVideo, demoFilm, setBoard, playFrom, gotoShot, seek, setView, thumbs }; // for testing from the browser console
 AGENT.link = startAgentLink({ bar: $('#agent'), does: agentDoes, toast });
 requestAnimationFrame(frame);

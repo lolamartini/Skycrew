@@ -1,4 +1,4 @@
-# Skycrew's little web server. It hands the files in web\ to your browser and nothing else.
+# Swoopera's little web server. It hands the files in web\ to your browser and nothing else.
 # It listens on this computer only (localhost), so nobody else on the network can reach it.
 # Windows PowerShell 5.1, nothing to install.
 param([int]$Port = 8780, [switch]$NoBrowser)
@@ -18,8 +18,8 @@ if (-not $listener) { Write-Host "Could not find a free port between $Port and $
 
 $url = "http://localhost:$Port/"
 Write-Host ""
-Write-Host "  Skycrew is running at $url"
-Write-Host "  Keep this window open while you use it. Close it to stop Skycrew."
+Write-Host "  Swoopera is running at $url"
+Write-Host "  Keep this window open while you use it. Close it to stop Swoopera."
 Write-Host ""
 if (-not $NoBrowser) { Start-Process $url }
 

@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Skycrew tests</title>
+<title>Swoopera tests</title>
 <body style="font:14px ui-monospace,Consolas,monospace;background:#16131a;color:#f3edf2;padding:20px;white-space:pre-wrap">
 <div id="out">running…</div>
 <script type="module">
@@ -112,7 +112,7 @@ try {
   film.shots.push({ id: 'a', name: 'Orbit one', ...orbit });
   const plan = JSON.parse(ADAPTERS[0].run(film, film.shots[0]).text);
   const s0 = plan.shots[0].samples[0], k0 = orbit.keys[0];
-  ok('flight plan: east/north/up are right (north = -z)', plan.format === 'skycrew-flightplan' && near(s0.e, k0.x, 0.01) && near(s0.n, -k0.z, 0.01) && near(s0.u, k0.y, 0.01));
+  ok('flight plan: east/north/up are right (north = -z)', plan.format === 'swoopera-flightplan' && near(s0.e, k0.x, 0.01) && near(s0.n, -k0.z, 0.01) && near(s0.u, k0.y, 0.01));
   ok('flight plan: 10 samples a second and a unit look direction', plan.shots[0].samples.length === 241 && near(Math.hypot(...s0.look), 1, 1e-3));
   ok('MAVLink export is refused without a take-off point', !canRun(ADAPTERS.find((a) => a.id === 'mavlink'), film));
   film.settings.home = { lat: 40, lon: -3 };
@@ -215,7 +215,7 @@ try {
     ok('flight log: north is -z, feet become metres', Math.abs(last.z + 100) < 0.5 && Math.abs(last.x) < 0.01 && Math.abs(last.y - 10) < 0.05, JSON.stringify(last));
     ok('flight log: remembers where it took off', log.home && log.home.lat === 45 && log.home.lon === 7);
     const flat = parseFlightLog('time_s,east_m,north_m,up_m\n0,0,0,5\n5,10,0,5\n10,10,10,5\n');
-    ok('flight log: reads Skycrew\'s own spreadsheet columns', Math.abs(flat.samples.at(-1).x - 10) < 0.01 && Math.abs(flat.samples.at(-1).z + 10) < 0.01);
+    ok('flight log: reads Swoopera\'s own spreadsheet columns', Math.abs(flat.samples.at(-1).x - 10) < 0.01 && Math.abs(flat.samples.at(-1).z + 10) < 0.01);
     ok('flight log: heading follows travel when missing', Math.abs(angDiff(flat.samples[0].yaw, 90)) < 2, flat.samples[0].yaw);
     let msg = ''; try { parseFlightLog('a,b\n1,2\n3,4\n'); } catch (e) { msg = e.message; }
     ok('flight log: a file without positions gives a plain message', /latitude/.test(msg));
@@ -290,7 +290,7 @@ try {
     old.scenes[0].title = true;
     ok('title card: over the first shot of its scene, and gone again', overlayAt(old, A, 2).title === 1 && overlayAt(old, A, 0).title === 0 && overlayAt(old, A, 5).title === 0 && overlayAt(old, B, 2).title === 0);
     ok('scenes: deleting a scene takes its shots; the last scene cannot go', removeScene(old, two.id) && old.shots.length === 0 && old.scenes.length === 1 && !removeScene(old, old.scenes[0].id));
-    const plan = ADAPTERS.find((a) => a.id === 'skycrew').run(tidyFilm(demoFilm()));
+    const plan = ADAPTERS.find((a) => a.id === 'swoopera').run(tidyFilm(demoFilm()));
     ok('export: the flight plan names each shot\'s scene', JSON.parse(plan.text).shots[3].scene === 'Run');
   }
   { // the example film

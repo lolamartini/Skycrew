@@ -1,4 +1,4 @@
-// The open app's side of working together with an AI agent. tools/mcp.mjs opens Skycrew at an address with ?agent=port.secret; this
+// The open app's side of working together with an AI agent. tools/mcp.mjs opens Swoopera at an address with ?agent=port.secret; this
 // listens to that port on this same computer, carries out what is asked, and shows a bar that says so, with a button that ends it.
 // Without that address nothing here runs, and no address other than this computer's own can be given.
 
@@ -11,7 +11,7 @@ export function startAgentLink({ bar, does, toast }) {
   const stop = (text) => { over = true; src.close(); forget(); bar.hidden = true; if (text) toast(text); };
   src.onopen = () => say('An AI agent is working on this film with you.');
   src.onerror = () => { if (!over) say(src.readyState === 2 ? 'The AI agent is not there any more.' : 'Waiting for the AI agent…', false); };
-  src.addEventListener('replaced', () => stop('The AI agent now works in another Skycrew window.'));
+  src.addEventListener('replaced', () => stop('The AI agent now works in another Swoopera window.'));
   src.onmessage = (e) => {
     const job = JSON.parse(e.data);
     line = line.then(async () => { // one at a time

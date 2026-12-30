@@ -1,5 +1,5 @@
 {
   "mcpServers": {
-    "skycrew": { "command": "node", "args": ["tools/mcp.mjs"] }
+    "swoopera": { "command": "node", "args": ["tools/mcp.mjs"] }
   }
 }
