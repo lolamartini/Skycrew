@@ -13,19 +13,12 @@ const FILES = [
   { name: 'model.onnx', size: 640691, sha: '396008798244a074297fd88e450433b1357fc687f534939375c804ded86e7b2a' },
   { name: 'model.onnx_data', size: 104702464, sha: '802bb24741e67f5bb2b369fc64d40afe11439cc895d676d658d65cfb75c9860f' },
 ];
-const KEEP = 'swoopera-space-1', OLD = 'skycrew-space-1', GROUP = 8, STEP = 5; // pictures shown together, and how far each group moves on: three are shared
+const KEEP = 'swoopera-space-1', GROUP = 8, STEP = 5; // pictures shown together, and how far each group moves on: three are shared
 const say = (type, more = {}) => self.postMessage({ type, ...more });
 const breathe = () => new Promise((r) => setTimeout(r, 0));
 let session = null, how = '', stop = false;
 
-async function cache() {
-  if (!self.caches) return null;
-  const c = await caches.open(KEEP);
-  if (await caches.has(OLD)) { // kept by an earlier version, under the app's old name: move it rather than fetch 105 MB again
-    try { const o = await caches.open(OLD); for (const q of await o.keys()) if (!(await c.match(q))) await c.put(q, await o.match(q)); await caches.delete(OLD); } catch { /* no room for both: it is fetched again */ await caches.delete(OLD); }
-  }
-  return c;
-}
+const cache = async () => (self.caches ? caches.open(KEEP) : null);
 async function have() { const c = await cache(); if (!c) return false; for (const f of FILES) if (!(await c.match(BASE + f.name))) return false; return true; }
 async function fetchAll() {
   const c = await cache(), total = FILES.reduce((s, f) => s + f.size, 0), out = []; let got = 0;

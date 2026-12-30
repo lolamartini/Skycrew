@@ -70,10 +70,7 @@ GitHub page to be prepared but not launched. How and why: DESIGN.md, "AI agents"
 - The flight path is `ribbon()` in `stage.js`: strips that keep one width on the screen (it was a one-pixel line). Written only when the path changes.
   The box of what the camera sees (`frustum`) is a thinner one. Lola wants that box clearly visible in pictures: show it from the side, not head-on.
 - README rewritten shorter, with pictures. The version is 0.5 in the README and in `tools/mcp.mjs`: keep them the same.
-- The program was called Skycrew until 2026-12-30 (a drone filming company and a drone show app have that name). The repository is
-  `lolamartini/swoopera`, lower case like Lola's others; Pages addresses care about the case. The old name stays only in
-  `formerly.js` (and `spacework.js` for its cache), which moves what an earlier version stored in the browser to the new names, in opening films
-  and backups saved as `.skycrew.json`, which are saved as Swoopera's from then on, and in `Start Skycrew.bat`, for older desktop shortcuts.
+- The repository is `lolamartini/swoopera`, lower case like Lola's others; Pages addresses care about the case.
 - The tagline is "Your whole film, in one fell swoop." (Lola's choice). The wordmark is outlines, not text, so it looks the same everywhere.
 - The front page's "Turn a room into a set" waits for a picture: a frame of Lola's own room video beside the room in plain colours (the look with the
   video's pictures is too smeared for advertising).

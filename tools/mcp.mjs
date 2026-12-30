@@ -176,7 +176,7 @@ const DO = {
     if (app) { const r = await inApp('pack'); film = r.film; models = r.models; if (r.missing.length) more = ` Not in the file, because the browser no longer has it: ${r.missing.join(', ')}.`; }
     if (!film) throw new Error(nothing);
     if (!a.path && !desk.path) throw new Error('Say where to save it (path).');
-    let path = a.path ? clean(a.path) : desk.path; if (!/\.(swoopera|skycrew)\.json$/i.test(path)) path = path.replace(/(\.json)?$/i, '.swoopera.json');
+    let path = a.path ? clean(a.path) : desk.path; if (!/\.swoopera\.json$/i.test(path)) path = path.replace(/(\.json)?$/i, '.swoopera.json');
     await writeSafely(path, JSON.stringify(models && Object.keys(models).length ? { ...film, models } : film, null, 1), a.overwrite || path === desk.path);
     desk.path = path; if (!app) desk.saved = film; return { say: `Saved as ${path}.${more}` };
   },

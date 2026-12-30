@@ -2,19 +2,17 @@
 // opening another one never loses the last. The film on screen is also in localStorage, which is written at once;
 // this shelf is written a moment later. Files saved with the Save button are separate, and the only real backup.
 
-import { moveOld } from './formerly.js';
-
-const NAME = 'swoopera-films', TABLE = 'films', make = (db) => db.createObjectStore(TABLE, { keyPath: 'id' });
-const run = async (mode, fn) => (await moveOld('skycrew-films', NAME, TABLE, make), new Promise((res, rej) => {
+const NAME = 'swoopera-films', TABLE = 'films';
+const run = (mode, fn) => new Promise((res, rej) => {
   const o = indexedDB.open(NAME, 1);
-  o.onupgradeneeded = () => make(o.result);
+  o.onupgradeneeded = () => o.result.createObjectStore(TABLE, { keyPath: 'id' });
   o.onerror = () => rej(o.error);
   o.onsuccess = () => {
     const db = o.result, tx = db.transaction(TABLE, mode), rq = fn(tx.objectStore(TABLE));
     tx.oncomplete = () => { db.close(); res(rq.result); };
     tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); };
   };
-}));
+});
 
 // What the shelf needs to know about a film without unpacking it.
 export function filmCard(project, json, when, picture) {

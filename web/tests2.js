@@ -384,8 +384,6 @@ export async function more(ok) {
     for (const junk of [null, undefined, 3, 'x', [], {}, { format: 'swoopera-project' }, { format: 'other', shots: [], things: [], drone: {}, settings: {} }, { format: emptyProject().format, shots: {}, things: [], drone: {}, settings: {} }])
       if (validProject(junk)) ok(`damaged: ${JSON.stringify(junk)} is not taken for a film`, false);
     ok('damaged: things that are not films are turned away', true);
-    const early = { ...emptyProject(), format: 'skycrew-project' }; // the app's name until 2026-12-30
-    ok('a film saved as Skycrew still opens, and is saved as Swoopera', validProject(early) && validProject(upgrade(early)) && early.format === emptyProject().format && early.format === 'swoopera-project');
     const good = (t) => ({ t, x: t, y: 5, z: 0, yaw: 90, pitch: -10, focal: 24 }), F = emptyProject().format;
     const p = tidyFilm(upgrade({ format: F, name: 7, drone: { profile: 'no-such-drone', maxSpeed: 'fast', maxClimb: -2, focalMax: null }, settings: { aspect: 'weird', time: 'noon', ceiling: -5, floor: null, safeDistance: NaN, home: null },
       things: [null, 5, { kind: 'unicorn', x: 0, z: 0 }, { kind: 'person', x: 'left', z: 0 }, { id: 'a', kind: 'person', x: 1, z: 2, size: -1, name: 9, walk: [{ x: 1, z: 1 }, null, { x: 'q', z: 0 }], pace: 0 }, { id: 'a', kind: 'tree', x: 3, z: 3, walk: 'yes' }],

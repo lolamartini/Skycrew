@@ -5,7 +5,6 @@ desktop.ini
 *.log
 # Films you save next to the app stay yours
 *.swoopera.json
-*.skycrew.json
 *.flightplan.json
 *.waypoints
 # pictures written by tools/clip-truth.mjs

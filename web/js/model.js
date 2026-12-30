@@ -4,7 +4,7 @@
 // Heading (yaw): compass degrees, 0 = north, 90 = east. Tilt (pitch): 0 = level, -90 = straight down.
 // Lens (focal): millimetres, "35 mm equivalent", the number photographers already know.
 
-export const FORMAT = 'swoopera-project', FORMERLY = 'skycrew-project'; // films saved before the name changed still open
+export const FORMAT = 'swoopera-project';
 export const VERSION = 1;
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
@@ -102,12 +102,11 @@ export function emptyProject() {
 }
 
 export function validProject(p) {
-  return !!p && (p.format === FORMAT || p.format === FORMERLY) && Array.isArray(p.shots) && Array.isArray(p.things) && !!p.drone && !!p.settings;
+  return !!p && p.format === FORMAT && Array.isArray(p.shots) && Array.isArray(p.things) && !!p.drone && !!p.settings;
 }
 // Fills in anything a film saved by an older Swoopera doesn't have yet.
 export function upgrade(p) {
   const fresh = emptyProject().settings;
-  p.format = FORMAT;
   p.settings = { ...fresh, ...p.settings };
   p.drone = { ...(DRONES[p.drone.profile] || DRONES.cine), ...p.drone };
   mend(p, fresh);

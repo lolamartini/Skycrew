@@ -2,7 +2,6 @@
 // model.js = what a project is · path.js = flight maths · presets.js = ready-made moves
 // stage.js = 3D drawing · fly.js = flying by hand · exporters.js = files for drones · outline.js = model shapes
 
-import { moveOld } from './formerly.js'; // first: it moves what an earlier version stored
 import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, REPEATS, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration, bytesToBase64, base64ToBytes, modelIds, lookOf, inScene, forScene, placeOf, rigOf, droneOf, atPlace, setPlace, manyPlaces, FIGURES, HAIR_STYLES, HAIR_COLORS, SKIN_TONES, GLASSES, OUTFITS, pickDrone } from './model.js';
 import { outlineFill } from './outline.js';
 import { clamp, poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, aimAt, thingAt, routeOf, groundAt, setWorld, setPicture, takeoffOf, tripOf, checkView, easesOf } from './path.js';
@@ -972,12 +971,12 @@ async function addSpace(o) {
 const clipImport = createClipImport({ dlg: $('#dlg'), openDialog: (html) => openDialog(html), toast: (m) => toast(m), esc, add: addClipShot });
 
 // Imported 3D models are big, so the files are kept in this browser's own storage (IndexedDB), not inside the film.
-const modelStore = async (mode, fn) => (await moveOld('skycrew', 'swoopera', 'models', (db) => db.createObjectStore('models')), new Promise((res, rej) => {
+const modelStore = (mode, fn) => new Promise((res, rej) => {
   const o = indexedDB.open('swoopera', 1);
   o.onupgradeneeded = () => o.result.createObjectStore('models');
   o.onerror = () => rej(o.error);
   o.onsuccess = () => { const tx = o.result.transaction('models', mode), rq = fn(tx.objectStore('models')); tx.oncomplete = () => res(rq.result); tx.onerror = () => rej(tx.error); };
-}));
+});
 const asked = new Set(), loose = new Map(); // `loose`: model files the browser refused to store, kept for this visit only
 // Fetch any models the film uses that aren't on screen yet.
 function ensureModels() {
@@ -1068,7 +1067,7 @@ async function openFilm(file) {
 }
 async function openData(p) {
   const packed = p.models || {};
-  if ((p.format === 'swoopera-films' || p.format === 'skycrew-films') && Array.isArray(p.films)) return void await restore(p);
+  if (p.format === 'swoopera-films' && Array.isArray(p.films)) return void await restore(p);
   delete p.models; // the files go to this browser's storage; the film itself stays small
   if (!validProject(p)) throw new Error('not a Swoopera film');
   let n = 0, bad = 0;
