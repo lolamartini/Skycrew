@@ -22,7 +22,7 @@ export const tileX = (lon, z) => ((lon + 180) / 360) * 2 ** z;
 export const tileY = (lat, z) => { const s = Math.sin((lat * Math.PI) / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 2 ** z; };
 export const lonOf = (x, z) => (x / 2 ** z) * 360 - 180;
 export const latOf = (y, z) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
-// Tiles are numbered along a curve that keeps neighbours close together (a Hilbert curve), one zoom level after the other.
+// Tiles are numbered along a curve that keeps neighbors close together (a Hilbert curve), one zoom level after the other.
 export function tileNumber(z, x, y) {
   let d = (4 ** z - 1) / 3;
   for (let s = 2 ** (z - 1); s >= 1; s /= 2) {
@@ -72,7 +72,7 @@ export async function openArchive(url, get) {
 // ---- a vector tile
 
 // { layer: { extent, shapes: [{ type, props, rings }] } } for the layers asked for. type 1 = points, 2 = lines, 3 = areas;
-// a ring is [x0, y0, x1, y1, …] in the tile's own units, 0 to `extent`, y downwards.
+// a ring is [x0, y0, x1, y1, …] in the tile's own units, 0 to `extent`, y downward.
 export function readTile(b, layers) {
   const out = {}, r = reader(b);
   while (r.more()) {

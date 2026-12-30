@@ -54,7 +54,7 @@ function puffPicture() { // one soft, round puff
   return puffMap;
 }
 // The flight path as a line of the same width on the screen from near and far, which the graphics card's own lines cannot do (they are always
-// one pixel). Each piece between two samples is a flat strip that the shader turns towards the viewer; positions and colours are only written
+// one pixel). Each piece between two samples is a flat strip that the shader turns toward the viewer; positions and colors are only written
 // when the path changes.
 function ribbon(thick = 1.9) {
   const g = new THREE.InstancedBufferGeometry(), wide = new THREE.Vector4();
@@ -104,7 +104,7 @@ export function createStage(el, hooks) {
   let envRT = null, envDirty = true;
 
   // ---- shared shapes and materials
-  const detail = (() => { // a fine grey grain multiplied over the landscape colours
+  const detail = (() => { // a fine gray grain multiplied over the landscape colors
     const cv = document.createElement('canvas');
     cv.width = cv.height = 256;
     const x = cv.getContext('2d');
@@ -254,7 +254,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     mix3(hemi.groundColor, '#2a3048', '#6c6b55', '#7c5a47', day, warm);
     hemi.intensity = 1.5 + 0.5 * day;
     mix3(scene.fog.color, '#2c3a5c', '#b4cde8', '#f1b697', day, warm);
-    night = 1 - day; cabinLight(); lamplight(night); // windows, lantern and fairy lights come up as the daylight goes
+    night = 1 - day; cabinLight(); lamplight(night); // windows, lantern, and fairy lights come up as the daylight goes
     renderer.toneMappingExposure = 1.05 - 0.27 * day - 0.2 * (1 - warm) * day; // blue hour is exposed up, like a camera would
     renderer.shadowMap.needsUpdate = true;
     envKey = cur.id + '|' + hours;
@@ -338,7 +338,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   grip.userData.grip = true; grip.visible = false;
   helpers.add(grip);
 
-  // practising a planned shot: its path, a dot for every second, and a pale drone flying it. Seen by the drone camera too.
+  // practicing a planned shot: its path, a dot for every second, and a pale drone flying it. Seen by the drone camera too.
   const guide = new THREE.Group(), GUIDE = new THREE.Color(0x7ad7c4);
   guide.visible = false; scene.add(guide);
   const guideLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: GUIDE, toneMapped: false })), guideDots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: GUIDE, size: 0.28, toneMapped: false }));
@@ -401,7 +401,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   let capture = null; // the size of the video being recorded, if one is
   let sel = { key: null, thing: null, walk: null }, pipEl = null, frameEl = null, lastFrame = '';
 
-  // ---- picking: a click (not a drag) on a keyframe dot, a walk point or a thing selects it
+  // ---- picking: a click (not a drag) on a keyframe dot, a walk point, or a thing selects it
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
   let down = null;
   renderer.domElement.addEventListener('pointerdown', (e) => { down = e.isPrimary ? { x: e.clientX, y: e.clientY } : null; }); // a second finger means a pinch, not a tap
@@ -477,19 +477,19 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     if (o) hooks.onFrame(o.userData.thingId);
   });
 
-  function hairMat(color) { // hair shapes carry their own light and dark; the colour comes from here
+  function hairMat(color) { // hair shapes carry their own light and dark; the color comes from here
     const key = 'hair' + color;
-    if (!mat.skin.has(key)) mat.skin.set(key, new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: 0.5, side: THREE.DoubleSide, emissive: color, emissiveIntensity: 0.22 })); // a little of its own colour, so dark hair in shade is not a black shape
+    if (!mat.skin.has(key)) mat.skin.set(key, new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: 0.5, side: THREE.DoubleSide, emissive: color, emissiveIntensity: 0.22 })); // a little of its own color, so dark hair in shade is not a black shape
     return mat.skin.get(key);
   }
   function skin(color) {
     if (!mat.skin.has(color)) mat.skin.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
     return mat.skin.get(color);
   }
-  // Imported 3D models (glTF binary, as Unreal, Blender and most 3D tools export). The loader is only fetched the
+  // Imported 3D models (glTF binary, as Unreal, Blender, and most 3D tools export). The loader is only fetched the
   // first time a model is used, so it costs nothing when a film has none.
   const models = new Map(), outline = new THREE.MeshBasicMaterial({ color: 0xff8a5c, wireframe: true });
-  // A place redrawn in simple shapes (simple.js), worked out from its 3D file the first time it is asked for: plain colours, or wearing
+  // A place redrawn in simple shapes (simple.js), worked out from its 3D file the first time it is asked for: plain colors, or wearing
   // the pictures of the video.
   // What the simple shapes of a model are made from, worked out from its 3D file the first time it is needed.
   function plainOf(m) {
@@ -534,7 +534,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     const root = (await new GLTFLoader().parseAsync(buffer, '')).scene;
     const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
     if (!(size.x + size.y + size.z > 0) || !Number.isFinite(size.y)) throw new Error('The model is empty.');
-    root.position.set(root.position.x - mid.x, root.position.y - box.min.y, root.position.z - mid.z); // stand it on the ground, centred
+    root.position.set(root.position.x - mid.x, root.position.y - box.min.y, root.position.z - mid.z); // stand it on the ground, centered
     let triangles = 0;
     root.traverse((o) => { if (o.isMesh) { const lit = !o.material.isMeshBasicMaterial; o.castShadow = o.receiveShadow = lit; if (!lit) o.material.toneMapped = false; /* a place from a video: the light is already in its pictures */ triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
     // The flight check's outline: every triangle, as it stands on the set, dropped into a grid seen from above.
@@ -558,7 +558,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
   }
 
   // ---- the building: a log cabin, made once and shared by every building on the set.
-  // Four shapes: everything wooden, stone or growing (coloured corner by corner, with a wood grain), the shingled
+  // Four shapes: everything wooden, stone, or growing (colored corner by corner, with a wood grain), the shingled
   // roof, everything that glows (windows, lantern, fairy lights), and a pool of warm light on the ground at dusk.
   let cabinParts = null, night = 0;
   const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffb45a, emissiveIntensity: 0.8, roughness: 0.4 });
@@ -680,7 +680,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
     rb(0.9, 0.08, 0.04, '#6a4c33', -2.2, 1.75, 2.23); rb(0.34, 0.75, 0.12, '#d98a9c', -2.4, 1.33, 2.17); rb(0.3, 0.6, 0.1, '#7ad7c4', -2.0, 1.4, 2.18); rball(0.13, '#e9c46a', -2.2, 1.86, 2.17, 1.2, 0.5, 1);
     for (const bx of [-1.75, -1.6]) rb(0.1, 0.22, 0.2, '#6b4a3a', bx, F + 0.11, 2.05);
     rcyl(0.14, 0.22, '#c9788a', -2.6, F + 0.11, 1.75, 0.17); for (let i = 0; i < 9; i++) rball(0.1, shade('#4f8040', 0.14), -2.6 + (rnd() - 0.5) * 0.3, F + 0.36 + rnd() * 0.3, 1.75 + (rnd() - 0.5) * 0.3, 0.6, 1.3, 0.6);
-    // windows: lit panes, cream frames, rose shutters, curtains and a flower box
+    // windows: lit panes, cream frames, rose shutters, curtains, and a flower box
     const win = (x, y, z, side) => {
       const w = 0.95, h = 0.9, t = 0.07, out = Math.sign(side ? x : z);
       const b = (a, bb, cc, color, dx, dy, dz, list) => (side ? box(cc, bb, a, color, x + dz * out, y + dy, z + dx, list) : box(a, bb, cc, color, x + dx, y + dy, z + dz * out, list));
@@ -875,7 +875,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
         hinge.add(w); body.add(hinge);
         return hinge;
       });
-    } else { // a small figure: clothes in the chosen colour; build, hair, skin and glasses from the person's look
+    } else { // a small figure: clothes in the chosen color; build, hair, skin, and glasses from the person's look
       const L = lookOf(th), woman = L.figure !== 'man', tone = skin(L.skin), hair = skin(L.hairColor), shirt = skin(th.color), dark = skin(woman ? '#4a3a4e' : '#3b3644');
       // The figure is jointed so it can move: `fig` bounces, `top` (everything above the hips) leans and twists,
       // `head` turns and nods, and each arm and leg swings from its own pivot. placeThings does the moving.
@@ -900,7 +900,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       for (const a of fores) { const h = new THREE.Mesh(geo.hand, tone); h.position.y = -0.27; h.scale.setScalar(woman ? 0.85 : 1); a.add(h); }
       const feet = shins.map((l) => { const p = new THREE.Group(), sh = new THREE.Mesh(geo.shoe, skin(woman ? '#8a5a44' : '#2e2a2a')); p.position.y = -0.38; sh.position.z = -0.04; sh.castShadow = true; p.add(sh); l.add(p); return p; });
       if (woman) for (const sd of [-1, 1]) { const ch = part(head, NECK, geo.cheek, mat.blush, 0, 1.55, 0, false); ch.scale.setScalar(0.2); ch.rotation.order = 'YXZ'; ch.rotation.set(-0.26, -sd * 0.65, 0); }
-      // hair: sculpted in hair.js, in the person's hair colour; ribbons and flowers match their clothes
+      // hair: sculpted in hair.js, in the person's hair color; ribbons and flowers match their clothes
       const H = hairGeometry(L.hair), trims = H.trim ? [part(head, NECK, H.trim, shirt, 0, 1.55, 0)] : [];
       part(head, NECK, H.hair, hairMat(L.hairColor), 0, 1.55, 0);
       const loose = H.loose ? part(head, NECK, H.loose, hairMat(L.hairColor), 0, 1.55, 0) : null; // loose strands swing about the middle of the head
@@ -917,7 +917,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
       }
       if (woman && L.outfit !== 'dress') { // small things worn over the dress
         const wear = (geometry, material, x, y, z, sx, sy, sz) => { const m = part(top, HIP, geometry, material, x, y, z); m.scale.set(sx, sy, sz); return m; };
-        if (L.outfit === 'collar') { // a round cream collar, three buttons, a belt and a cream hem
+        if (L.outfit === 'collar') { // a round cream collar, three buttons, a belt, and a cream hem
           wear(geo.collarRound, mat.cream, 0, 0, 0, 1, 1, 1);
           for (const [y, z] of [[1.31, -0.139], [1.25, -0.142], [1.19, -0.134]]) wear(geo.ball, mat.cream, 0, y, z, 0.013, 0.013, 0.008);
           wear(geo.hoop, mat.frame, 0, 1.12, 0, 0.146, 0.22, 0.12); wear(geo.hoop, mat.cream, 0, 0.722, 0, 0.262, 0.22, 0.215);
@@ -933,7 +933,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
           for (let i = -3; i <= 3; i++) { const a = i * 0.17; wear(geo.ball, mat.pearl, Math.sin(a) * 0.142, 1.352 - Math.cos(a * 2.2) * 0.012, -Math.cos(a) * 0.142 * 0.82 - 0.006, 0.0105, 0.0105, 0.0105); } // a string of pearls in the opening
           wear(geo.hoop, mat.frame, 0, 1.12, 0, 0.147, 0.34, 0.121); wear(geo.box, mat.gold, 0, 1.12, -0.123, 0.04, 0.034, 0.008); // belt and buckle
           wear(geo.hoop, mat.frame, 0, 0.722, 0, 0.262, 0.22, 0.215); // a dark hem
-        } else { // a denim pinafore: bib, straps, a pocket and a waistband over the dress
+        } else { // a denim pinafore: bib, straps, a pocket, and a waistband over the dress
           wear(geo.box, mat.denim, 0, 1.255, -0.137, 0.17, 0.17, 0.02).rotation.x = -0.06;
           for (const sd of [-1, 1]) { const st = wear(geo.box, mat.denim, sd * 0.075, 1.375, -0.075, 0.03, 0.02, 0.17); st.rotation.x = 0.75; wear(geo.ball, mat.cream, sd * 0.07, 1.325, -0.146, 0.013, 0.013, 0.008); }
           wear(geo.box, mat.cream, 0, 1.235, -0.15, 0.075, 0.06, 0.006);
@@ -1007,7 +1007,7 @@ head: new THREE.SphereGeometry(0.2, 18, 14),
           ry = -turn(-ry, h, Math.min(ease(Math.min(1, p.still / 1.2)), ease(Math.min(1, p.until / 1.0))));
         }
       }
-      if (ud.wings) { // a bumblebee: wings a blur, a lazy bob and roll, nose down when she is going somewhere
+      if (ud.wings) { // a bumblebee: wings a blur, a lazy bob, and roll, nose down when she is going somewhere
         const beat = Math.sin(t * 61), go = p.moving ? Math.min(1, p.speed / 4) : 0, b = ud.body;
         ud.wings[0].rotation.z = 0.2 + 0.6 * beat; ud.wings[1].rotation.z = -0.2 - 0.6 * beat;
         b.position.y = 0.045 * Math.sin(t * 2.3) + 0.018 * Math.sin(t * 5.3); b.rotation.z = 0.14 * Math.sin(t * 1.7); b.rotation.x = -0.28 * go + 0.06 * Math.sin(t * 1.3);
@@ -1076,7 +1076,7 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
       if (ud.rig && ud.rig.loose) breeze(g);
       if (g.position.x !== p.x || g.position.z !== p.z || g.position.y !== y || g.scale.x !== s || g.rotation.y !== ry) { g.position.set(p.x, y, p.z); g.scale.setScalar(s); g.rotation.y = ry; moved = true; }
     }
-    // A cabin door swings inwards for anyone who comes up to it, and closes behind them.
+    // A cabin door swings inward for anyone who comes up to it, and closes behind them.
     for (const th of lastThings) {
       if (th.kind !== 'block') continue;
       const g = thingMeshes.get(th.id), hinge = g && g.userData.door;
@@ -1525,7 +1525,7 @@ R.arms[i].rotation.z = R.lean[i] + ((i ? 1 : -1) * G.wide[i] - R.lean[i]) * w; R
   // Keeps the director's camera with a moving point: the camera shifts by as much as the point did, so the angle and
   // the distance chosen with the mouse are kept. With `dist`, it first comes in to that distance (the snap).
   // Roaming: the keyboard or a controller carries the director's camera and the point it looks at across the set
-  // together, following the rise and fall of the ground; turning, tilting and closing in go round that point, as a
+  // together, following the rise and fall of the ground; turning, tilting, and closing in go round that point, as a
   // mouse drag does. `v` holds amounts from -1 to 1 (see `roam` in fly.js). No allocations.
   const roamBall = new THREE.Spherical();
   function roam(v, dt, groundAt) {

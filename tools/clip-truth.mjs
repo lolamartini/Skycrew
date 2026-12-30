@@ -6,7 +6,7 @@
 //   2. node tools/clip-truth.mjs orbit            (or: fly, follow, "Before dark", or any shot name of the example film)
 //      PORT=8791 by default. Needs Node and Playwright, which Swoopera itself does not.
 //
-// "follow" also marks Mira with a box and checks her walk. Pictures of the first, middle and last frame, with the
+// "follow" also marks Mira with a box and checks her walk. Pictures of the first, middle, and last frame, with the
 // followed details drawn on, are written next to this file as clip-truth-*.jpg (ignored by git).
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -29,7 +29,7 @@ const out = await page.evaluate(async ({ which, W, FPS }) => {
   if (which === 'orbit') { // round the cabin
     const c = { x: -56, z: -14 }; shot = { keys: [], lookAt: null };
     for (let i = 0; i <= 8; i++) { const a = (100 + 15 * i) * DEG, x = c.x + 26 * Math.sin(a), z = c.z - 26 * Math.cos(a); const yp = path.yawPitchTo({ x, y: g(x, z) + 9, z }, { x: c.x, y: g(c.x, c.z) + 2.5, z: c.z }); shot.keys.push(K(1.25 * i, x, z, 9, 24, yp.yaw, yp.pitch)); }
-  } else if (which === 'fly') { // over the meadow towards the cabin, turning
+  } else if (which === 'fly') { // over the meadow toward the cabin, turning
     shot = { lookAt: null, keys: [K(0, 60, 40, 14, 24, 285, -14), K(5, 20, 22, 12, 24, 292, -12), K(10, -15, 4, 9, 24, 275, -10), K(14, -34, -6, 6, 24, 262, -7)] };
   } else if (which === 'follow') { const sh = p.shots.find((s) => s.name === 'Into the sun'); shot = sh; clock = sh.clock; }
   else { const sh = p.shots.find((s) => s.name === which); shot = sh; clock = sh.clock || 0; }

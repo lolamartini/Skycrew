@@ -4,7 +4,7 @@
 <body style="font:14px ui-monospace,Consolas,monospace;background:#16131a;color:#f3edf2;padding:20px;white-space:pre-wrap">
 <div id="out">running…</div>
 <script type="module">
-// Checks of the flight maths, presets and exporters. Open this page; every line should start with "ok".
+// Checks of the flight math, presets and exporters. Open this page; every line should start with "ok".
 import { emptyProject, newThing, DRONES, fovs, shotDuration } from './js/model.js';
 import { poseAt, sampleShot, checkShot, simplify, retime, yawPitchTo, dirFromYawPitch, toLatLon, angDiff, thingAt, aimAt, setWorld } from './js/path.js';
 import { scenery, LOCATIONS, sunAt, timeName } from './js/terrain.js';
@@ -212,7 +212,7 @@ try {
     for (let i = 0; i <= 200; i++) csv += `${i * 100},${45 + (i * 0.5) / 111131.8},7,${10 / 0.3048},0\n`; // 100 m due north in 20 s, 10 m up
     const log = parseFlightLog(csv), last = log.samples.at(-1);
     ok('flight log: 20 s read as ten samples a second', log.samples.length === 201 && Math.abs(log.duration - 20) < 0.01, log.samples.length);
-    ok('flight log: north is -z, feet become metres', Math.abs(last.z + 100) < 0.5 && Math.abs(last.x) < 0.01 && Math.abs(last.y - 10) < 0.05, JSON.stringify(last));
+    ok('flight log: north is -z, feet become meters', Math.abs(last.z + 100) < 0.5 && Math.abs(last.x) < 0.01 && Math.abs(last.y - 10) < 0.05, JSON.stringify(last));
     ok('flight log: remembers where it took off', log.home && log.home.lat === 45 && log.home.lon === 7);
     const flat = parseFlightLog('time_s,east_m,north_m,up_m\n0,0,0,5\n5,10,0,5\n10,10,10,5\n');
     ok('flight log: reads Swoopera\'s own spreadsheet columns', Math.abs(flat.samples.at(-1).x - 10) < 0.01 && Math.abs(flat.samples.at(-1).z + 10) < 0.01);
@@ -300,7 +300,7 @@ try {
     ok('example film: 4 scenes, 12 shots, and every shot passes the flight check', film.scenes.length === 4 && film.shots.length === 12 && !bad.length, bad.map((q) => q[0] + ': ' + q[1][0].message).join(' | '));
     ok('example film: Mira has a messy bun and glasses', lookOf(mira).hair === 'bun' && lookOf(mira).glasses && lookOf(mira).frames === 'black' && lookOf(mira).figure === 'woman' && lookOf(film.things[1]).figure === 'woman');
     ok('example film: the story clock never runs backwards within a scene', film.scenes.every((sc) => sceneShots(film, sc.id).every((s, i, a) => !i || s.clock >= a[i - 1].clock)));
-    ok('example film: an untouched old starter film is recognised, an edited one is not', !looksLikeOldDemo(film) && looksLikeOldDemo({ name: 'My first film', things: Array(9).fill({}), shots: [{ name: 'Orbit · Hero' }, { name: 'Reveal · Hero' }, { name: 'Follow · Runner' }] }));
+    ok('example film: an untouched old starter film is recognized, an edited one is not', !looksLikeOldDemo(film) && looksLikeOldDemo({ name: 'My first film', things: Array(9).fill({}), shots: [{ name: 'Orbit · Hero' }, { name: 'Reveal · Hero' }, { name: 'Follow · Runner' }] }));
     setWorld(null);
   }
   // model outlines and models inside a saved film
@@ -314,7 +314,7 @@ try {
     box(-5, -3, 0, 6); box(3, 5, 0, 6); box(-5, 5, 5, 6);
     const arch = B.done();
     ok('outline: an arch is solid in its pillars and beam, open underneath', outlineHit(arch, -4, 2, 0) && outlineHit(arch, 0, 5.5, 0) && !outlineHit(arch, 0, 2, 0) && !outlineHit(arch, 0, 8, 0), `${arch.nx}x${arch.nz}`);
-    ok('outline: the safety margin reaches a metre out, no further', outlineHit(arch, -2.4, 2, 0, 1) && !outlineHit(arch, -1.4, 2, 0, 1) && outlineHit(arch, 0, 4.3, 0, 1) && !outlineHit(arch, 0, 3.5, 0, 1));
+    ok('outline: the safety margin reaches a meter out, no further', outlineHit(arch, -2.4, 2, 0, 1) && !outlineHit(arch, -1.4, 2, 0, 1) && outlineHit(arch, 0, 4.3, 0, 1) && !outlineHit(arch, 0, 3.5, 0, 1));
     ok('outline: fills much less than the box around it', outlineFill(arch) < 0.6 && outlineFill(arch) > 0.2, outlineFill(arch).toFixed(2));
     const th = { id: 'a', kind: 'model', name: 'Arch', x: 20, z: 0, size: 2, turn: 0, dims: { h: 6, r: 5 }, shape: arch, solid: true };
     ok('outline: follows the model when it is scaled and turned', modelHit(th, 0, 12, 4, 0) && !modelHit(th, 0, 20, 4, 0) && !modelHit({ ...th, turn: 90 }, 0, 12, 4, 0) && modelHit({ ...th, turn: 90 }, 0, 20, 4, -8) && modelHit({ ...th, turn: 90 }, 0, 20, 4, 8));
@@ -620,7 +620,7 @@ try {
       { const S = JSON.parse(JSON.stringify(raw)), t = S.blocks.reduce((q, b) => (b.w * b.d > q.w * q.d ? b : q)), was = { x: t.x, z: t.z }; A.shapes = S; const hit = (x, z) => O.modelHit(A, 0, x, 0.6, z, 0.1); const before = hit(t.x, t.z); H.slideShape(S, t.id, 1.2, 0); ok('shapes: a moved box is solid where it is now and free where it was', before && hit(t.x, t.z) && !hit(was.x - 0.2, was.z), `${was.x} to ${t.x}`);
         const f = Z.facesOf(S).faces.find((q) => q.id === t.id && q.kind === 'top'); ok('shapes: its picture still comes from where it was filmed', f.pic && Math.abs(f.o[0] - f.pic.o[0] - 1.2) < 0.01); const id = t.id; H.remove(S, id); ok('shapes: deleted, it is free', !hit(was.x, was.z) && !H.shapeIn(S, id)); const w = H.addWall(S, 0, 0); ok('shapes: an added wall is solid', hit(0, 0)); H.addDoor(S, w, 0); ok('shapes: until a doorway is cut in it', !hit(0, 0)); }
       { const f = Z.facesOf(raw).faces, w = f.find((q) => q.kind === 'wall'), c = w.o.map((v, i) => v + w.u[i] * w.w * 0.5 + w.v[i] * w.h * 0.8), k = H.pickFace(f, c.map((v, i) => v + w.n[i]), w.n.map((v) => -v)), back = H.pickFace([w], c.map((v, i) => v - w.n[i]), w.n); ok('shapes: a click finds the wall from inside, and not from behind', k && k.face.id === w.id && Math.abs(k.a - 0.5) < 0.01 && !back); }
-      { const face = [{ o: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], w: 1, h: 1, n: [0, 0, 1], color: [9, 9, 9], kind: 'wall', id: 'w', side: 0 }], src = { pos: [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0], tri: [0, 1, 2, 1, 3, 2], uv: [0, 0, 1, 0, 0, 1, 1, 1], px: new Uint8ClampedArray(64 * 64 * 4).map((_, i) => { const x = (i >> 2) % 64, y = i >> 8; return i % 4 === 3 ? 255 : Math.hypot(x - 32, y - 32) < 8 ? 255 : 40; }), W: 64, H: 64 }, keep = new Map(), dot = (s) => { const A = face[0].at; return s.px[((A.y + (A.h >> 1)) * 64 + A.x + (A.w >> 1)) * 4]; }, one = dot(Z.skin(face, src, 64, keep)), two = dot(Z.skin(face, src, 64, keep, [{ id: 'w', side: 0, p: [0.5, 0.5, 0], r: 0.22 }])); ok('shapes: a wiped patch takes the colour round about', one > 240 && two < 60 && keep.size === 1, `${one} then ${two}`); }
+      { const face = [{ o: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], w: 1, h: 1, n: [0, 0, 1], color: [9, 9, 9], kind: 'wall', id: 'w', side: 0 }], src = { pos: [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0], tri: [0, 1, 2, 1, 3, 2], uv: [0, 0, 1, 0, 0, 1, 1, 1], px: new Uint8ClampedArray(64 * 64 * 4).map((_, i) => { const x = (i >> 2) % 64, y = i >> 8; return i % 4 === 3 ? 255 : Math.hypot(x - 32, y - 32) < 8 ? 255 : 40; }), W: 64, H: 64 }, keep = new Map(), dot = (s) => { const A = face[0].at; return s.px[((A.y + (A.h >> 1)) * 64 + A.x + (A.w >> 1)) * 4]; }, one = dot(Z.skin(face, src, 64, keep)), two = dot(Z.skin(face, src, 64, keep, [{ id: 'w', side: 0, p: [0.5, 0.5, 0], r: 0.22 }])); ok('shapes: a wiped patch takes the color round about', one > 240 && two < 60 && keep.size === 1, `${one} then ${two}`); }
       { const S = JSON.parse(JSON.stringify(raw)), id = S.blocks[0].id, c = H.copyShape(S, id), q = H.shapeIn(S, c), f = Z.facesOf(S).faces.find((e) => e.id === c && e.kind === 'top'); ok('shapes: a copy stands beside the first, wears its picture, and is solid', q.own && q.x > S.blocks[0].x && !f.flat && Math.abs(f.pic.o[0] - (S.blocks[0].x - S.blocks[0].w / 2)) < 0.01 && H.editsOf({ shapes: S }).solid.length === 1 && !H.editsOf({ shapes: S }).open.length); H.change(S, id, { h: 1.7 }); H.remove(S, c); ok('shapes: deleting the copy leaves the first alone', !!H.shapeIn(S, id) && !S.gone.length); }
       { // a made-up flat: two rooms side by side, the wall between them with a doorway, then the same wall with a hole nobody filmed behind
         const flat = (door, floorBehind = true) => { const pos = [], tri = [], quad = (o, u, v, n, m) => { for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const P = (a, b) => o.map((q, k) => q + (u[k] * a) / n + (v[k] * b) / m), s = pos.length / 3; pos.push(...P(i, j), ...P(i + 1, j), ...P(i + 1, j + 1), ...P(i, j + 1)); tri.push(s, s + 1, s + 2, s, s + 2, s + 3); } };

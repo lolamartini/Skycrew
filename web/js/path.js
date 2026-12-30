@@ -1,4 +1,4 @@
-// Swoopera flight maths: turning keyframes into a smooth flight, and checking that a drone can fly it.
+// Swoopera flight math: turning keyframes into a smooth flight, and checking that a drone can fly it.
 // Pure functions, no drawing, so they can be tested on their own (see web/tests.html).
 
 import { strideOf } from './gait.js';
@@ -19,10 +19,10 @@ export const DEG = Math.PI / 180;
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const norm360 = (d) => ((d % 360) + 360) % 360;
 
-// ---- planned motion: people, cars, birds and bees move along a route of points
+// ---- planned motion: people, cars, birds, and bees move along a route of points
 //
 // A thing's route starts at its mark (x, z, and y = height above the ground for things that fly) and passes
-// through `walk`: points { x, z, y?, wait?, pace? }. `pace` is metres a second (a point's own pace is the speed
+// through `walk`: points { x, z, y?, wait?, pace? }. `pace` is meters a second (a point's own pace is the speed
 // on the way to that point), `delay` is how long it waits before
 // setting off, `smooth` rounds the corners, and `repeat` says what happens at the end: nothing ('once'),
 // straight back to the start and round again ('loop'), or back the way it came ('ping').
@@ -49,7 +49,7 @@ export function routeOf(th) {
   for (let i = 0; i < n - 1; i++) {
     const a = P[i], b = P[i + 1], v = Math.max(0.05, b.pace || usual);
     const cuts = th.smooth && n > 2 ? 24 : 1;
-    // a curve arrives at a pause, and leaves it, in a straight line: nobody swerves towards where they will go next
+    // a curve arrives at a pause, and leaves it, in a straight line: nobody swerves toward where they will go next
     const p0 = a.wait > 0 ? { x: 2 * a.x - b.x, y: 2 * a.y - b.y, z: 2 * a.z - b.z } : at(i - 1), p3 = b.wait > 0 ? { x: 2 * b.x - a.x, y: 2 * b.y - a.y, z: 2 * b.z - a.z } : at(i + 2);
     let prev = a;
     for (let j = 1; j <= cuts; j++) {
@@ -113,7 +113,7 @@ export function thingAt(th, t = 0) {
   return { x: g.a.x + (g.b.x - g.a.x) * f, z: g.a.z + (g.b.z - g.a.z) * f, y: g.a.y + (g.b.y - g.a.y) * f, heading,
     moving: f < 1 && t > (th.delay || 0), dist: g.d0 + g.len * f, step: g.c0 + g.dc * f, speed: g.len / g.dt,
     // `still`: seconds since it stopped; `until`: seconds before it moves again (both 0 while it moves)
-    still: f >= 1 ? u - (g.t0 + g.dt) : t > (th.delay || 0) ? 0 : 1e9, until: f >= 1 ? (g.next && !back ? Math.max(0, g.next.t0 - u) : 1e9) : t > (th.delay || 0) ? 0 : (th.delay || 0) - t }; // `dist`: metres travelled, for the walking stride
+    still: f >= 1 ? u - (g.t0 + g.dt) : t > (th.delay || 0) ? 0 : 1e9, until: f >= 1 ? (g.next && !back ? Math.max(0, g.next.t0 - u) : 1e9) : t > (th.delay || 0) ? 0 : (th.delay || 0) - t }; // `dist`: meters traveled, for the walking stride
 }
 function legAt(legs, u) {
   let lo = 0, hi = legs.length - 1;
@@ -126,7 +126,7 @@ export function aimAt(th, t = 0) {
   return { x: p.x, y: ground(p.x, p.z) + p.y + k.aim * sizeAt(th, t), z: p.z };
 }
 
-// Move, raise or turn a whole shot: every keyframe, and the recording it came from. `turn` is in degrees, clockwise from
+// Move, raise, or turn a whole shot: every keyframe, and the recording it came from. `turn` is in degrees, clockwise from
 // above, about `pivot` (the middle of the keyframes unless given).
 export function shiftShot(shot, { dx = 0, dy = 0, dz = 0, turn = 0 }, pivot = middleOf(shot)) {
   const c = Math.cos(turn * DEG), s = Math.sin(turn * DEG), r = (v) => Math.round(v * 1000) / 1000;
@@ -165,7 +165,7 @@ export function aimPlaced(from, to, focal, u, v) {
   const pitch = Math.asin(clamp((Math.sin(yp.pitch * DEG) * Math.sqrt(1 + a * a + b * b)) / Math.sqrt(1 + b * b), -1, 1)) - Math.atan(b);
   return { yaw: norm360(yp.yaw - Math.atan2(a, Math.cos(pitch) - b * Math.sin(pitch)) / DEG), pitch: pitch / DEG };
 }
-// Where a point falls in the picture of a pose: u, v from -1 to 1 inside the frame, `ahead` in metres.
+// Where a point falls in the picture of a pose: u, v from -1 to 1 inside the frame, `ahead` in meters.
 export function inPicture(pose, p) {
   const y = pose.yaw * DEG, t = pose.pitch * DEG, dx = p.x - pose.x, dy = p.y - pose.y, dz = p.z - pose.z;
   const ahead = dx * Math.sin(y) * Math.cos(t) + dy * Math.sin(t) - dz * Math.cos(y) * Math.cos(t), f = fovs(pose.focal, picture);
@@ -349,7 +349,7 @@ export function checkShot(samples, project) {
     { kind: 'spin', v: (s) => Math.abs(s.yawRate), bad: (v) => v > drone.maxYawRate + 0.5,
       msg: (p) => `Turning too fast: ${Math.round(p)}° per second (limit ${Math.round(drone.maxYawRate)}). The picture would whip round.` },
     { kind: 'accel', v: (s) => s.accel || 0, bad: (v) => v > (drone.maxAccel || 1e9) + 0.05,
-      msg: (p) => `Speeding up, turning or stopping too hard: ${f1(p)} m/s² (limit ${f1(drone.maxAccel)}). Make the shot longer or the move gentler.` },
+      msg: (p) => `Speeding up, turning, or stopping too hard: ${f1(p)} m/s² (limit ${f1(drone.maxAccel)}). Make the shot longer or the move gentler.` },
     { kind: 'tilt', v: (s) => s.pitch, bad: (v) => v > (drone.tiltUp ?? 90) + 0.5,
       msg: (p) => `The camera has to look up ${Math.round(p)}°, and this drone's camera stops at ${Math.round(drone.tiltUp)}°. Fly higher or further away.` },
     { kind: 'high', v: (s) => s.y, bad: (v) => v > settings.ceiling + 0.01,
@@ -510,7 +510,7 @@ export function checkView(samples, project, shot) {
 }
 
 // Turns a recorded flight (many samples) into a few keyframes that fly nearly the same path.
-// Adds the worst-fitting moment as a keyframe until the path is within `tol` metres.
+// Adds the worst-fitting moment as a keyframe until the path is within `tol` meters.
 export function simplify(samples, tol = 0.4, maxKeys = 40) {
   if (samples.length < 2) return samples.map(toKey);
   const idx = [0, samples.length - 1];
@@ -543,9 +543,9 @@ export function retime(shot, newDuration) {
   for (let i = 1; i < shot.keys.length; i++) if (shot.keys[i].t <= shot.keys[i - 1].t) shot.keys[i].t = r2(shot.keys[i - 1].t + 0.01); // squeezed very short, two keyframes must still not share a moment
 }
 
-// For drones: east / north / up in metres from the take-off point.
+// For drones: east / north / up in meters from the take-off point.
 export const toENU = (p) => ({ e: p.x, n: -p.z, u: p.y });
-// Small-area conversion from metres to latitude and longitude. Fine across a film set, not across a country.
+// Small-area conversion from meters to latitude and longitude. Fine across a film set, not across a country.
 export function toLatLon(home, e, n) {
   const K = metresPerDegree(home.lat);
   return { lat: home.lat + n / K.lat, lon: home.lon + e / K.lon };

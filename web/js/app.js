@@ -1,5 +1,5 @@
 // Swoopera app: the screen (lists, inspector, timeline, dialogs) and the glue between the pieces.
-// model.js = what a project is · path.js = flight maths · presets.js = ready-made moves
+// model.js = what a project is · path.js = flight math · presets.js = ready-made moves
 // stage.js = 3D drawing · fly.js = flying by hand · exporters.js = files for drones · outline.js = model shapes
 
 import { uid, KINDS, dimsOf, COLORS, DRONES, ASPECTS, PACES, REPEATS, aspectOf, lensName, newThing, emptyProject, validProject, upgrade, shotDuration, bytesToBase64, base64ToBytes, modelIds, lookOf, inScene, forScene, placeOf, rigOf, droneOf, atPlace, setPlace, manyPlaces, FIGURES, HAIR_STYLES, HAIR_COLORS, SKIN_TONES, GLASSES, OUTFITS, pickDrone } from './model.js';
@@ -68,7 +68,7 @@ const PAD_ART = `<svg viewBox="0 0 200 120" aria-hidden="true"><path d="M52 22h9
 function padOverlay() {
   const L = LAYOUTS[PAD.layout], chip = (k, what) => `<div><kbd>${k}</kbd><span>${what}</span></div>`;
   return `<div class="pad"><div class="pad-col">${chip('L2', 'Zoom out')}${chip('L1', L.l1)}${chip('Left stick', L.left)}</div>${PAD_ART}
-    <div class="pad-col right">${chip('R2', 'Zoom in')}${chip('R1', L.r1)}${chip('△', 'Record')}${chip('✕', 'Keyframe')}${chip('□', 'Rehearse')}${chip('○', 'Try again')}${chip('D-pad ↑', 'Practise')}${chip('Right stick', L.right)}</div></div>
+    <div class="pad-col right">${chip('R2', 'Zoom in')}${chip('R1', L.r1)}${chip('△', 'Record')}${chip('✕', 'Keyframe')}${chip('□', 'Rehearse')}${chip('○', 'Try again')}${chip('D-pad ↑', 'Practice')}${chip('Right stick', L.right)}</div></div>
     <div class="pad-foot">${L.name} layout · change it below the picture · <kbd>H</kbd> hides this</div>`;
 }
 
@@ -373,10 +373,10 @@ function renderInspector() {
     h += `<section><h2>${K.icon} ${K.label}</h2>
       ${row('Name', `<input type="text" data-c="thing.name" value="${esc(th.name)}">`)}
       ${th.kind === 'model' ? `${num('thing.size', 'Scale', th.size || 1, 0.01, 1000, 0.1, '×')}
-        ${isPlace(th) ? row('Look', `<select data-c="thing.look"><option value="dressed" ${th.look === 'dressed' ? 'selected' : ''}>Simple shapes, with the pictures</option><option value="simple" ${th.look === 'simple' ? 'selected' : ''}>Simple shapes, plain colours</option><option value="film" ${th.look !== 'simple' && th.look !== 'dressed' ? 'selected' : ''}>As filmed</option></select>`) : ''}
+        ${isPlace(th) ? row('Look', `<select data-c="thing.look"><option value="dressed" ${th.look === 'dressed' ? 'selected' : ''}>Simple shapes, with the pictures</option><option value="simple" ${th.look === 'simple' ? 'selected' : ''}>Simple shapes, plain colors</option><option value="film" ${th.look !== 'simple' && th.look !== 'dressed' ? 'selected' : ''}>As filmed</option></select>`) : ''}
         ${row('Flight check', `<select data-c="thing.solid"><option value="yes" ${th.solid !== false ? 'selected' : ''}>Keep the drone out of it</option><option value="no" ${th.solid === false ? 'selected' : ''}>Ignore it (a backdrop)</option></select>`)}
         ${isPlace(th) ? tools.panel(th) : ''}
-        <p class="hint">${f1(dimsOf(th).r * 2 * (th.size || 1))} m across and ${f1(dimsOf(th).h * (th.size || 1))} m tall. ${th.shape && th.shape.vox ? '</p><details class="about"><summary>About mapped places</summary><p class="hint">The flight check knows the walls and furniture to about 20 cm, and which parts the camera never saw, so a drone can fly inside. That is the same in every look. Simple shapes keeps the sizes and tidies the rest: straight walls, a flat floor, a box for each big piece of furniture. Small things are left out. Moving, turning or resizing the room takes along whoever stands in it and the shots flown in it.</p></details><p class="hint">' : th.shape
+        <p class="hint">${f1(dimsOf(th).r * 2 * (th.size || 1))} m across and ${f1(dimsOf(th).h * (th.size || 1))} m tall. ${th.shape && th.shape.vox ? '</p><details class="about"><summary>About mapped places</summary><p class="hint">The flight check knows the walls and furniture to about 20 cm, and which parts the camera never saw, so a drone can fly inside. That is the same in every look. Simple shapes keeps the sizes and tidies the rest: straight walls, a flat floor, a box for each big piece of furniture. Small things are left out. Moving, turning, or resizing the room takes along whoever stands in it and the shots flown in it.</p></details><p class="hint">' : th.shape
           ? `The flight check follows its outline (the coral cage), which fills about ${Math.max(1, Math.round(outlineFill(th.shape) * 100))}% of the box around it, so the drone may pass through gaps and under arches.`
           : 'The flight check treats it as a box that size. Choose the file again to give it a closer outline.'}</p>
         ${stage.hasModel(th.model) ? '' : `<p class="warn">The file for this model (${esc(th.file || 'unknown')}) isn't on this computer, so it shows as a coral outline.</p>`}<button data-act="relink">Choose the file again</button>`
@@ -388,7 +388,7 @@ function renderInspector() {
         const L = lookOf(th), sw = (field, list, cur) => `<span class="swatches">${list.map((c) => `<button class="sw ${c === cur ? 'on' : ''}" data-color="${c}" data-field="${field}" style="background:${c}"></button>`).join('')}</span>`;
         const pick = (field, list, cur) => `<select data-c="thing.${field}">${list.map((o) => `<option value="${o.id}" ${o.id === cur ? 'selected' : ''}>${o.label}</option>`).join('')}</select>`;
         return row('Clothes', sw('color', COLORS, th.color)) + row('Figure', pick('figure', FIGURES, L.figure))
-          + row('Hair', pick('hair', L.figure === 'man' ? HAIR_STYLES.slice().reverse() : HAIR_STYLES, L.hair)) + row('Hair colour', sw('hairColor', HAIR_COLORS, L.hairColor))
+          + row('Hair', pick('hair', L.figure === 'man' ? HAIR_STYLES.slice().reverse() : HAIR_STYLES, L.hair)) + row('Hair color', sw('hairColor', HAIR_COLORS, L.hairColor))
           + row('Skin', sw('skin', SKIN_TONES, L.skin)) + row('Glasses', pick('glasses', GLASSES, !L.glasses ? 'no' : L.frames === 'black' ? 'black' : 'yes'))
           + (L.figure === 'woman' ? row('Outfit', pick('outfit', OUTFITS, L.outfit)) : '');
       })() : ''}
@@ -407,7 +407,7 @@ function renderInspector() {
           ${pt ? `<div class="ptbox">${row('Speed to here', paceSelect('pt.pace', pt.pace || 0, 'The usual pace'))}
             ${num('pt.wait', 'Pause here', pt.wait || 0, 0, 3600, 0.5, 's')}
             ${K.air ? slider('pt.y', 'Height', pt.y || 0, 0, 60, 0.1, outText['pt.y'](pt.y || 0)) : ''}
-            <button data-act="del-walk">Remove point ${S.selWalk + 1}</button></div>` : '<p class="hint">Pick a point above, or a white disc in the 3D view, to move it or to set a pause, a speed or a height there.</p>'}` : `<p class="hint">Stays where it is. Add a point and it will travel there; add more to plan a whole route.</p>`}
+            <button data-act="del-walk">Remove point ${S.selWalk + 1}</button></div>` : '<p class="hint">Pick a point above, or a white disc in the 3D view, to move it or to set a pause, a speed, or a height there.</p>'}` : `<p class="hint">Stays where it is. Add a point and it will travel there; add more to plan a whole route.</p>`}
         <div class="pair"><button data-act="draw-walk" class="${S.draw ? 'on' : ''}" title="Click on the ground, one place after another">${S.draw ? '✓ Done drawing' : '✎ Draw a route'}</button><button data-act="add-walk">＋ Add a point</button>${pts.length ? '<button data-act="clear-walk">Stay still</button>' : ''}</div>
         ${pts.length ? `<p class="hint">One pass takes ${fmtT(R.total)}. Times are on the story clock: each shot says where on that clock it starts (see <b>Story clock</b> under Shot), so movement can carry on from one shot to the next.</p>` : ''}` : ''}
       <div class="pair"><button data-act="dup-thing" title="Ctrl+D">⧉ Duplicate</button><button data-act="del-thing" class="danger">Remove from set</button></div></section>`;
@@ -433,7 +433,7 @@ function renderInspector() {
       ${sh.keys.length ? S.selShot ? `<div class="ptbox"><b>The whole shot</b><p class="hint">Drag the arrows in the picture to move it. ${sh.lookAt && thing(sh.lookAt) ? `Turning goes round ${esc(thing(sh.lookAt).name)}.` : 'Turning goes round its middle.'}</p>
         <div class="pair">${[[-15, '⟲ 15°'], [-5, '⟲ 5°'], [5, '5° ⟳'], [15, '15° ⟳']].map(([a, t]) => `<button data-turn="${a}" title="Turn the whole shot">${t}</button>`).join('')}</div>
         <div class="pair"><button data-lift="1">↑ Raise 1 m</button><button data-lift="-1">↓ Lower 1 m</button></div><button data-act="shot-done">Done</button></div>`
-        : '<button data-act="whole-shot" title="Move, turn or raise every keyframe together">✥ Move the whole shot</button>' : ''}
+        : '<button data-act="whole-shot" title="Move, turn, or raise every keyframe together">✥ Move the whole shot</button>' : ''}
       <button data-act="split" title="Move the playhead to the moment first">✂ Cut into two shots here</button>
       ${sh.live ? liveBox(sh) : sh.was && PRESETS.some((q) => q.id === sh.was.id) && (!sh.was.target || thing(sh.was.target)) ? `<p class="hint">Shaped by hand.</p><button data-act="relive" title="Works the keyframes out again from the move, and keeps them up to date. Changes made by hand are lost; Undo brings them back.">Make it a ${PRESETS.find((q) => q.id === sh.was.id).name} again</button>` : ''}
       ${sh.source ? `<h2 class="sub2">Shape the flight</h2>
@@ -450,7 +450,7 @@ function renderInspector() {
         ${fixed ? row('Lens', `<em class="wide">${d.focalMin} mm, fixed on this drone</em>`) + (sh.keys.some((q) => Math.abs(q.focal - d.focalMin) > 0.5) ? `<p class="warn">This shot was made with a zoom (${Math.round(k.focal)} mm here), which this drone does not have.</p><button data-act="lens">Use ${d.focalMin} mm for the whole shot</button>` : '') : slider('key.focal', 'Lens', clamp(k.focal, d.focalMin, d.focalMax), d.focalMin, d.focalMax, 1, outText['key.focal'](k.focal))}
         ${S.selKey === 0 || S.selKey === sh.keys.length - 1 ? '' : slider('key.bend', 'Bend', k.bend ?? 1, 0, 2, 0.05, outText['key.bend'](k.bend ?? 1))}
         ${sh.lookAt ? '' : slider('key.yaw', 'Facing', k.yaw, 0, 359, 1, outText['key.yaw'](k.yaw)) + slider('key.pitch', 'Tilt', k.pitch, -90, 30, 1, outText['key.pitch'](k.pitch))}
-        <p class="hint">${f1(Math.abs(k.x))} m ${k.x >= 0 ? 'east' : 'west'}, ${f1(Math.abs(k.z))} m ${k.z <= 0 ? 'north' : 'south'} of the middle of the set. Drag the arrows in the 3D view, or hold <b>Ctrl</b> and press the arrow keys to nudge it half a metre (with Shift too: up and down).</p>
+        <p class="hint">${f1(Math.abs(k.x))} m ${k.x >= 0 ? 'east' : 'west'}, ${f1(Math.abs(k.z))} m ${k.z <= 0 ? 'north' : 'south'} of the middle of the set. Drag the arrows in the 3D view, or hold <b>Ctrl</b> and press the arrow keys to nudge it half a meter (with Shift too: up and down).</p>
         <div class="xyz">${[['key.x', 'East', k.x], ['key.north', 'North', -k.z], ['key.up', 'Up', k.y]].map(([f, name, v]) => `<label>${name}<input type="number" data-c="${f}" value="${r2(v)}" step="0.1" ${f === 'key.up' ? 'min="0.3" max="500"' : 'min="-1000" max="1000"'}></label>`).join('')}<em>m</em></div>
         <button data-act="del-key" class="danger" ${sh.keys.length < 2 ? 'disabled' : ''}>Delete keyframe</button></section>`;
     } else if (!th) {
@@ -519,7 +519,7 @@ function repairTrip(about) {
     return toast(`The take-off spot is now ${f1(Math.hypot(T.x, T.z))} m from the middle of the set, with a clear way for this shot. Undo takes it back.`);
   }
   sh.roll = { ...sh.roll, [about]: false }; if (!sh.roll.in && !sh.roll.out) delete sh.roll;
-  commit(); toast(about === 'in' ? 'The shot now starts from a standstill, so it needs no run-up. Undo takes it back.' : 'The drone now stops as the shot ends, so it needs no room afterwards. Undo takes it back.');
+  commit(); toast(about === 'in' ? 'The shot now starts from a standstill, so it needs no run-up. Undo takes it back.' : 'The drone now stops as the shot ends, so it needs no room afterward. Undo takes it back.');
 }
 function repairView(i) {
   const sh = shot(), r = fixView(S.project, sh, deepOf(sh.id).notes[i]);
@@ -534,7 +534,7 @@ function wholeShot(change) {
   const eye = change.turn && sh.lookAt && thing(sh.lookAt) ? thingAt(thing(sh.lookAt), clockOf(sh)) : null;
   byHand(sh); shiftShot(sh, change, eye ? { x: eye.x, z: eye.z } : undefined);
 }
-// Ctrl and an arrow key: half a metre, in the direction the Director is looking (to the nearest compass line).
+// Ctrl and an arrow key: half a meter, in the direction the Director is looking (to the nearest compass line).
 let nudgeTimer = 0;
 function nudge(code, lift) {
   const v = stage.viewpoint(), a = Math.round(Math.atan2(v.t[0] - v.p[0], -(v.t[2] - v.p[2])) / (Math.PI / 2)) * (Math.PI / 2), d = tools.on === 'shape' ? 0.1 : 0.5, up = code === 'ArrowUp' ? 1 : code === 'ArrowDown' ? -1 : 0, side = code === 'ArrowRight' ? 1 : code === 'ArrowLeft' ? -1 : 0;
@@ -779,12 +779,12 @@ function tryAgain() {
   if (take) return toggleRecord();
   renderChrome();
 }
-// Practise: fly the chosen shot by hand while a pale drone flies the plan, and see how close you came. The plan includes the
+// Practice: fly the chosen shot by hand while a pale drone flies the plan, and see how close you came. The plan includes the
 // run-up of a shot that starts on the move; only the shot itself is scored.
 function practise(again = false) {
   if (FLY.prac && !again) return endPractice();
   const id = FLY.prac ? FLY.prac.id : S.shotId, sh = S.project.shots.find((q) => q.id === id);
-  if (!sh || sh.keys.length < 2) return toast('Choose a shot with a path first: then you can practise flying it.');
+  if (!sh || sh.keys.length < 2) return toast('Choose a shot with a path first: then you can practice flying it.');
   if (S.rec) return toast('Finish the recording first.');
   if (dlg.open) dlg.close();
   const F = wholeFlight(sh, S.project.things, rig().drone.maxAccel), a = F.samples[0];
@@ -924,7 +924,7 @@ function syncClip() {
   } else { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - want) > 0.03 && !v.seeking) v.currentTime = want; }
 }
 $('#clipside').onclick = (e) => { if (!e.target.closest('button')) return; const c = CLIPS.get(S.shotId); if (c) { URL.revokeObjectURL(c.url); CLIPS.delete(S.shotId); } syncClip(); };
-// Moving, turning or resizing a mapped room takes along whoever stands in it and the shots flown in it. What is carried is decided when the
+// Moving, turning, or resizing a mapped room takes along whoever stands in it and the shots flown in it. What is carried is decided when the
 // change begins and let go when it is finished (commit).
 let CARGO = null;
 function carry(room) { if (!CARGO || CARGO.id !== room.id) CARGO = pickUp(S.project, room); }
@@ -1113,11 +1113,11 @@ function keysDialog() {
   const k = (keys, what) => `<span class="k">${keys.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</span><span>${what}</span>`;
   openDialog(`<h1>${TOUCH.matches ? 'Help' : 'Keys and controller'}</h1><p class="sub">${TOUCH.matches ? 'By touch, and with a keyboard or controller if you connect one.' : 'Everything here can also be done with the mouse.'} <button data-tour-start>Show me round the screen</button></p>
     ${TOUCH.matches ? `<h2>By touch</h2><div class="keys">
-      ${k('Drag', 'Look round the set')}${k('Pinch', 'Come closer, or back off')}${k('Two\u00a0fingers', 'Move across the set')}${k('Tap', 'Choose a person, a prop or a keyframe. Tap the sky to let go')}
-      ${k('Small\u00a0picture', 'Tap it to swap it with the big one')}${k('1–4', 'Saved viewpoints: tap to go there, hold to save again')}${k('In\u00a0a\u00a0film', 'Tap to pause, and the controls appear')}${k('Flying', 'Two sticks, and buttons for up, down and zoom')}</div>` : ''}
+      ${k('Drag', 'Look round the set')}${k('Pinch', 'Come closer, or back off')}${k('Two\u00a0fingers', 'Move across the set')}${k('Tap', 'Choose a person, a prop, or a keyframe. Tap the sky to let go')}
+      ${k('Small\u00a0picture', 'Tap it to swap it with the big one')}${k('1–4', 'Saved viewpoints: tap to go there, hold to save again')}${k('In\u00a0a\u00a0film', 'Tap to pause, and the controls appear')}${k('Flying', 'Two sticks, and buttons for up, down, and zoom')}</div>` : ''}
     <h2>Planning</h2><div class="keys">
       ${k('Space', 'Play or pause the shot')}${k('← →', 'Step through the shot (Shift: a second at a time)')}${k('Home', 'Back to the start of the shot')}
-      ${k('K', 'Add a keyframe here')}${k('Delete', 'Remove the chosen keyframe or thing')}${k('Ctrl ← → ↑ ↓', 'Nudge whatever is chosen half a metre (with Shift: up and down)')}${k('Ctrl+D', 'Duplicate the chosen person or thing')}${k('In a room', 'With ✎ Change shapes open, these three act on the chosen wall or box')}${k('Esc', 'Let go of whatever is chosen')}${k('V', 'Swap the big picture: Director / drone camera')}
+      ${k('K', 'Add a keyframe here')}${k('Delete', 'Remove the chosen keyframe or thing')}${k('Ctrl ← → ↑ ↓', 'Nudge whatever is chosen half a meter (with Shift: up and down)')}${k('Ctrl+D', 'Duplicate the chosen person or thing')}${k('In a room', 'With ✎ Change shapes open, these three act on the chosen wall or box')}${k('Esc', 'Let go of whatever is chosen')}${k('V', 'Swap the big picture: Director / drone camera')}
       ${k('W A S D', "Move the Director's view across the set")}${k('Q E', 'Turn it')}${k('R C', 'Up and down')}${k('Shift', 'Hold to move faster')}
       ${k('N', "Keep the Director's view near the hero")}${k('G', "Bring the Director's view to whatever is chosen (or double-click it)")}${k('1 2 3 4', 'Go to a saved viewpoint (with Shift: save this view there)')}${k('P', "Put the drone where the Director's view is")}${k('M', 'Mark this moment (keyframes snap to marks)')}${k('B', 'Open or close the Film board')}${k('F', 'Fly the drone yourself')}
       ${k('Ctrl+Z', 'Undo')}${k('Ctrl+Y', 'Redo')}</div>
@@ -1125,20 +1125,20 @@ function keysDialog() {
       ${k('Space', 'Play or pause')}${k('← →', 'Back or on 5 seconds (Shift: 1 second)')}${k('PageUp PageDown', 'Scene before, scene after')}
       ${k('F', 'Full screen')}${k('D', "The small Director's view (drag it to look round, scroll to move in)")}${k('V', "Swap: the Director's view big, the film small")}${k('W A S D', "Move the Director's view while it is the big one")}${k('N', 'Keep it near the hero')}${k('M', 'Mark this moment')}${k('Esc', 'Back to editing')}</div>
     <h2>Flying</h2><div class="keys">
-      ${k('W A S D', 'Fly forward, back and sideways')}${k('Q E', 'Turn')}${k('Space Shift', 'Up and down')}${k('↑ ↓', 'Tilt the camera')}${k('Z X', 'Zoom')}
-      ${k('K', 'Drop a keyframe')}${k('R', 'Start or stop recording the flight')}${k('G', 'Practise the planned shot: chase the pale drone and see how close you came')}${k('T', 'Rehearse: the actors move while you fly, and nothing is recorded')}${k('Backspace', 'Try again from where the take or rehearsal began')}${k('H', 'Show or hide the controller picture')}</div>
+      ${k('W A S D', 'Fly forward, back, and sideways')}${k('Q E', 'Turn')}${k('Space Shift', 'Up and down')}${k('↑ ↓', 'Tilt the camera')}${k('Z X', 'Zoom')}
+      ${k('K', 'Drop a keyframe')}${k('R', 'Start or stop recording the flight')}${k('G', 'Practice the planned shot: chase the pale drone and see how close you came')}${k('T', 'Rehearse: the actors move while you fly, and nothing is recorded')}${k('Backspace', 'Try again from where the take or rehearsal began')}${k('H', 'Show or hide the controller picture')}</div>
     <h2>Game controller</h2><div class="keys">
-      ${k('Left stick', "Move (the drone when flying, the Director's view when planning)")}${k('Right stick', 'Look round')}${k('R1 L1', 'Up and down')}${k('R2 L2', 'Zoom in and out, or come closer and back off')}${k('△', 'Record, when flying')}${k('✕', 'Keyframe')}${k('□', 'Rehearse with the actors')}${k('○', 'Try again')}${k('D-pad ↑', 'Practise the planned shot')}</div>
+      ${k('Left stick', "Move (the drone when flying, the Director's view when planning)")}${k('Right stick', 'Look round')}${k('R1 L1', 'Up and down')}${k('R2 L2', 'Zoom in and out, or come closer and back off')}${k('△', 'Record, when flying')}${k('✕', 'Keyframe')}${k('□', 'Rehearse with the actors')}${k('○', 'Try again')}${k('D-pad ↑', 'Practice the planned shot')}</div>
     <p class="hint">Press any button on the controller once to wake it: browsers hide a controller until then. <button data-pad-settings>Controller settings</button></p>`);
 }
 $('#keys').onclick = keysDialog;
 dlg.addEventListener('click', (e) => { if (e.target.closest('[data-tour-start]')) { dlg.close(); tour(0); } });
 // What to do before pressing record on the phone. Read before there is a video, so it is not part of the import screens.
 function filmGuide() {
-  openDialog(`<h1>How to film a place</h1><p class="sub">Ten minutes of care here saves a lot of mending afterwards.</p>
+  openDialog(`<h1>How to film a place</h1><p class="sub">Ten minutes of care here saves a lot of mending afterward.</p>
     <h2 class="sub2">Before you film</h2>
-    <ul class="poor"><li><b>One room, one video</b>, half a minute to a minute and a half each. Swoopera joins the rooms afterwards, so film the doorways well.</li>
-    <li><b>Mark a real distance.</b> Put two crosses of bright tape on the floor, 2 m apart or more, out in the open. A video has no metres in it: this is what gives the room its true size. Write the distance down.</li>
+    <ul class="poor"><li><b>One room, one video</b>, half a minute to a minute and a half each. Swoopera joins the rooms afterward, so film the doorways well.</li>
+    <li><b>Mark a real distance.</b> Put two crosses of bright tape on the floor, 2 m apart or more, out in the open. A video has no meters in it: this is what gives the room its true size. Write the distance down.</li>
     <li><b>Turn the lights on</b> and open the curtains. Ask people and pets to wait outside.</li>
     <li><b>iPhone:</b> choose Settings, Camera, Formats, <b>Most Compatible</b> first.</li></ul>
     <h2 class="sub2">While you film</h2>
@@ -1146,7 +1146,7 @@ function filmGuide() {
     <li><b>Step sideways, do not only turn.</b> Depth comes from seeing the same thing from two places. Turning on the spot shows none.</li>
     <li><b>Tilt down to the floor and into the corners</b>, and film both tape marks from two sides.</li>
     <li><b>End where you began</b>, so Swoopera can check itself.</li></ul>
-    <p class="hint">Mirrors, windows and bare white walls confuse it. What the camera never sees stays open. Film at home or where you have permission, and tell the people who live there.</p>
+    <p class="hint">Mirrors, windows, and bare white walls confuse it. What the camera never sees stays open. Film at home or where you have permission, and tell the people who live there.</p>
     <div class="buttons"><span class="grow"></span><button data-close>Close</button><button class="primary" data-new-place>Choose a video…</button></div>`);
 }
 function presetDialog(pid = 'orbit', P = null) {
@@ -1155,7 +1155,7 @@ function presetDialog(pid = 'orbit', P = null) {
   const target = things.some((t) => t.id === dlg.dataset.target) ? dlg.dataset.target : firstPerson ? firstPerson.id : '';
   const room = roomOf(things, thing(target), clockOf(shot())), fit = !P && room ? fitMove(S.project, S.sceneId, pid, target, clockOf(shot())) : null, vals = P || (fit ? fit.P : defaults(preset)), params = paramsFor(preset, room);
   const noZoom = preset.needsZoom && rig().drone.focalMin === rig().drone.focalMax;
-  openDialog(`<h1>New shot</h1><p class="sub">Pick a camera move. You can reshape every part of it afterwards.</p>
+  openDialog(`<h1>New shot</h1><p class="sub">Pick a camera move. You can reshape every part of it afterward.</p>
     <div class="gallery">${PRESETS.map((p) => `<button class="tile ${p.id === pid ? 'on' : ''}" data-preset="${p.id}"><span class="glyph">${p.icon}</span><b>${p.name}</b></button>`).join('')}</div>
     <p class="blurb">${preset.blurb}</p>
     <div class="preview"><figure><canvas id="pv" width="480" height="${Math.round(480 / Math.max(1, aspectOf(S.project)))}" style="aspect-ratio:${aspectOf(S.project)}"></canvas><figcaption>What the drone will see</figcaption></figure><figure><div id="pv-map"></div><figcaption>From above</figcaption></figure></div><p id="pv-say"></p>
@@ -1166,7 +1166,7 @@ function presetDialog(pid = 'orbit', P = null) {
     ${room ? `<p class="hint">${esc(thing(target).name)} is in ${esc(room.name)}, so the move is sized to fit the room.${fit && !fit.clean ? ' There is not enough space for all of it: try another spot for them, or a shorter move.' : ''}</p>` : ''}
     ${room && rig().drone.profile !== 'indoor' ? `<p class="warn">Your drone is set up for outdoors: it keeps ${f1(rig().settings.safeDistance)} m from people, which few rooms have space for. <button class="mini" data-indoors="${pid}">Set up for indoors</button></p>` : ''}
     ${noZoom ? '<p class="warn">Your drone has a fixed lens, so this move will not zoom. Pick a zoom drone in the Drone panel first.</p>' : ''}
-    <div class="buttons"><button data-blank>Start from scratch instead</button><button data-log title="A flight log from a real drone, or a track: CSV, TXT, SRT, GPX, KML or JSON">Import a flight log…</button><button data-clip-file title="Work out how the camera moved in a video, and bring that move in as a shot">Import a movie clip…</button><span class="grow"></span><button class="primary" data-create="${pid}">Create shot</button></div>`, 'roomy');
+    <div class="buttons"><button data-blank>Start from scratch instead</button><button data-log title="A flight log from a real drone, or a track: CSV, TXT, SRT, GPX, KML, or JSON">Import a flight log…</button><button data-clip-file title="Work out how the camera moved in a video, and bring that move in as a shot">Import a movie clip…</button><span class="grow"></span><button class="primary" data-create="${pid}">Create shot</button></div>`, 'roomy');
   previewMove();
 }
 // The move in the New shot dialog, playing round and round at ten pictures a second while the dialog is open.
@@ -1273,7 +1273,7 @@ function speedDialog() {
         ${row('Scene', `<em class="wide">${Math.round(m.triangles / 1000).toLocaleString()} thousand triangles</em>`)}
         ${row('Graphics', `<em class="wide">${esc(m.gpu)}</em>`)}
       </div>
-      <p class="hint">Each number is the middle one of 24 timed draws. A smaller window draws faster. Swoopera only draws when something changes, so this matters while you play, fly or drag.</p>
+      <p class="hint">Each number is the middle one of 24 timed draws. A smaller window draws faster. Swoopera only draws when something changes, so this matters while you play, fly, or drag.</p>
       <textarea id="speed-line" readonly rows="3">${esc(line)}</textarea>
       <div class="buttons"><span class="grow"></span><button data-copy>Copy this line</button><button class="primary" data-close>Done</button></div>`);
   }, 60);
@@ -1299,9 +1299,9 @@ async function videoDialog() {
       ${row('Picture', `<select id="v-size">${size(1280)}${size(1920)}</select>`)}
       ${row('File type', `<select id="v-type">${types.map((t) => `<option value="${t[0]}">${t[2]}</option>`).join('')}</select>`)}</div>
       <p class="hint" id="v-how">${videoHow(types[0][0])}</p>
-      <p class="hint">The video shows the picture without the frame lines or numbers; the whole film, or a scene, keeps its fades, dissolves and title cards${WIND.on ? '' : ', and the trees stand still unless Wind is on'}.</p>
+      <p class="hint">The video shows the picture without the frame lines or numbers; the whole film, or a scene, keeps its fades, dissolves, and title cards${WIND.on ? '' : ', and the trees stand still unless Wind is on'}.</p>
       <div class="buttons"><span class="grow"></span><button class="primary" data-video>● Save the video</button></div>`
-    : '<p class="warn">This browser cannot record video. A current Chrome, Edge or Firefox can.</p>'}`);
+    : '<p class="warn">This browser cannot record video. A current Chrome, Edge, or Firefox can.</p>'}`);
 }
 const videoHow = (type) => (type === 'steady' ? `Swoopera draws the film one picture at a time (${FPS} for every second), so a slow moment on this computer never shows. It may take less or more time than the film lasts. Keep this window open until it finishes.`
   : 'Swoopera plays the film once and records it as it plays, so this takes as long as the film, and a stutter on this computer ends up in the video. Keep this window in front until it finishes; recording pauses if you switch away.');
@@ -1332,7 +1332,7 @@ function startVideo(scope, long, type) {
     const blob = new Blob(v.chunks, { type: type.split(';')[0] }), ok = !v.cancelled && blob.size > 0;
     endVideo();
     if (ok) handVideo(v, blob, first);
-    else toast(v.cancelled ? 'Recording cancelled. Nothing was saved.' : 'The recording came out empty. Try the other file type.');
+    else toast(v.cancelled ? 'Recording canceled. Nothing was saved.' : 'The recording came out empty. Try the other file type.');
   };
   // let the first picture reach the screen before the recorder starts, so the video does not open on black
   requestAnimationFrame(() => requestAnimationFrame(() => { if (S.video !== v) return; v.rec.start(1000); S.playing = true; S.poseDirty = true; }));
@@ -1378,7 +1378,7 @@ async function steadyVideo(v, shots, first) {
     } else throw null;
   } catch (e) {
     finish();
-    toast(v.cancelled ? 'Cancelled. Nothing was saved.' : 'This computer could not make the video that way. Try "MP4, recorded as it plays" under File type.');
+    toast(v.cancelled ? 'Canceled. Nothing was saved.' : 'This computer could not make the video that way. Try "MP4, recorded as it plays" under File type.');
     if (e && !v.cancelled) console.warn(e);
   }
   function finish() { stage.setTick(null); if (coder && coder.state !== 'closed') coder.close(); if (S.video === v) endVideo(); }
@@ -1460,7 +1460,7 @@ function stopVideo(cancelled) {
   if (!v || v.stopping) return;
   if (v.steady) { v.cancelled = true; return; }
   v.stopping = true; v.cancelled = cancelled; S.playing = false; S.playAll = false;
-  if (v.rec.state === 'inactive') return void (cancelled ? (endVideo(), toast('Recording cancelled. Nothing was saved.')) : v.rec.onstop());
+  if (v.rec.state === 'inactive') return void (cancelled ? (endVideo(), toast('Recording canceled. Nothing was saved.')) : v.rec.onstop());
   setTimeout(() => v.rec.stop(), cancelled ? 0 : 350); // hold the last picture for a moment
 }
 function endVideo() {
@@ -1562,7 +1562,7 @@ async function importMusic(file) {
     try { await modelStore('readwrite', (q) => q.put(buf, id)); } catch { loose.set(id, buf); }
     S.project.settings.music = { id, file: file.name, dur: r2(s.dur), start: old ? old.start : 0, skip: 0, volume: old ? old.volume : 0.8, fadeIn: old ? old.fadeIn || 0 : 0, fadeOut: old ? old.fadeOut || 0 : 3, peaks: peaksOf(s.samples) };
     commit(); musicDialog(); toast(`${file.name} is in the film: ${fmtClock(s.dur)} long. It plays with ▶ Film and ▶ Scene.`);
-  } catch { toast('This browser could not read that sound file. MP3, WAV and M4A usually work.'); }
+  } catch { toast('This browser could not read that sound file. MP3, WAV, and M4A usually work.'); }
 }
 function musicDialog() {
   const m = S.project.settings.music, n = (S.project.settings.marks || []).length;
@@ -1573,7 +1573,7 @@ function musicDialog() {
       ${row('Loudness', `<input type="range" data-music="volume" min="0" max="1" step="0.05" value="${m.volume}"><output>${Math.round(m.volume * 100)}%</output>`)}
       ${row('Fades in over', `<input type="number" data-music="fadeIn" min="0" max="30" step="0.5" value="${m.fadeIn || 0}"><em>s</em>`)}
       ${row('Fades out over', `<input type="number" data-music="fadeOut" min="0" max="30" step="0.5" value="${m.fadeOut || 0}"><em>s</em>`)}</div>
-    <p class="hint">It fades out towards the end of the film, or of the music if that ends first.</p>
+    <p class="hint">It fades out toward the end of the film, or of the music if that ends first.</p>
     <h2>Mark the beat</h2><div class="buttons"><button data-mus="1">Every beat</button><button data-mus="2">Every 2nd</button><button data-mus="4">Every 4th</button></div>
     <p class="hint">Swoopera listens for a steady beat. It suits music with a clear pulse and one tempo; for anything else, tap <b>M</b> while the film plays.</p>`
     : '<div class="buttons"><button class="primary" data-mus="pick">Choose a sound file…</button></div><p class="hint">It stays on this computer and travels inside the film when you Save. Use music you are allowed to share.</p>'}
@@ -1609,7 +1609,7 @@ function addMark() { // where the film is now; a second press on the same spot t
   if (S.playAll) { const j = JSON.stringify(S.project); history = history.slice(0, hi + 1); history.push(j); hi = history.length - 1; markFile(j); autosave(j); renderTimeline(); } else commit(); // a playing film is not interrupted
   toast(near ? 'Mark removed.' : `Marked ${fmtT(T)}.`);
 }
-function drawTrack() { // the sound, the marks and the cuts, along the length of the film
+function drawTrack() { // the sound, the marks, and the cuts, along the length of the film
   const cv = $('#track canvas'); if (!cv) return;
   const p = S.project, total = filmDuration(p), w = cv.clientWidth, h = cv.clientHeight, d = Math.min(devicePixelRatio || 1, 2), m = p.settings.music;
   if (!w || !total) return;
@@ -1689,7 +1689,7 @@ function renderChrome() {
   $('#record').classList.toggle('live', !!S.rec);
   $('#rec').hidden = !S.rec;
   $('#rehearse').hidden = $('#again').hidden = $('#practise').hidden = !fly_;
-  $('#practise').textContent = FLY.prac ? '■ Stop practising' : '◎ Practise shot'; $('#practise').classList.toggle('on', !!FLY.prac); $('#practise').disabled = !!S.rec || (!FLY.prac && (FLY.count > 0 || !shot() || shot().keys.length < 2));
+  $('#practise').textContent = FLY.prac ? '■ Stop practicing' : '◎ Practice shot'; $('#practise').classList.toggle('on', !!FLY.prac); $('#practise').disabled = !!S.rec || (!FLY.prac && (FLY.count > 0 || !shot() || shot().keys.length < 2));
   $('#practice').hidden = $('#aim-mark').hidden = !FLY.prac; $('#add-key').disabled = !!FLY.prac;
   if (fly_ && !S.rec) $('#clock').textContent = fmtT(Math.max(0, FLY.t));
   document.body.dataset.take = fly_ && (S.rec || FLY.count > 0 || FLY.prac) ? 'on' : 'off'; // nothing over the picture during a take
@@ -1707,7 +1707,7 @@ function renderChrome() {
   $('#pad-layout').value = PAD.layout;
   $('#pad-overlay').classList.toggle('on', PAD.overlay);
   $('#fly-help').classList.toggle('wide', fly_ && !!padSeen && PAD.overlay);
-  $('#fly-help').innerHTML = !fly_ ? '' : TOUCH.matches && !padSeen ? `<b>You're flying ✦</b> Push the sticks with your thumbs.` : padSeen ? (PAD.overlay ? padOverlay() : `<b>You're flying ✦</b> ${LAYOUTS[PAD.layout].name} layout · <kbd>H</kbd> shows the controls`) : `<b>You're flying ✦</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Q</kbd><kbd>E</kbd> turn · <kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>↑</kbd><kbd>↓</kbd> tilt camera · <kbd>Z</kbd><kbd>X</kbd> zoom · <kbd>K</kbd> keyframe · <kbd>R</kbd> record · <kbd>T</kbd> rehearse with the actors · <kbd>G</kbd> practise the planned shot · <kbd>Backspace</kbd> try again <span class="dimmer">· or plug in a controller</span>`;
+  $('#fly-help').innerHTML = !fly_ ? '' : TOUCH.matches && !padSeen ? `<b>You're flying ✦</b> Push the sticks with your thumbs.` : padSeen ? (PAD.overlay ? padOverlay() : `<b>You're flying ✦</b> ${LAYOUTS[PAD.layout].name} layout · <kbd>H</kbd> shows the controls`) : `<b>You're flying ✦</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Q</kbd><kbd>E</kbd> turn · <kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>↑</kbd><kbd>↓</kbd> tilt camera · <kbd>Z</kbd><kbd>X</kbd> zoom · <kbd>K</kbd> keyframe · <kbd>R</kbd> record · <kbd>T</kbd> rehearse with the actors · <kbd>G</kbd> practice the planned shot · <kbd>Backspace</kbd> try again <span class="dimmer">· or plug in a controller</span>`;
   if (TOUCH.matches && fly_) stickWords();
   renderPanels();
   stage.invalidate();
@@ -1782,7 +1782,7 @@ function renderFilm() {
   const chip = (id, tr, where) => `<button class="tr ${tr.kind}" data-tr="${id}" title="Change this transition"><span>${TRANSITIONS[tr.kind].icon}</span>${transitionLabel(tr, where)}</button>`;
   let n = 0;
   $('#filmboard').innerHTML = `<header class="b-head"><div><h1>${esc(p.name)}</h1><p>${p.scenes.length} scene${p.scenes.length === 1 ? '' : 's'} · ${p.shots.length} shot${p.shots.length === 1 ? '' : 's'} · ${fmtClock(filmDuration(p))} long</p></div>
-      <span class="grow"></span><button data-b="sheet" title="A page to print: pictures, plans and numbers for every shot">🖨 Shot sheet</button><button data-b="video" title="Save the film as a video file">🎞 Save as video</button><button data-b="titles" title="Your own words for the titles, and end credits">T Titles</button><button data-b="music" title="A music track for the film, and marks to cut on">♪ Music and marks</button><button class="primary" data-b="play-film">▶ Play film</button><button data-b="add-scene">＋ Scene</button></header>
+      <span class="grow"></span><button data-b="sheet" title="A page to print: pictures, plans, and numbers for every shot">🖨 Shot sheet</button><button data-b="video" title="Save the film as a video file">🎞 Save as video</button><button data-b="titles" title="Your own words for the titles, and end credits">T Titles</button><button data-b="music" title="A music track for the film, and marks to cut on">♪ Music and marks</button><button class="primary" data-b="play-film">▶ Play film</button><button data-b="add-scene">＋ Scene</button></header>
     <div class="strip" title="The whole film to scale. Click a block to open that shot.">${p.shots.map((sh) => `<button style="flex:${Math.max(0.5, shotDuration(sh))};--c:${sceneColor(p.scenes.indexOf(sceneOf(p, sh)))}" data-goto="${sh.id}" title="${esc(sh.name)} · ${f1(shotDuration(sh))}s"></button>`).join('') || '<i>No shots yet</i>'}</div>
     ${p.settings.music || (p.settings.marks || []).length ? `<div id="track" title="Click to add a mark, or to take one away. Marks are moments to cut on: keyframes snap to them."><canvas></canvas><span>${p.settings.music ? `♪ ${esc(p.settings.music.file)}` : 'Marks'}</span></div>` : ''}
     ${p.scenes.map((sc, i) => {
@@ -1951,7 +1951,7 @@ function titleWords(sc) { // the two boxes for a scene's own title words, in the
 }
 function titlesDialog() {
   const p = S.project, c = p.settings.credits || {}, last = p.shots.at(-1), dur = last ? shotDuration(last) : 0;
-  openDialog(`<h1>Titles and credits</h1><p class="sub">Grey words are what Swoopera shows if you write nothing. Titles last about four seconds.</p>
+  openDialog(`<h1>Titles and credits</h1><p class="sub">Gray words are what Swoopera shows if you write nothing. Titles last about four seconds.</p>
     ${p.scenes.map((sc, i) => `<div class="wordrow"><label class="onoff"><input type="checkbox" data-scene-title="${sc.id}" ${sc.title ? 'checked' : ''}> ${roman(i + 1)} · ${esc(sc.name)}</label><div>${titleWords(sc)}</div></div>`).join('')}
     <h2>End credits</h2><textarea data-credits="text" rows="5" maxlength="1200" placeholder="One line each, for example&#10;Directed by …&#10;Thank you to …">${esc(c.text || '')}</textarea>
     <div class="form">${row('Shown for the last', `<input type="number" data-credits="time" min="1" max="20" step="0.5" value="${c.time || 5}"><em>s</em>`)}</div>
@@ -2177,7 +2177,7 @@ async function filmsDialog() {
     <div class="adapters films">${list.map((f) => `<div class="adapter film" data-film="${f.id}">${f.picture ? `<img src="${f.picture}" alt="">` : '<span class="nopic">🎬</span>'}<div><b>${esc(f.name)}</b>${f.id === here ? '<span class="tag here">open now</span>' : ''}
       <p>${n(f.scenes, 'scene')}, ${n(f.shots, 'shot')}, ${fmtT(f.secs)}</p><small>Changed ${ago(f.when)}</small></div>
       <button data-film-copy title="Make a copy, to try things without touching this one">⧉ Copy</button>${f.id === here ? '' : '<button data-film-drop title="Remove it from this browser">✕</button><button class="primary" data-film-open>Open</button>'}</div>`).join('') || '<p class="hint">Nothing here yet. A film appears as soon as you change something in it.</p>'}</div>
-    <div class="buttons"><button data-film-file>Open a file from this computer…</button><span class="grow"></span>${list.length ? `<button data-film-all title="One file with every film, its music and its 3D models. Open it here or on another computer to get them all back.">⬇ Back up all ${list.length > 1 ? list.length + ' films' : ''}</button>` : ''}</div>`);
+    <div class="buttons"><button data-film-file>Open a file from this computer…</button><span class="grow"></span>${list.length ? `<button data-film-all title="One file with every film, its music, and its 3D models. Open it here or on another computer to get them all back.">⬇ Back up all ${list.length > 1 ? list.length + ' films' : ''}</button>` : ''}</div>`);
 }
 dlg.addEventListener('click', async (e) => {
   if (e.target.closest('[data-film-all]')) return backUp();
@@ -2311,9 +2311,9 @@ const PHONE_TOUR = [
   ['#stage', 'This is your set', 'Drag to look round, pinch to come closer, and drag with two fingers to move across the set. The small picture is what the drone’s camera sees: tap it to swap the two.'],
   ['#play-all', 'Watch it', '▶ plays this shot. Film plays the whole film with its fades and titles; tap the picture to pause.'],
   ['#panels [data-panel=shots]', 'A shot is one camera move', 'Every panel opens from this bar and sits under the picture. In Shots, start one from a ready-made move such as Orbit or Reveal.'],
-  ['#panels [data-panel=edit]', 'Change it', 'Tap a person, a prop or a ◆ keyframe, then open this to change it.'],
+  ['#panels [data-panel=edit]', 'Change it', 'Tap a person, a prop, or a ◆ keyframe, then open this to change it.'],
   ['#panels [data-panel=check]', 'Will it fly?', 'The flight check. A red number here means the drone can’t or shouldn’t fly part of this shot.'],
-  ['#more', 'Your films', 'Example films, New, Open, Save and Export are in this menu, and Help can show this walk round again.'],
+  ['#more', 'Your films', 'Example films, New, Open, Save, and Export are in this menu, and Help can show this walk round again.'],
 ];
 let tourAt = -1;
 function tour(i) {

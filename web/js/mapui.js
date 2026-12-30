@@ -21,7 +21,7 @@ export function createMapImport({ dlg, openDialog, esc, use }) {
       } catch (e) { if (go > 1 || signal.aborted) throw e; await new Promise((d) => setTimeout(d, 600 * (go + 1))); }
     }
   }
-  async function pixels(bytes) { // the colours are numbers, so the browser must not adjust them
+  async function pixels(bytes) { // the colors are numbers, so the browser must not adjust them
     const b = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true });
     cv.width = b.width; cv.height = b.height; x.drawImage(b, 0, 0);
     return { w: b.width, h: b.height, rgba: x.getImageData(0, 0, b.width, b.height).data };
@@ -30,7 +30,7 @@ export function createMapImport({ dlg, openDialog, esc, use }) {
   function open(point = '', name = '', trouble = '') {
     stop();
     openDialog(`<div id="map-box"><h1>A real place, from a map</h1>
-      <p class="sub">Swoopera brings in the real shape of the ground, the buildings, roads, woods and water round one point: about 1 km across in detail, and the hills beyond.</p>
+      <p class="sub">Swoopera brings in the real shape of the ground, the buildings, roads, woods, and water round one point: about 1 km across in detail, and the hills beyond.</p>
       ${trouble ? `<p class="warn">${esc(trouble)}</p>` : ''}
       <div class="form"><label class="row"><span>Where</span><input type="text" id="map-point" value="${esc(point)}" placeholder="40.4168, -3.7038" autocomplete="off"></label>
       <p class="hint">Find the spot in a maps app, right-click it (on a phone, hold it) and copy the two numbers. Pasting a link from Google Maps or OpenStreetMap often works too.</p>
@@ -60,12 +60,12 @@ export function createMapImport({ dlg, openDialog, esc, use }) {
     const d = job.data, w = placeWorld('look', d, TREE_SHAPES);
     let lo = 0, hi = 0; for (let x = -300; x <= 300; x += 20) for (let z = -300; z <= 300; z += 20) { const g = w.ground(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
     const notes = [`${d.count ? `${d.count.toLocaleString()} buildings` : 'No buildings'}${d.count && d.guessed ? `, ${d.guessed === d.count ? 'all' : d.guessed.toLocaleString()} with a guessed height, because the map does not give it` : ''}.`, `The ground goes ${Math.round(-lo)} m down and ${Math.round(hi)} m up within 300 m of the middle.`];
-    if (w.hit(0, w.ground(0, 0) + 1, 0, 0)) notes.push('The middle of your set is inside a building or a tree. Another place a few metres away would be easier to film in.');
+    if (w.hit(0, w.ground(0, 0) + 1, 0, 0)) notes.push('The middle of your set is inside a building or a tree. Another place a few meters away would be easier to film in.');
     if (d.wired) notes.push('There are power lines or cables here. The flight check knows the ones on the map, but there may be more.');
     openDialog(`<div id="map-box"><h1>${esc(d.name)}</h1><p class="sub">From above, north at the top. The orange mark is the middle of your set.</p>
       <canvas id="map-plan" width="840" height="560" style="width:100%;border-radius:10px;display:block"></canvas>
       <ul class="hint">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
-      <p class="warn">A map is not permission, and it is never complete. Trees, wires, cranes and new buildings may be missing, and tree positions inside woods are made up. Check the rules for flying there, and look at the place yourself before you fly.</p>
+      <p class="warn">A map is not permission, and it is never complete. Trees, wires, cranes, and new buildings may be missing, and tree positions inside woods are made up. Check the rules for flying there, and look at the place yourself before you fly.</p>
       <p class="hint">${esc(CREDIT)}</p>
       <div class="buttons stay"><button data-map="back">Another place</button><span class="grow"></span><button data-map="film">Use for the whole film</button><button class="primary" data-map="scene">Use for this scene</button></div></div>`);
     const cv = $('#map-plan'), x = cv.getContext('2d'), k = 0.9, C = ['#c9d6ab', '#8fae7c', '#b9c493', '#dccf95', '#cfc5b4', '#efe3bd', '#8fb9d6', '#d3cfca', '#aacf8e', '#f4f6fa', '#b3c6a4'];

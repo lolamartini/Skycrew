@@ -55,7 +55,7 @@ export function fitMove(film, sceneId, id, targetId, clock = 0) {
   for (let i = 0; i < 12 && P.time < 60; i++) { const m = buildMove(project, { id, P, target: targetId }, clock), sh = { ...m, clock }; if (!checkShot(sampleShot(sh, set.things), set).some((q) => slow.has(q.kind))) break; P.time = Math.min(60, Math.ceil(P.time * 1.2)); }
   return { P, clean: least === 0, room };
 }
-// A shot shaped by hand that wanders out of the room, or into something: pulled in towards the middle of where it is fine,
+// A shot shaped by hand that wanders out of the room, or into something: pulled in toward the middle of where it is fine,
 // only as much as it takes. Null if that does not help.
 // If hardly any movement would be left (60 cm), that is no answer.
 export function pullIn(film, shot, kinds) {
@@ -101,8 +101,8 @@ export function setDown(project, cargo) {
 
 // ---- a shot through a doorway
 // Straight through the middle of a doorway, starting on the side of the point (ex, ez), as far back and as far on as there is space (3 m at most),
-// stopping `keep` metres short of anyone standing in the way.
-// Returns { keys, time, wide: the opening in metres, seen: is there a mapped place on the far side }.
+// stopping `keep` meters short of anyone standing in the way.
+// Returns { keys, time, wide: the opening in meters, seen: is there a mapped place on the far side }.
 export function throughDoor(things, room, wall, door, ex, ez, focal = 24, speed = 0.6, keep = 1) {
   const [cx, cz] = toSet(room, ...(wall.axis === 'x' ? [wall.at, door.at] : [door.at, wall.at])), [nx, nz] = toSet(room, ...(wall.axis === 'x' ? [wall.at + 1, door.at] : [door.at, wall.at + 1])), k = room.size || 1, l = Math.hypot(nx - cx, nz - cz) || 1;
   const way = (ex - cx) * (nx - cx) + (ez - cz) * (nz - cz) > 0 ? -1 : 1, dx = ((nx - cx) / l) * way, dz = ((nz - cz) / l) * way, y = base(room) + Math.min(1.4, door.h * k * 0.6), places = things.filter((t) => t.solid !== false && isPlace(t)), people = things.filter((t) => t.kind === 'person').map((t) => thingAt(t, 0));
@@ -113,8 +113,8 @@ export function throughDoor(things, room, wall, door, ex, ez, focal = 24, speed 
 }
 
 // ---- rooms next to each other
-export const THICK = 0.1; // a wall between two rooms, in metres
-// The room's four outside edges in its own metres (before scale): { x0, x1, z0, z1 }
+export const THICK = 0.1; // a wall between two rooms, in meters
+// The room's four outside edges in its own meters (before scale): { x0, x1, z0, z1 }
 export function edgesOf(shapes, vox) {
   const e = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 }, put = (a, v) => { if (v < e[a + 0]) e[a + 0] = v; if (v > e[a + 1]) e[a + 1] = v; };
   if (shapes) { for (const b of shapes.bends || []) b.line.forEach((v, i) => put(i % 2 ? 'z' : 'x', v)); for (const w of shapes.walls) { const o = w.axis === 'x' ? 'z' : 'x'; put(w.axis, w.at); put(o, w.from); put(o, w.to); } for (const f of shapes.floor) { put('x', f.x - f.w / 2); put('x', f.x + f.w / 2); put('z', f.z - f.d / 2); put('z', f.z + f.d / 2); } }
@@ -143,7 +143,7 @@ export function snapRoom(room, mine, others, edges, near = 0.35) {
   }
   return best;
 }
-// The doorway this room shares with a neighbour, in its own metres, or null: what should stay put when the room is resized or turned.
+// The doorway this room shares with a neighbor, in its own meters, or null: what should stay put when the room is resized or turned.
 export function sharedDoor(room, others) {
   const list = (r) => (r.shapes ? r.shapes.walls : []).flatMap((w) => (w.doors || []).filter((q) => !q.seen).map((q) => (w.axis === 'x' ? [w.at, q.at] : [q.at, w.at])));
   for (const p of list(room)) { const [x, z] = toSet(room, ...p); if (others.some((o) => list(o).some((q) => { const [a, b] = toSet(o, ...q); return Math.hypot(a - x, b - z) < 0.5; }))) return p; }
@@ -152,7 +152,7 @@ export function sharedDoor(room, others) {
 // Change a room (its size or turn) with that doorway staying where it is on the set.
 export function around(room, others, change) { const p = sharedDoor(room, others), was = p && toSet(room, ...p); change(); if (p) { const now = toSet(room, ...p); room.x = r2(room.x + was[0] - now[0]); room.z = r2(room.z + was[1] - now[1]); } return !!p; }
 // Two spots on two walls that are the same doorway: turn and move `room` so they meet. A spot = { p: [x, z], n: [x, z] }, both in
-// its own room's metres; n points into the room.
+// its own room's meters; n points into the room.
 export function joinAt(room, spot, other, there) {
   const deg = (n, turn) => Math.atan2(n[1], n[0]) / DEG + (turn || 0), turn = Math.round((((deg(there.n, other.turn) + 180 - deg(spot.n, 0)) % 360) + 360) % 360) % 360;
   const [bx, bz] = toSet(other, ...there.p), a = deg(there.n, other.turn) * DEG, x = bx - Math.cos(a) * THICK, z = bz - Math.sin(a) * THICK, [ox, oz] = outer({ x: 0, z: 0, turn, size: room.size || 1 }, ...spot.p);

@@ -72,7 +72,7 @@ GitHub page to be prepared but not launched. How and why: DESIGN.md, "AI agents"
 - README rewritten shorter, with pictures. The version is 0.5 in the README and in `tools/mcp.mjs`: keep them the same.
 - The repository is `lolamartini/swoopera`, lower case like Lola's others; Pages addresses care about the case.
 - The tagline is "Your whole film, in one fell swoop." (Lola's choice). The wordmark is outlines, not text, so it looks the same everywhere.
-- The front page's "Turn a room into a set" waits for a picture: a frame of Lola's own room video beside the room in plain colours (the look with the
+- The front page's "Turn a room into a set" waits for a picture: a frame of Lola's own room video beside the room in plain colors (the look with the
   video's pictures is too smeared for advertising).
 - Pictures with a mapped place need the credit line beside them. Do not publish pictures of the test office: its video is from a research set.
 - **Not tested: the MCP server on Windows (starting it, opening the browser), any client but Claude Code's connection check and a home-made one, the page on
@@ -155,12 +155,12 @@ video". New: `space.js` (pure), `spacework.js` (worker), `spaceui.js` (screens),
 Lola asked for a second list "following the same guidelines", then "do all of them". The how is at the end of DESIGN.md ("Second round",
 "The drone file in a simulator"). 193 lines pass.
 
-- New: Practise shot (Fly; G, D-pad up; `practice.js`), 🔧 for the way there and back and for picture notes, ✥ Move the whole shot, East/North/Up
+- New: Practice shot (Fly; G, D-pad up; `practice.js`), 🔧 for the way there and back and for picture notes, ✥ Move the whole shot, East/North/Up
   boxes and Ctrl+arrows, ✎ Draw a route, music fades, own title words and end credits, one scene as a video, copy a scene, Back up all.
 - The MAVLink export was wrong in ways only flying showed (camera swinging at every waypoint, twice the time). Rewritten and flown in ArduPilot's
   simulator: 27 of 27 shots. It is now two adapters, `mavlink` (ArduPilot) and `px4`; look them up by id, not by place in the list.
 - `rate` of `wholeFlight` matters: the run-up is rounded to whole steps, so a 1 s plan and a 0.1 s plan start in slightly different places.
-- **Not tested: Lola's computer, a real DualSense (D-pad up), practising at real speed with real hands, a real drone, PX4, wind, Mission
+- **Not tested: Lola's computer, a real DualSense (D-pad up), practicing at real speed with real hands, a real drone, PX4, wind, Mission
   Planner or QGroundControl themselves.** The Ruko's exact model is still not known; it probably cannot read these files.
 
 ## Earlier (2026-12-25: thirteen polishing tasks)
@@ -280,8 +280,8 @@ Fly mode, and for ideas of my own.
   R1/L1 up and down, R2/L2 closer and further. Space and the arrows are left to playback. Moving lets go of
   "Near the hero". `#roam-hint` says so on the picture.
 - "?" button (`#keys`, key ?) opens `keysDialog()`: every key and the controller in one list. Keep it in step.
-- Fixed: "New" was hidden under 1100 px; the film bar's last buttons fell outside a narrow picture; colour
-  swatches ran off the panel; a greyed-out Download now says why; the top bar fits at 800 px ("Export" short form).
+- Fixed: "New" was hidden under 1100 px; the film bar's last buttons fell outside a narrow picture; color
+  swatches ran off the panel; a grayed-out Download now says why; the top bar fits at 800 px ("Export" short form).
 - Tested headless at 1440 and 800 px with held keys. **Not tested: a real controller for roaming (no gamepad
   in the headless browser), how the movement speed feels, Lola's computer.**
 - Then Lola asked for all five of my ideas (`app.js` unless said):
@@ -330,7 +330,7 @@ Lola asked to import a movie clip and turn it into camera motion, and people's m
 method open (from scratch, a trained network, or existing open-source tools). Built from scratch, inside the app:
 no install, no download, nothing uploaded. The reasons and the method are in DESIGN.md ("Camera moves from a movie
 clip"); read that before touching `clip.js`. The earlier Python/COLMAP helper design was dropped (it needed Python,
-packages and ffmpeg on Lola's PC); learned solvers need an NVIDIA card and have non-commercial model licences.
+packages and ffmpeg on Lola's PC); learned solvers need an NVIDIA card and have non-commercial model licenses.
 
 - `clip.js` (pure): `createTracker(w, h)` (`push(gray)` per frame, `addBox`, `result(fps)`), `solveClip(clip, { focal35, zoom }, tick)`
   → `{ ok, mode: 'path' | 'turn', cams, points, report }`, `placeClip(sol, { travel | height | scale, by, tilt, heading, x, z, person })`
@@ -366,7 +366,7 @@ and transitions; then, mid-task, for props, a motion editor ("even a bumblebee c
 lead character who is a woman with a messy bun and glasses. It was built on a branch that lacked main's storyboard,
 video, cabin, people and hair work; Lola then asked for main to be merged in. The merge keeps main's cabin, people
 (`lookOf`) and hair, and both the storyboard strip and the Film board. Seen working together in a headless browser
-(94 maths checks pass; software rendering, so no speed readings).
+(94 math checks pass; software rendering, so no speed readings).
 
 - `film.js` (pure): `project.scenes` = `[{ id, name, time, title }]`; every shot has `scene`; `project.shots` is
   kept in film order by `tidyFilm` (called in `commit` and on load; older films become one scene). `shot.into` =
@@ -405,14 +405,14 @@ video, cabin, people and hair work; Lola then asked for main to be merged in. Th
     `userData.body` bobs and `userData.wings` beat. The bird's wing flaps by `scale.y`. Standing people now make
     the stage redraw whenever the time changes (playback, scrubbing), never when idle.
   - Film: Sam is a woman; they meet 0.95 m apart and hold hands; at story clock 104.5 (`HOME`) both
-    walk up the porch and in through the door (the cabin's door is its own mesh on a hinge, `userData.door`; `placeThings` swings it open for any person within about 2.5 m of the doorway and shut behind them; a glowing panel behind it is the lit room). A change of `pace` on a smooth route ramps in over the first third of the leg. Smiles and cheeks are `geo.grin` / `geo.cheek` / `geo.cheekBig`, drawn on the surface of the head so they hold from every angle. Later (Lola: hands "don't touch right", the kitty should "do kitty things and follow them into the house", they "walk into a white wall", design the inside): the cabin has a room (`room` list in `cabin()`, `roomMat` is an unlit material with the lamp's shading painted into vertex colours; floor 0.21 m, 5.9 × 4.5 m: rug, fireplace under the chimney, armchair, bookshelf, bed with a quilt, table for two, cat cushion at local (0.75, -0.75)); the front logs leave a doorway; each cabin has ONE real `PointLight` (no shadows) so people indoors are lit — the only exception to "no real lights". New kind `cat` (soft; sitting and trotting poses in `userData.cat`; washes a paw, watches the nearest person); the cabin's built-in porch cat (`userData.porchCat`) hides when the film has a `cat` thing; doors open for cats too. `thing.face` (compass degrees): the heading it turns to once its route has ended (no field in the editor yet). Holding hands: each arm is aimed at the midpoint between the two people. Biscuit is the cat. Lola asked for no indoor scene in the film ("I like it as is"): the last shot is unchanged, the room is only glimpsed through the door. Indoor camera work is not supported by the flight check (the cabin is one solid box to it). Later still (Lola: the bee "looks confused", should look at Sam then wait for Mira, and flutter round the house at the end; hands "abruptly jump up"; they "walk through the kitty"; title cards only on parts 1 and 4 "weird"): `thingAt` also returns `still` and `until` (seconds since it stopped / before it moves again); hands rise and let go with them. A hovering bee turns to the nearest person within 8 m, or to anyone walking towards her within 30 m. Marigold's route: Mira, then Sam's side, the meeting, the window, then laps of the cabin to the end. Biscuit waits north of the path and goes round the pair indoors. Title cards: the film's first scene shows the film's name with the scene beneath (`#title-card.opening`); every other titled scene is a small chapter line bottom-left (`.chapter`); all four scenes of the example have titles. After that (Lola: legs clip the dress when running, Sam's head "pointed weird" then "snaps up", the door shut on the kitty): women's stride is capped by `rig.reach` (0.52 rad) and the dress hem is wider; a person's gaze blends between the nearest bee and the nearest person (the person takes over from 10 m to 7 m) instead of jumping; Biscuit sets off at `HOME + 7.5` so the door never closes between Mira and her (simulate the door's opening over time after touching those routes). Lola then sent a recording of the film made on her computer (MP4, 1280 × 536, 2:05): 3701 frames, a steady ~30 a second, two hitches over 0.1 s. That is the first evidence from her machine; the recorder caps at 30, so it is not a speed reading. Watching it as frames led to: "Home, too" ends before the bee reaches the eaves (8.5 s); "Before dark" is 24 s; the two stand 0.72 m apart so held hands hang lower, and swing a little; the Lone pine is smaller (a 0.9 s wipe in "Between the pines"); "How far it is" keeps Mira in frame about 3 s; "The last steps" is over Sam's shoulder; hair has a little emissive of its own colour; window glow is `0.7 + 1.3 * night`; water roughness 0.42 (the dusk glint was a hard white bar). Film is 1:58. A whole-film WebM was recorded to the end in the headless browser. Film controls (Lola: "janky", could not move about and keep her place): a film that is playing has its own bar over the picture (`#filmbar` inside `#stage`, so it is there in full screen; shown while paused or while the mouse moves). `filmPlan()` caches the shots in play and their start times; `filmSeek(T)` goes to a film time and keeps playing/paused as it was; `filmScene(±1)` jumps scenes; `seek()` no longer leaves film mode. ▶ Film starts from the open shot at the playhead (`playFilmHere`). Keys in a film: Space, ←/→ 5 s (Shift 1 s), Page Up/Down scenes, Home, F full screen, D the small Director's view (`swoopera-film-pip`, off by default: it costs a second draw each frame), Esc back to planning; a click on the picture pauses. Full screen only changes the size and never restarts or stops the film. Tried in the headless browser only. "Setting off" is now a low shot she runs past; "Home" is a
+    walk up the porch and in through the door (the cabin's door is its own mesh on a hinge, `userData.door`; `placeThings` swings it open for any person within about 2.5 m of the doorway and shut behind them; a glowing panel behind it is the lit room). A change of `pace` on a smooth route ramps in over the first third of the leg. Smiles and cheeks are `geo.grin` / `geo.cheek` / `geo.cheekBig`, drawn on the surface of the head so they hold from every angle. Later (Lola: hands "don't touch right", the kitty should "do kitty things and follow them into the house", they "walk into a white wall", design the inside): the cabin has a room (`room` list in `cabin()`, `roomMat` is an unlit material with the lamp's shading painted into vertex colors; floor 0.21 m, 5.9 × 4.5 m: rug, fireplace under the chimney, armchair, bookshelf, bed with a quilt, table for two, cat cushion at local (0.75, -0.75)); the front logs leave a doorway; each cabin has ONE real `PointLight` (no shadows) so people indoors are lit — the only exception to "no real lights". New kind `cat` (soft; sitting and trotting poses in `userData.cat`; washes a paw, watches the nearest person); the cabin's built-in porch cat (`userData.porchCat`) hides when the film has a `cat` thing; doors open for cats too. `thing.face` (compass degrees): the heading it turns to once its route has ended (no field in the editor yet). Holding hands: each arm is aimed at the midpoint between the two people. Biscuit is the cat. Lola asked for no indoor scene in the film ("I like it as is"): the last shot is unchanged, the room is only glimpsed through the door. Indoor camera work is not supported by the flight check (the cabin is one solid box to it). Later still (Lola: the bee "looks confused", should look at Sam then wait for Mira, and flutter round the house at the end; hands "abruptly jump up"; they "walk through the kitty"; title cards only on parts 1 and 4 "weird"): `thingAt` also returns `still` and `until` (seconds since it stopped / before it moves again); hands rise and let go with them. A hovering bee turns to the nearest person within 8 m, or to anyone walking toward her within 30 m. Marigold's route: Mira, then Sam's side, the meeting, the window, then laps of the cabin to the end. Biscuit waits north of the path and goes round the pair indoors. Title cards: the film's first scene shows the film's name with the scene beneath (`#title-card.opening`); every other titled scene is a small chapter line bottom-left (`.chapter`); all four scenes of the example have titles. After that (Lola: legs clip the dress when running, Sam's head "pointed weird" then "snaps up", the door shut on the kitty): women's stride is capped by `rig.reach` (0.52 rad) and the dress hem is wider; a person's gaze blends between the nearest bee and the nearest person (the person takes over from 10 m to 7 m) instead of jumping; Biscuit sets off at `HOME + 7.5` so the door never closes between Mira and her (simulate the door's opening over time after touching those routes). Lola then sent a recording of the film made on her computer (MP4, 1280 × 536, 2:05): 3701 frames, a steady ~30 a second, two hitches over 0.1 s. That is the first evidence from her machine; the recorder caps at 30, so it is not a speed reading. Watching it as frames led to: "Home, too" ends before the bee reaches the eaves (8.5 s); "Before dark" is 24 s; the two stand 0.72 m apart so held hands hang lower, and swing a little; the Lone pine is smaller (a 0.9 s wipe in "Between the pines"); "How far it is" keeps Mira in frame about 3 s; "The last steps" is over Sam's shoulder; hair has a little emissive of its own color; window glow is `0.7 + 1.3 * night`; water roughness 0.42 (the dusk glint was a hard white bar). Film is 1:58. A whole-film WebM was recorded to the end in the headless browser. Film controls (Lola: "janky", could not move about and keep her place): a film that is playing has its own bar over the picture (`#filmbar` inside `#stage`, so it is there in full screen; shown while paused or while the mouse moves). `filmPlan()` caches the shots in play and their start times; `filmSeek(T)` goes to a film time and keeps playing/paused as it was; `filmScene(±1)` jumps scenes; `seek()` no longer leaves film mode. ▶ Film starts from the open shot at the playhead (`playFilmHere`). Keys in a film: Space, ←/→ 5 s (Shift 1 s), Page Up/Down scenes, Home, F full screen, D the small Director's view (`swoopera-film-pip`, off by default: it costs a second draw each frame), Esc back to planning; a click on the picture pauses. Full screen only changes the size and never restarts or stops the film. Tried in the headless browser only. "Setting off" is now a low shot she runs past; "Home" is a
     two-shot from the south; "Home, too" shows the bee against the lit window; "Before dark" holds near, then
     pulls back (28 s; film 2:07). Watched as stills, five frames a shot; motion itself was not watched at speed.
   - Looks (Lola: the hero "a lighter skinned latina", some tan, dark brown fuller hair, cuter glasses with black
     frames, "really cute", outfits welcome): `lookOf` also gives `frames` ('rose' | 'black') and `outfit` ('dress' |
     'collar' | 'scarf' | 'pinafore' | 'coat', women only); `GLASSES` and `OUTFITS` in `model.js`; both in the inspector. The
-    extra hair colour and skin tone are appended to their lists, and defaults still pick from the first six hair
-    colours and five skin tones, so existing people keep their looks. The `bun` style is fuller (bigger bun, puffier
+    extra hair color and skin tone are appended to their lists, and defaults still pick from the first six hair
+    colors and five skin tones, so existing people keep their looks. The `bun` style is fuller (bigger bun, puffier
     scalp, a swept fringe, and corkscrew wisps from `tendril` in `hair.js`: Lola likes "twisty whispys"; `sweep` combs broad locks from the hairline up into the bun so the back of the head is sculpted, not bare; the wisps are a separate shape, `loose`, that `placeThings` swings with each step and `breeze` flutters when the wind is on; the bee is named Marigold) for everyone who wears it. Mira: `#3d261b` hair, `#e3b48c` skin, black frames, collar.
     Sam: afro curls (Lola asked for them back) and the smart coat with pearls ("classier"). Seen in close-up portraits.
 - Not tested: on Lola's computer or any real GPU (speed with the new people and props is unknown), dragging shots
@@ -422,7 +422,7 @@ video, cabin, people and hair work; Lola then asked for main to be merged in. Th
 
 ## Earlier status (2026-12-23, after 0.3; built in a cloud session, not on Lola's PC)
 
-Tested there in headless Chromium with a software renderer (67 maths checks pass), using the real file pickers and
+Tested there in headless Chromium with a software renderer (67 math checks pass), using the real file pickers and
 real downloads through Playwright. Nothing below has run on Lola's computer yet.
 - Speed test: `stage.measure()` and "Measure drawing speed" in the Scene panel. Times 24 draws with a pixel read-back
   after each, so it does not depend on animation frames. Reports both views, each alone, and with shadows. The
@@ -451,22 +451,22 @@ real downloads through Playwright. Nothing below has run on Lola's computer yet.
   `crop`), `hairColor`, `skin`, `glasses`; anything not set is picked from the id. The inspector has all of them.
   The demo film's Hero has the bun and round glasses; a film already saved in a browser keeps its people, with
   looks picked from their ids. Walkers face their heading and swing arms and legs (`placeThings`, only when moving).
-  Seen in screenshots at golden hour and dusk; the walk was seen as a still only. 68 maths checks pass.
+  Seen in screenshots at golden hour and dusk; the walk was seen as a still only. 68 math checks pass.
 - Hair (Lola: the first hair clipped into the head; she wants hair to have more detail than the rest of the
   figure, "a flair of excess", and a suite of styles): `web/js/hair.js` (uses three.js, like `trees.js`).
   `hairGeometry(style)` returns `{ hair, trim }`, built once per style and shared. Pieces: `scalp` (a shell always
-  outside the 0.2 m head, ending in a hairline, with grooves and a shine band in vertex greys), `lock` (tapering
+  outside the 0.2 m head, ending in a hairline, with grooves and a shine band in vertex grays), `lock` (tapering
   ridged ribbons along a path), `bun`, `bow`, `flower`, `scrunchie`. Nine styles: `bun`, `long`, `pony`, `bob`,
-  `braids`, `buns`, `curls`, `pixie`, `crop`. Hair colour is the material colour (`hairMat`); `trim` (ribbons,
-  scrunchies, flowers, hair stick) takes the clothes colour. All nine seen from front and back in a line-up, with
-  no hair cutting into a head. Hair does not move when people walk, and the ponytail and plaits are stiff.
+  `braids`, `buns`, `curls`, `pixie`, `crop`. Hair color is the material color (`hairMat`); `trim` (ribbons,
+  scrunchies, flowers, hair stick) takes the clothes color. All nine seen from front and back in a line-up, with
+  no hair cutting into a head. Hair does not move when people walk, and the ponytail and braids are stiff.
 - Movie-clip feature: designed in DESIGN.md ("Camera moves from a movie clip"), not built.
 - Ruko: waiting for Lola to give the exact model.
 - Still only Lola can check: DualSense, wind by eye, a real .glb, a real flight log, speed on her graphics card.
 
 ## Earlier status (2026-12-23, version 0.3)
 
-Added on Lola's requests, all seen working in the in-app browser (60 maths checks pass):
+Added on Lola's requests, all seen working in the in-app browser (60 math checks pass):
 - Boulders (`rockGeometry`, `rockMaterial` in `trees.js`): noise plus flat cuts, smooth normals, 3 variants.
 - Wind (`wind`, `sways` in `trees.js`; `stage.setWind`): a vertex-shader sway. It makes the stage redraw every
   frame, so Lola asked for it **off by default**; the switch is in the Scene panel, stored per computer in
@@ -492,7 +492,7 @@ Added on Lola's requests, all seen working in the in-app browser (60 maths check
 `hit`), the three.js Sky with clouds and `stage.setTime` (light, fog, exposure by sun height; tuned by eye), walking
 subjects (`thing.walk`, `thing.pace`, `thingAt`), the Follow preset, Play film, and `shot.source` (the raw recording
 kept beside the keyframes; the planned entry point for real flight logs). `path.setWorld(scenery)` must be called
-before sampling or checking; `app.js` does it in `recompute`. Tested in the browser: 49 maths checks, all three
+before sampling or checking; `app.js` does it in `recompute`. Tested in the browser: 49 math checks, all three
 locations, time slider, walk points add/remove/undo, Follow, film playback moving between shots. Speed: about 2 ms
 for both views of the alpine valley (270k triangles) on Intel UHD. Not tested: dragging a walk point with the
 mouse, "Back to the original recording", night-time looks.
@@ -500,7 +500,7 @@ mouse, "Back to the original recording", night-time looks.
 Trees (2026-12-23, second version; Lola found the first, faceted one too "polygony" and wants wow factor):
 `trees.js` grows them from a seed (no model files). Trunk and branches are smooth tubes with a generated bark
 picture; foliage is hundreds of flat cards showing generated leaf-spray or pine-bough pictures with a cut-out mask
-(`alphaTest` + `alphaToCoverage`), lit with normals that point outwards from the crown and painted darker inside.
+(`alphaTest` + `alphaToCoverage`), lit with normals that point outward from the crown and painted darker inside.
 `treeGeometry` has two material groups and `treeMaterials(style, fine)` returns `[bark, foliage]`. 4 detailed
 variants within 190 m, 2 light ones beyond (lower `alphaTest` so they stay solid at a distance). Seen in all three
 locations at golden hour. Speed with both views, Intel UHD: alpine about 11 ms a draw (870k triangles), coast
@@ -518,7 +518,7 @@ log format has been checked yet. Her controller is a DualSense.
 
 ## Earlier status (version 0.1)
 
-Tested in the browser: maths tests (34 pass), loading, playback, keyframe select and 3D drag, timeline, view swap,
+Tested in the browser: math tests (34 pass), loading, playback, keyframe select and 3D drag, timeline, view swap,
 frame shapes, preset gallery, dolly zoom, Fly mode with keyboard, recording to keyframes, set add/remove/resize,
 camera lock and unlock, undo, export dialog and take-off point.
 
@@ -527,4 +527,4 @@ simulator, anything on a real drone, browsers other than the in-app one, `Start 
 
 Planned next (see DESIGN.md roadmap): moving subjects, whole-film playback, real terrain, cinematic light
 (sun and sky by time of day, film lights from IES files; `C:\Users\Lola\Documents\polartrace` has IES/LDT parsers
-and CIE colour code worth porting, but its tracer is for lens design, not scene rendering).
+and CIE color code worth porting, but its tracer is for lens design, not scene rendering).

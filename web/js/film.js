@@ -122,7 +122,7 @@ export function moveShot(p, shotId, sceneId, beforeId = null) {
   tidyFilm(p);
   return true;
 }
-// Move a shot one place earlier (-1) or later (+1) in the film, crossing into the neighbouring scene at an edge.
+// Move a shot one place earlier (-1) or later (+1) in the film, crossing into the neighboring scene at an edge.
 export function nudgeShot(p, shotId, step) {
   const sh = p.shots.find((s) => s.id === shotId);
   if (!sh) return false;

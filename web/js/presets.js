@@ -1,11 +1,11 @@
 // Ready-made camera moves. Each one builds a shot around a chosen person or thing on the set.
-// `P` holds the numbers the user picked; `c` is the point the move is centred on; `drone` gives the lens range.
+// `P` holds the numbers the user picked; `c` is the point the move is centered on; `drone` gives the lens range.
 
 import { withPlace } from './terrain.js';
 import { clamp, thingAt, groundAt, poseAt, evenOut } from './path.js';
 
 const DEG = Math.PI / 180;
-// A point `dist` metres from the centre, in compass direction `bearing`.
+// A point `dist` meters from the center, in compass direction `bearing`.
 const at = (c, bearing, dist) => ({ x: c.x + Math.sin(bearing * DEG) * dist, z: c.z - Math.cos(bearing * DEG) * dist });
 const r2 = (v) => Math.round(v * 100) / 100;
 const key = (t, p, y, focal, yaw = 0, pitch = 0) => ({ t: r2(t), x: r2(p.x), y: r2(y), z: r2(p.z), yaw: r2(yaw), pitch: r2(pitch), focal: r2(focal) });
@@ -54,7 +54,7 @@ export const PRESETS = [
     },
   },
   {
-    id: 'push', name: 'Push in', icon: '→', blurb: 'Glide straight towards your subject.',
+    id: 'push', name: 'Push in', icon: '→', blurb: 'Glide straight toward your subject.',
     params: [{ key: 'far', label: 'Starts this far away', unit: 'm', min: 10, max: 120, step: 1, def: 30 },
       { key: 'near', label: 'Stops this close', unit: 'm', min: 3.5, max: 20, step: 0.5, def: 5 },
       { key: 'height', label: 'Height', unit: 'm', min: 1.5, max: 30, step: 0.5, def: 2.5 }, from, time(10)],
@@ -111,7 +111,7 @@ export const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 's
 export const compassName = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 
 // ---- live moves: a shot made from a move remembers it in `shot.live` = { id, P, target }, and its keyframes are
-// worked out again whenever the person's route, the story clock or the numbers change. Shaping a keyframe by hand
+// worked out again whenever the person's route, the story clock, or the numbers change. Shaping a keyframe by hand
 // ends that (the app moves `live` to `was`, so it can be switched back on).
 const TRAVELS = { orbit: 1, follow: 1, push: 1, dollyzoom: 1 };
 export function buildMove(project, live, clock = 0) {

@@ -1,5 +1,5 @@
 // Swoopera: changing the simple shapes of a mapped place by hand (move, resize, paint, delete, add, cut a doorway, wipe the pictures).
-// Pure. The edited shapes live on the thing as `th.shapes` = { floor, walls, blocks, gone, wipes, rev }, in the place's own metres
+// Pure. The edited shapes live on the thing as `th.shapes` = { floor, walls, blocks, gone, wipes, rev }, in the place's own meters
 // (before its scale and turn). A shape that was changed remembers in `src` where the video had it: its picture still comes from there.
 // Doorways found in the video itself are marked `seen`: the flight check already knows about those from the filmed map.
 // The flight check believes these edits: what was taken away or cut open is free, what was added or moved is solid.
@@ -27,7 +27,7 @@ export function change(S, id, patch) {
   if (s.line) s.h = Math.max(0.1, s.h); else if (s.axis) { if (s.to < s.from + 0.1) s.to = r3(s.from + 0.1); if (s.doors) s.doors = s.doors.map((q) => ({ ...q, at: r3(Math.min(s.to - q.w / 2, Math.max(s.from + q.w / 2, q.at))) })).filter((q) => q.w < s.to - s.from); s.h = Math.max(0.1, s.h); } else { s.w = Math.max(0.05, s.w); s.d = Math.max(0.05, s.d); s.h = Math.max(0.05, s.h); }
   return fresh(S);
 }
-export function slideShape(S, id, dx, dz) { // move by so many metres in the place's own directions
+export function slideShape(S, id, dx, dz) { // move by so many meters in the place's own directions
   const s = shapeIn(S, id); if (!s) return S;
   if (s.line) return change(S, id, { line: s.line.map((v, i) => v + (i % 2 ? dz : dx)) });
   if (!s.axis) return change(S, id, { x: s.x + dx, z: s.z + dz });
@@ -41,7 +41,7 @@ export function turnShape(S, id, deg) {
   const [mx, mz] = halfway(s.line), a = (deg * Math.PI) / 180, c = Math.cos(a), k = Math.sin(a), line = []; for (let i = 0; i < s.line.length; i += 2) { const x = s.line[i] - mx, z = s.line[i + 1] - mz; line.push(mx + x * c - z * k, mz + x * k + z * c); }
   change(S, id, { line }); return true;
 }
-// Make a slanted or curved wall so many metres long, about its middle. A curved one keeps its shape and gets bigger.
+// Make a slanted or curved wall so many meters long, about its middle. A curved one keeps its shape and gets bigger.
 export function stretch(S, id, long) { const s = shapeIn(S, id); if (!s || !s.line) return S; const [mx, mz] = halfway(s.line), k = Math.max(0.1, long) / lengthOf(s.line); return change(S, id, { line: s.line.map((v, i) => { const m = i % 2 ? mz : mx; return m + (v - m) * k; }) }); }
 export function lookBack(S, id) { // the wall looks the other way
   const s = shapeIn(S, id); if (!s) return S; if (s.axis) return change(S, id, { face: -s.face }); if (!s.line) return S; const line = []; for (let i = s.line.length - 2; i >= 0; i -= 2) line.push(s.line[i], s.line[i + 1]); return change(S, id, { line, flip: s.flip ? undefined : true });
@@ -57,7 +57,7 @@ export function addWall(S, x, z) {
   const id = newId(S, 'w'), h = S.walls.length ? Math.max(...S.walls.map((w) => w.h)) : 2.4;
   S.walls.push({ id, own: true, axis: 'x', at: r3(x), from: r3(z - 1), to: r3(z + 1), h, face: x > 0 ? -1 : 1, color: [205, 198, 190] }); fresh(S); return id;
 }
-// Another one just like it, half a metre to the side. `like` is where the video had the first one: the copy wears the same picture.
+// Another one just like it, half a meter to the side. `like` is where the video had the first one: the copy wears the same picture.
 export function copyShape(S, id) {
   const s = shapeIn(S, id); if (!s) return null; const { src, doors, ...o } = JSON.parse(JSON.stringify(s)), n = newId(S, s.axis ? 'w' : s.line ? 's' : 'b'), like = src || o.like || (o.own ? null : geo(s));
   const q = { ...o, id: n, own: true, ...(like ? { like } : {}) }; if (s.line) { const f = stretches(s.line)[0]; q.line = q.line.map((v, i) => r3(v + (i % 2 ? f.nz : f.nx) * 0.5)); S.bends.push(q); fresh(S); return n; }
@@ -101,7 +101,7 @@ export function editsOf(th) {
 export const inBox = (b, x, y, z) => x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5];
 export const nearBox = (b, x, y, z, m) => Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]), Math.max(b[2] - z, 0, z - b[5])) <= m;
 
-// The first face a ray meets from the front: { face, p, a, b (how far along it, 0 to 1), t }. `o` and `d` are in the place's own metres.
+// The first face a ray meets from the front: { face, p, a, b (how far along it, 0 to 1), t }. `o` and `d` are in the place's own meters.
 export function pickFace(faces, o, d, want = () => true) {
   let best = null; const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
   for (const f of faces) {

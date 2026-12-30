@@ -1,4 +1,4 @@
-// Practising a planned shot by hand: where the plan is from where you are, and how close a flight came to it. Pure.
+// Practicing a planned shot by hand: where the plan is from where you are, and how close a flight came to it. Pure.
 
 import { angDiff } from './path.js';
 
@@ -7,7 +7,7 @@ export function planAt(plan, t) {
   const n = plan.length - 1, q = Math.min(Math.max(t, 0) / 0.1, n), i = Math.min(Math.floor(q), Math.max(0, n - 1)), f = Math.min(1, q - i), a = plan[i], b = plan[Math.min(n, i + 1)], mix = (k) => a[k] + (b[k] - a[k]) * f;
   return { x: mix('x'), y: mix('y'), z: mix('z'), yaw: a.yaw + angDiff(b.yaw, a.yaw) * f, pitch: mix('pitch'), focal: mix('focal') };
 }
-// How to get from `me` to the plan, as someone holding the sticks sees it: metres ahead, to the right and up, and
+// How to get from `me` to the plan, as someone holding the sticks sees it: meters ahead, to the right and up, and
 // degrees to turn (right is +) and tilt (up is +).
 export function wayTo(me, plan) {
   const a = (me.yaw * Math.PI) / 180, dx = plan.x - me.x, dz = plan.z - me.z;

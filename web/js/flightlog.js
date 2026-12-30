@@ -1,6 +1,6 @@
 // Swoopera flight logs and takes: reading a real drone's flight log, and cutting one shot into two.
 // Pure: no screen, no 3D. Everything ends up as samples { t, x, y, z, yaw, pitch, focal } in Swoopera's own
-// metres (x east, y up from take-off, z south), the same shape the simulator records.
+// meters (x east, y up from take-off, z south), the same shape the simulator records.
 
 import { metresPerDegree } from './path.js';
 
@@ -52,8 +52,8 @@ export function asTable(text) {
 }
 
 // Reads a table of flight data (CSV, also with ; or tabs). Column names are matched loosely, so logs from
-// different tools work: it needs a position (latitude + longitude, or east + north in metres) and uses time,
-// height, heading, camera tilt and zoom when they are there. Throws an Error with a plain message if it can't.
+// different tools work: it needs a position (latitude + longitude, or east + north in meters) and uses time,
+// height, heading, camera tilt, and zoom when they are there. Throws an Error with a plain message if it can't.
 export function parseFlightLog(text) {
   const table = asTable(text), lines = table.text.split(/\r?\n/).filter((l) => l.trim());
   // some logs begin with a few lines about the drone: the names of the columns are on the first line that has a position in it
@@ -70,7 +70,7 @@ export function parseFlightLog(text) {
     yaw: find(/compass_heading/, /^heading/, /^yaw/), pitch: find(/gimbal.*pitch/, /^pitch/, /^tilt/), focal: find(/focal/),
   };
   const geo = col.lat >= 0 && col.lon >= 0, flat = col.e >= 0 && (col.n >= 0 || col.s >= 0);
-  if (!geo && !flat) throw new Error("I couldn't find where the drone was in that file. It needs latitude and longitude columns, or east and north in metres." + (/^[-\d.,;:\s]+$/.test(lines[0]) ? ' The columns have no names, so I cannot tell which number is which.' : ''));
+  if (!geo && !flat) throw new Error("I couldn't find where the drone was in that file. It needs latitude and longitude columns, or east and north in meters." + (/^[-\d.,;:\s]+$/.test(lines[0]) ? ' The columns have no names, so I cannot tell which number is which.' : ''));
   const h = (i) => (i >= 0 ? head[i] : ''), feet = /feet|\bft\b|_ft/.test(h(col.up)), ms = /milli|\bms\b/.test(h(col.t));
   const absolute = /^alt/.test(h(col.up)) && !/rel|above|agl/.test(h(col.up));
   // 12,5 with ; or tabs between the columns is how much of Europe writes 12.5
@@ -150,5 +150,5 @@ export function splitAt(shot, T, pose) {
 }
 
 // How closely a refitted path follows the recording, for a smoothness setting of 0 (faithful) to 10 (flowing):
-// the largest drift, in metres, the fit is allowed before it adds another knot.
+// the largest drift, in meters, the fit is allowed before it adds another knot.
 export const smoothTolerance = (v) => r2(0.15 * 1.45 ** v);

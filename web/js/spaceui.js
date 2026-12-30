@@ -72,7 +72,7 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
       <div class="clipview" id="space-video"></div>
       <div class="clipplay"><button data-space="in" title="Use the video from where it is now">Start here</button><button data-space="out" title="Use the video up to where it is now">End here</button><output id="space-part"></output></div>
       <div class="form clipform"><label class="row"><span>How carefully</span><select id="space-how">${Object.entries(FINE).map(([id, q]) => `<option value="${id}" ${id === job.how ? 'selected' : ''}>${q.name}${id === 'fine' ? ': more pictures, more detail, takes longer' : ''}</option>`).join('')}</select></label></div>
-      <p class="hint"><b>What films well:</b> walk slowly through the place in one unbroken take, moving sideways as well as turning, and end where you began. Point at the floor and the corners too. What the camera never sees stays open. Mirrors, windows, bare white walls and people walking about confuse it. Before the next one, see New, <b>How to film it</b>.</p>
+      <p class="hint"><b>What films well:</b> walk slowly through the place in one unbroken take, moving sideways as well as turning, and end where you began. Point at the floor and the corners too. What the camera never sees stays open. Mirrors, windows, bare white walls, and people walking about confuse it. Before the next one, see New, <b>How to film it</b>.</p>
       ${job.have ? '' : `<p class="warn">The first time, Swoopera has to fetch the mapping tool: <b>105 MB, once</b>, from huggingface.co. It is Depth Anything 3 (small), free and open source (Apache 2.0). After that it works without the internet.</p>`}
       <p class="hint">Your video stays on this computer. Nothing of it is sent anywhere.</p>
       <div class="buttons"><span class="grow"></span><button data-close>Cancel</button><button class="primary" data-space="go">${job.have ? 'Build the place' : 'Fetch the tool and build the place'}</button></div>`);
@@ -120,7 +120,7 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     const want = Math.max(16, Math.round(sum / SLIDE)), n = Math.min(Q.most, want, tries); me.hurried = want > Q.most * 1.7;
     const pick = []; for (let i = 0; i < n; i++) { const a = (sum * i) / n, b = (sum * (i + 1)) / n, c = look.filter((q) => q.at > a && q.at <= b && !pick.includes(q)); if (c.length) pick.push(c.reduce((x, y) => (y.sharp > x.sharp ? y : x))); }
     if (pick.length < 8) for (const q of look) if (pick.length < 8 && !pick.includes(q)) pick.push(q); pick.sort((a, b) => a.t - b.t);
-    // The network wants sides that divide by 14; the colours come from pictures twice as fine.
+    // The network wants sides that divide by 14; the colors come from pictures twice as fine.
     const k = Q.long / Math.max(v.videoWidth, v.videoHeight), w = Math.round((v.videoWidth * k) / 14) * 14, h = Math.round((v.videoHeight * k) / 14) * 14, grow = Math.min(2, Math.max(1, v.videoWidth / w)), W = Math.round(w * grow), H = Math.round(h * grow);
     const one = new OffscreenCanvas(w, h), ox = one.getContext('2d', { willReadFrequently: true }); ox.imageSmoothingQuality = 'high'; const small = [], big = [], times = [], top = Math.max(...pick.map((q) => q.sharp));
     for (let i = 0; i < pick.length; i++) {
@@ -169,21 +169,21 @@ export function createSpaceImport({ dlg, openDialog, toast, esc, add, save, busy
     const { report: r } = job.out, mins = r.seconds < 90 ? `${Math.round(r.seconds)} seconds` : `${f1(r.seconds / 60)} minutes`, notes = [];
     if (r.used < r.pictures) notes.push(`${r.pictures - r.used} of the ${r.pictures} pictures would not join the rest, so part of the video is missing. A cut or a very quick turn does that`);
     if (!r.floor) notes.push('no clear floor was seen, so the level and the size are guesses');
-    const bent = r.rough > 0.06 || r.worst > 0.15; if (bent) notes.push('neighbouring pictures do not agree well, so the place has probably come out bent: treat this as a rough sketch, and do not trust it for a flight');
+    const bent = r.rough > 0.06 || r.worst > 0.15; if (bent) notes.push('neighboring pictures do not agree well, so the place has probably come out bent: treat this as a rough sketch, and do not trust it for a flight');
     if (bent && job.hurried) notes.push(`the camera moved quickly for so few pictures${job.how === 'quick' ? '; try Careful, or a shorter part' : '; try a shorter part, or film it again more slowly'}`);
     openDialog(`<h1>Here is the place</h1><p class="sub">Seen from above. Built from ${r.used} pictures in ${mins}${r.loops ? `, with ${r.loops} place${r.loops === 1 ? '' : 's'} checked again where you came back` : ''}.</p>
       <div class="clipview plot"><canvas id="space-plan" width="1144" height="${Math.round(Math.min(860, Math.max(500, 1144 * (job.out.size[2] / job.out.size[0]))))}"></canvas></div>
       <p class="hint" id="space-key"></p>
       ${notes.length ? `<p class="warn">Worth knowing: ${esc(notes.join('; '))}.</p>` : ''}
-      <h2>How big is it?</h2><p class="hint">A video has no metres in it. Swoopera assumed the camera was held ${EYE} m above the floor, and that guess can be a fifth out. If you know a real distance, <b>click its two ends on the map</b> and type it in: that is much better. The longer the distance, the better.</p>
+      <h2>How big is it?</h2><p class="hint">A video has no meters in it. Swoopera assumed the camera was held ${EYE} m above the floor, and that guess can be a fifth out. If you know a real distance, <b>click its two ends on the map</b> and type it in: that is much better. The longer the distance, the better.</p>
       <div class="form clipform spaceform"><label class="row"><span>Camera height</span><input type="number" id="space-eye" min="0.2" max="100" step="0.05" value="${(EYE * job.size).toFixed(2)}"><em>m above the floor</em></label>
         <label class="row"><span>Between the clicks</span><input type="number" id="space-known" min="0.1" max="1000" step="0.05" disabled><em id="space-known-say">m (click two points on the map first)</em></label>
         <p class="hint" id="space-more"></p>
         <label class="row"><span>Name</span><input type="text" id="space-name" maxlength="40" value="${esc(job.title)}"></label></div>
       <p class="hint" id="space-size"></p>
-      <div class="form clipform"><label class="row"><span>Look</span><select id="space-look"><option value="dressed">Simple shapes, with the pictures</option><option value="simple">Simple shapes, plain colours</option><option value="film">As filmed (every bump and hole)</option></select></label></div>
+      <div class="form clipform"><label class="row"><span>Look</span><select id="space-look"><option value="dressed">Simple shapes, with the pictures</option><option value="simple">Simple shapes, plain colors</option><option value="film">As filmed (every bump and hole)</option></select></label></div>
       <label class="cliptick"><input type="checkbox" id="space-walk" checked> Add my own walk as a first shot, to compare with the video</label>
-      <div class="buttons stay"><button data-space="save" title="An ordinary 3D file: Blender, Unreal and most other 3D programs open it">⬇ Save the 3D file</button><span class="grow"></span><button data-space="here" title="Puts the room into the scene that is open, next to any room already there">Add to this scene</button><button data-space="scene" title="A scene of its own for the room; your other scenes can be anywhere else">Add as a new scene</button><button class="primary" data-space="fresh">New film in this place</button></div>`);
+      <div class="buttons stay"><button data-space="save" title="An ordinary 3D file: Blender, Unreal, and most other 3D programs open it">⬇ Save the 3D file</button><span class="grow"></span><button data-space="here" title="Puts the room into the scene that is open, next to any room already there">Add to this scene</button><button data-space="scene" title="A scene of its own for the room; your other scenes can be anywhere else">Add as a new scene</button><button class="primary" data-space="fresh">New film in this place</button></div>`);
     plan(); const me = job; if (job.out.above && !job.photo) createImageBitmap(job.out.above).then((b) => { me.photo = b; me.plain = false; if (job === me && me.stage === 'result') plan(); }, () => {});
   }
   function plan() {

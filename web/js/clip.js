@@ -1,6 +1,6 @@
 // Swoopera clip solver: works out how a camera moved from the pictures of a movie clip.
-// Pure: no screen, no 3D library, no downloads. The app hands it grey pictures one at a time and gets back the
-// camera's path, aim and lens, and the routes of any people it was asked to follow (see web/tests.html).
+// Pure: no screen, no 3D library, no downloads. The app hands it gray pictures one at a time and gets back the
+// camera's path, aim, and lens, and the routes of any people it was asked to follow (see web/tests.html).
 //
 // How it works, in three steps:
 //  1. `createTracker` finds a few hundred small details in the picture (corners of rocks, windows, branches)
@@ -8,12 +8,12 @@
 //  2. `solveClip` asks: where must those details be in space, and where must the camera have been, for them to
 //     slide across the frame the way they did? It builds the answer up from two frames, adds the rest one at a
 //     time, and keeps polishing all of it together ("bundle adjustment").
-//  3. `placeClip` turns that answer, which has no metres and no "up" in it, into a flight in Swoopera's set.
+//  3. `placeClip` turns that answer, which has no meters and no "up" in it, into a flight in Swoopera's set.
 //
 // Camera convention inside this file: x right, y down, z forward; a point X in space is seen at
 // f * (R X + t).xy / (R X + t).z from the middle of the picture, with the lens f in pixels.
 
-// ---------------------------------------------------------------- small maths
+// ---------------------------------------------------------------- small math
 
 const I3 = () => [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const mul3 = (A, B) => { const C = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j]; return C; };
@@ -144,7 +144,7 @@ function follow(P, Q, x, y, gx, gy, half, out) { // through every level, coarse 
   return left;
 }
 
-// Follows details through a clip. Give it each frame as grey values (0 to 255), `w` × `h`, in order.
+// Follows details through a clip. Give it each frame as gray values (0 to 255), `w` × `h`, in order.
 // `tracks` is the result: each has the frame it was first seen in (`f0`) and where it was in every frame since.
 // A `box` (see `addBox`) is a person or thing the user marked; it is followed too, and details inside it are
 // kept out of `tracks`, because they move with the person and not with the world.
@@ -167,7 +167,7 @@ export function createTracker(w, h, opts = {}) {
   const inBox = (x, y) => boxes.some((b) => { const r = b.lost ? null : b.frames[b.frames.length - 1]; return r && x > r.x - r.w * 0.08 && x < r.x + r.w * 1.08 && y > r.y - r.h * 0.08 && y < r.y + r.h * 1.08; });
   function detect(cur) {
     const L = cur[0], n = w * h, sxx = new Float32Array(n), sxy = new Float32Array(n), syy = new Float32Array(n), tmp = new Float32Array(n);
-    const sum5 = (get, dst) => { // adds up a 5 × 5 neighbourhood
+    const sum5 = (get, dst) => { // adds up a 5 × 5 neighborhood
       for (let y = 0; y < h; y++) { let s = 0; const r = y * w; for (let x = 0; x < w; x++) { s += get(r + x); if (x >= 5) s -= get(r + x - 5); if (x >= 2) tmp[r + x - 2] = s; } }
       for (let x = 0; x < w; x++) { let s = 0; for (let y = 0; y < h; y++) { s += tmp[y * w + x]; if (y >= 5) s -= tmp[(y - 5) * w + x]; if (y >= 2) dst[(y - 2) * w + x] = s; } }
     };
@@ -342,7 +342,7 @@ function twoView(P, f, Rturn) {
     }
     if (!found.some((q) => Math.abs(dot(q.t, t)) > 0.9994 && q.R.reduce((m, v, i) => Math.max(m, Math.abs(v - R[i])), 0) < 0.01)) found.push({ R, t, cost });
   }
-  // The direction of travel could be forwards or backwards along the same line: the details must be in front of both cameras.
+  // The direction of travel could be forward or backwards along the same line: the details must be in front of both cameras.
   // Flat ground can be explained by two different camera moves equally well, so every distinct answer is kept
   // (best first); the caller lets a third frame choose between them.
   const lowest = Math.min(...found.map((q) => q.cost));
@@ -449,7 +449,7 @@ function polish(cams, pts, o) {
       const id3 = [lf[o.order[i]], lf[o.order[i - 1]], lf[o.order[i - 2]]], c3 = [1, -2, 1], q2 = (cams[o.order[i]].f - 2 * cams[o.order[i - 1]].f + cams[o.order[i - 2]].f) / f0;
       for (let p = 0; p < 3; p++) { g[id3[p]] -= (zw * q2 * c3[p]) / f0; for (let q = 0; q < 3; q++) A[id3[p] * M + id3[q]] += (zw * c3[p] * c3[q]) / (f0 * f0); }
     }
-    if (o.lens !== 'fixed' && o.lensHint) for (let k = 0; k < K; k++) { // a gentle pull towards a sensible lens, for clips that cannot tell
+    if (o.lens !== 'fixed' && o.lensHint) for (let k = 0; k < K; k++) { // a gentle pull toward a sensible lens, for clips that cannot tell
       const i = lf[k], f = cams[k].f, wt = o.lens === 'shared' ? o.hintW : o.hintW / K, r = Math.log(f / o.lensHint);
       A[i * M + i] += wt / (f * f); g[i] -= (wt * r) / f;
       if (o.lens === 'shared') break;
@@ -509,11 +509,11 @@ const HINT = 0.02; // how firmly a solve is held to its lens guess: lightly, so 
 const pause = (tick, part, text) => (tick ? tick(part, text) : null);
 
 // The whole solve. `clip` is what `createTracker(...).result(fps)` gives. Options:
-//   focal35: the lens in millimetres if it is known (otherwise it is worked out)
+//   focal35: the lens in millimeters if it is known (otherwise it is worked out)
 //   zoom: true if the lens zooms during the shot
 // `tick(part, text)` is called now and then with progress from 0 to 1; it may return a promise, so the page can breathe.
 // Returns { ok, mode, cams, points, report }: `cams[i]` is the camera of frame i ({ R, t, f }) or null,
-// `mode` is 'path' (the camera travelled) or 'turn' (it only turned, as on a tripod).
+// `mode` is 'path' (the camera traveled) or 'turn' (it only turned, as on a tripod).
 export async function solveClip(clip, opts = {}, tick = null) {
   const sol = await solveWhole(clip, opts, tick && opts.check !== false ? (p, t) => tick(p * 0.72, t) : tick);
   if (!sol.ok || sol.mode !== 'path' || opts.check === false || clip.tracks.length < 80) { if (tick) await tick(1, 'Done'); return sol; }
@@ -532,7 +532,7 @@ export async function solveClip(clip, opts = {}, tick = null) {
     if (rep.steady > 12) rep.notes.push(`solved a second time from different details, the camera path came out ${rep.steady > 60 ? 'quite different' : `about ${Math.round(rep.steady)}% different`}, so treat this move as a rough sketch`);
   } else {
     rep.steady = null;
-    rep.notes.push('half of the details on their own do not show that the camera travelled at all, so the path is a rough guess');
+    rep.notes.push('half of the details on their own do not show that the camera traveled at all, so the path is a rough guess');
   }
   if (rep.steady == null || rep.steady > 12) rep.weak = true;
   if (tick) await tick(1, 'Done');
@@ -556,7 +556,7 @@ async function solveWhole(clip, opts, tick) {
   const fail = (why) => ({ ok: false, why, report: { frames: n, solved: 0, notes: [why] } });
   if (n < 5) return fail('The clip is too short: I need at least five frames.');
   const perFrame = (f) => S.tr.reduce((c, T) => c + (T.f0 <= f && T.f0 + T.n > f ? 1 : 0), 0);
-  if (median(Array.from({ length: n }, (_, f) => perFrame(f))) < 30) return fail('There is too little detail in the picture to follow: I found fewer than 30 things that hold still. Mist, water, sky and blur all do this.');
+  if (median(Array.from({ length: n }, (_, f) => perFrame(f))) < 30) return fail('There is too little detail in the picture to follow: I found fewer than 30 things that hold still. Mist, water, sky, and blur all do this.');
 
   // Key frames: only pictures that differ enough from the last one are worth solving in full.
   let keys = [];
@@ -675,7 +675,7 @@ async function solveOnce(S, clip, keys, opts, lens0, tick) {
       ptOf[ti] = pts.length; pts.push({ ti, X: m.X, obs: [] });
     }
   }
-  function place(f, near, free) { // find the camera of frame f, starting from a neighbour that is already known
+  function place(f, near, free) { // find the camera of frame f, starting from a neighbor that is already known
     const X = [], U = [], V = [];
     for (const p of pts) { const ob = obsOf(S.tr[p.ti], f); if (ob) { X.push(p.X); U.push(ob[0]); V.push(ob[1]); } }
     if (X.length < 12) return null;
@@ -759,8 +759,8 @@ async function solveOnce(S, clip, keys, opts, lens0, tick) {
 }
 
 // ---- finding the cuts in a longer film, so that one shot can be picked out of it
-// How different two small grey pictures are (the same size, 0 to 255): about 0 for neighbours within one shot,
-// towards 1 across a cut. It is measured against how bright the pictures are, so a cut between two dark shots counts.
+// How different two small gray pictures are (the same size, 0 to 255): about 0 for neighbors within one shot,
+// toward 1 across a cut. It is measured against how bright the pictures are, so a cut between two dark shots counts.
 export function pictureGap(a, b) {
   let diff = 0, light = 0;
   for (let i = 0; i < a.length; i++) { diff += Math.abs(a[i] - b[i]); light += a[i] + b[i]; }
@@ -856,9 +856,9 @@ function findUp(sol, list) {
 const DEG = Math.PI / 180;
 // Turns a solve into a flight. Options (all optional):
 //   tilt: the camera's tilt in the first frame, in degrees (0 level, -90 straight down), if the guess is wrong
-//   travel: metres the camera travels in the clip   |  one of these three sets the size;
-//   height: metres above the ground at the start     |  with none, the camera travels 2 m a second
-//   scale: metres for each unit of the solve         |
+//   travel: meters the camera travels in the clip   |  one of these three sets the size;
+//   height: meters above the ground at the start     |  with none, the camera travels 2 m a second
+//   scale: meters for each unit of the solve         |
 //   heading: compass heading of the first frame (default 0, north)
 //   x, z: where the first frame goes on the set (default: so that what the clip looks at is at the middle of the set)
 // Returns { samples, info, world }: samples are ten a second, like a flight log; `world(X)` moves a solved point
@@ -886,8 +886,8 @@ export function placeClip(sol, o = {}) {
   // the ground: the low edge of what the camera saw below itself
   const below = sol.points.map((X) => local(X)[1]).filter((y) => y < 0), heightU = below.length >= 20 && below.length > 0.25 * sol.points.length ? -quant(below, 0.12) : null;
   const dur = (frames[frames.length - 1].i - first.i) / sol.fps, turn = sol.mode === 'turn' || !(travelU > 1e-9);
-  // A person who was marked is a ruler. Their feet are on the ground and their head is `tall` metres above it,
-  // so the two sight lines give the camera's height above the ground in metres, whatever the size of the solve.
+  // A person who was marked is a ruler. Their feet are on the ground and their head is `tall` meters above it,
+  // so the two sight lines give the camera's height above the ground in meters, whatever the size of the solve.
   let eye = null, eyeUp = 0;
   if (o.person && o.person.box) {
     const b = o.person.box, got = [];
@@ -908,7 +908,7 @@ export function placeClip(sol, o = {}) {
   }
   const heightBy = o.height > 0 ? 'you' : eye && sizeBy !== 'person' ? 'person' : heightU && !turn ? 'ground' : eye ? 'person' : 'guess';
   const height = heightBy === 'you' ? o.height : heightBy === 'person' ? Math.max(0.3, eye - (turn ? 0 : eyeUp * scale)) : heightBy === 'ground' ? heightU * scale : o.heightDefault ?? 3;
-  // where on the set: by default the nearer half of what the clip looks at is centred on the middle of the set
+  // where on the set: by default the nearer half of what the clip looks at is centered on the middle of the set
   let ox = o.x, oz = o.z;
   const toSet = (l) => { const e = l[0] * scale, nn = l[2] * scale; return [e * ch + nn * sh, l[1] * scale, -(nn * ch - e * sh)]; };
   if (ox == null || oz == null) {
@@ -959,7 +959,7 @@ export function boxRoute(clip, placed, box, clock = 0) {
     if (g && g.far < 400) pts.push({ t: (i - placed.first) / clip.fps, x: g.x, z: g.z });
   });
   if (pts.length < 3) return null;
-  const sm = pts.map((p, i) => { // a short average: the bottom of a followed box wobbles with every step (shorter towards the ends, so they stay put)
+  const sm = pts.map((p, i) => { // a short average: the bottom of a followed box wobbles with every step (shorter toward the ends, so they stay put)
     const reach = Math.min(0.3, p.t - pts[0].t, pts[pts.length - 1].t - p.t) + 1e-6;
     let x = 0, z = 0, n = 0;
     for (let j = 0; j < pts.length; j++) if (Math.abs(pts[j].t - p.t) <= reach) { x += pts[j].x; z += pts[j].z; n++; }

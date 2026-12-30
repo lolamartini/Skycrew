@@ -98,7 +98,7 @@ export function fixView(film, shot, note) {
   if (note.kind === 'out') {
     const s = copy(shot);
     if (!s.lookAt) { s.lookAt = id; delete s.watch; if (good(s)) return { shot: s, say: `The camera now stays on ${who.name} all through the shot.` }; }
-    if (s.place) { delete s.place; if (good(s)) return { shot: s, say: `${who.name} is back in the centre of the picture.` }; }
+    if (s.place) { delete s.place; if (good(s)) return { shot: s, say: `${who.name} is back in the center of the picture.` }; }
     for (let k = 0; k < 8; k++) { for (const q of s.keys) q.focal = Math.max(project.drone.focalMin, Math.round(q.focal * 0.85)); if (good(s)) return { shot: s, say: `The lens is wider, so ${who.name} stays in the picture.`, hand: true }; }
     return null;
   }

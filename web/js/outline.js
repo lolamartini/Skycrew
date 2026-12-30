@@ -6,7 +6,7 @@
 // underneath (an arch, a bridge, a tree's canopy) stays open. The outline is small (a few hundred numbers) and is
 // saved inside the film, so the flight check still works on a computer that doesn't have the model file.
 //
-// Model coordinates: metres at size 1, centred on x and z, standing on y = 0, before the model is turned.
+// Model coordinates: meters at size 1, centered on x and z, standing on y = 0, before the model is turned.
 
 import { editsOf, inBox, nearBox } from './reshape.js';
 import { solidNear, wasSeen, roofOver } from './space.js';
@@ -40,7 +40,7 @@ export function outlineBuilder(w, d, cells = 20) {
   };
 }
 
-// Is the point (x, y, z), in model coordinates, inside the outline or within `margin` metres of it?
+// Is the point (x, y, z), in model coordinates, inside the outline or within `margin` meters of it?
 export function outlineHit(o, x, y, z, margin = 0) {
   if (!o || !o.nx) return false;
   const cx = o.w / o.nx, cz = o.d / o.nz;
@@ -54,7 +54,7 @@ export function outlineHit(o, x, y, z, margin = 0) {
 }
 
 // The same question for a model standing on the set: `th` has x, z, size, turn (compass degrees) and shape;
-// `base` is the ground height under it. The safety margin is in real metres whatever the model's scale.
+// `base` is the ground height under it. The safety margin is in real meters whatever the model's scale.
 // A place mapped from a video is full of air, so it has its own, finer map (`vox`, see space.js) and a smaller margin: rooms are tight.
 function into(th, base, x, y, z) { const s = th.size || 1, a = (-(th.turn || 0) * Math.PI) / 180, dx = x - th.x, dz = z - th.z; return [(Math.cos(a) * dx - Math.sin(a) * dz) / s, (y - base) / s, (Math.sin(a) * dx + Math.cos(a) * dz) / s]; }
 export const isPlace = (th) => th.kind === 'model' && !!(th.shape && th.shape.vox);

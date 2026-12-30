@@ -97,7 +97,7 @@ export async function more(ok) {
     const bow = [0, 0]; for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + (i / 24) * Math.PI; bow.push(3 + 2 * Math.cos(a), 2 + 2 * Math.sin(a)); } bow.push(5, 4, 0, 4);
     const plain = made([0, 0, 5, 0, 5, 4, 0, 4], 0.015), slant = made([0, 0, 3.5, 0, 5, 1.5, 5, 4, 0, 4], 0.015), curve = made(bow, 0.015), S = slant.bends[0], C = curve.bends[0];
     ok('walls: a square room has none that are slanted', plain.bends.length === 0 && plain.walls.length === 4);
-    ok('walls: a cut-off corner becomes one slanted wall that meets its neighbours', slant.bends.length === 1 && slant.walls.length === 4 && S.line.length === 4 && [3.5, 0, 5, 1.5].every((v, i) => Math.abs(S.line[i] - v) < 0.05) && slant.walls.some((w) => w.axis === 'z' && Math.abs(w.to - 3.5) < 0.05), JSON.stringify(slant.bends));
+    ok('walls: a cut-off corner becomes one slanted wall that meets its neighbors', slant.bends.length === 1 && slant.walls.length === 4 && S.line.length === 4 && [3.5, 0, 5, 1.5].every((v, i) => Math.abs(S.line[i] - v) < 0.05) && slant.walls.some((w) => w.axis === 'z' && Math.abs(w.to - 3.5) < 0.05), JSON.stringify(slant.bends));
     ok('walls: a round corner becomes one curved wall', curve.bends.length === 1 && C.line.length > 12 && Math.abs(lengthOf(C.line) - 4.1) < 0.2 && C.line.every((v, i) => i % 2 || Math.abs(Math.hypot(v - 3, C.line[i + 1] - 2) - 2) < 0.06), JSON.stringify(curve.bends));
     ok('walls: the floor stops at them, and they do not turn into furniture', slant.blocks.length === 0 && curve.blocks.length === 0 && Math.abs(slant.floor.reduce((q, f) => q + f.w * f.d, 0) - 18.9) < 0.6 && slant.floor.every((f) => before(S.line, f.x, f.z, 0) === null || before(S.line, f.x, f.z, 0) > -0.1));
     ok('walls: they face the room', before(S.line, 2.5, 2.5, 2) > 0 && before(C.line, 3, 2, 1) > 0 && facesOf(slant).faces.filter((f) => f.kind === 'wall').every((f) => (2 - f.o[0] - (f.u[0] * f.w) / 2) * f.n[0] + (2 - f.o[2] - (f.u[2] * f.w) / 2) * f.n[2] > 0));
@@ -207,7 +207,7 @@ export async function more(ok) {
     const i2 = log('time_s,east_m,north_m\n' + rows(40, (i) => [((i * 7) % 40) * 0.2, Math.cos(i) * 9, Math.sin(i) * 9].join(',')));
     ok('log: no heading is ever written as 360', !i2.refused && i2.samples.every((q) => q.yaw >= 0 && q.yaw < 360), String(Math.max(...(i2.samples || []).map((q) => q.yaw))));
     const j = log('time_s,latitude,longitude\n' + rows(40, (i) => { const lon = 179.9999 + i * 1e-5; return [i * 0.2, 10, lon > 180 ? lon - 360 : lon].join(','); }));
-    ok('log: a flight across the date line stays a few metres long', !j.refused && reach(j) < 50, j.refused || `${Math.round(reach(j))} m`);
+    ok('log: a flight across the date line stays a few meters long', !j.refused && reach(j) < 50, j.refused || `${Math.round(reach(j))} m`);
     const k = log('time_s,latitude,longitude\n' + rows(40, (i) => [i * 0.2, 46 + (i === 20 ? 5 : i * 1e-5), 8].join(',')));
     ok('log: one row where the GPS lost its place is left out, and the reader says so', !k.refused && reach(k) < 50 && k.notes.some((n) => /far from all the others/.test(n)), k.refused || `${Math.round(reach(k))} m`);
     const k2 = log('time_s,latitude,longitude\n' + rows(40, (i) => [i * 0.2, i < 5 ? 0 : 46 + i * 1e-5, i < 5 ? 0 : 8].join(',')));
@@ -215,7 +215,7 @@ export async function more(ok) {
     const l = log('time_s,latitude,longitude\n' + rows(40, (i) => [i * 0.2, -33.9 + i * 1e-5, 151.2].join(',')));
     ok('log: south of the equator, flying north is still north', !l.refused && l.samples[l.samples.length - 1].z < -30 && Math.abs(l.samples[l.samples.length - 1].x) < 0.5);
     const m = log('\uFEFF"Time_S" , "Latitude" , "Longitude" , "Height_ft"\r\n' + Array.from({ length: 40 }, (_, i) => `"${i * 0.2}" , "${46 + i * 1e-5}" , "8" , "100"`).join('\r\n') + '\r\n\r\n');
-    ok('log: quotes, spaces, capitals, Windows line ends and a byte-order mark are all fine; feet become metres', !m.refused && m.samples.length === 79 && m.samples[0].y === 30.48, m.refused || `${m.samples.length}, ${m.samples[0].y}`);
+    ok('log: quotes, spaces, capitals, Windows line ends and a byte-order mark are all fine; feet become meters', !m.refused && m.samples.length === 79 && m.samples[0].y === 30.48, m.refused || `${m.samples.length}, ${m.samples[0].y}`);
     const n = log('time_s\teast_m\tsouth_m\n' + rows(40, (i) => [i * 0.2, 0, i].join('\t')));
     ok('log: tabs between columns, and "south" for the way down the map', !n.refused && n.samples[n.samples.length - 1].z > 38 && n.samples[5].yaw === 180);
     const o = log('time_s,east_m,north_m\n' + rows(9000, (i) => [i * 0.1, i * 0.1, 0].join(',')));
@@ -434,7 +434,7 @@ export async function more(ok) {
     ok('agent: a shot by hand is stretched and moved to the front', p.shots[0].name === 'By hand' && shotDuration(p.shots[0]) === 12 && p.shots[0].keys[1].x === 12);
     go('add_scene', { name: 'Desert', place: 'desert', time: 6 });
     ok('agent: a scene can be in another place with its own light', p.scenes.length === 2 && placeOf(p, p.scenes[1].id) === 'desert' && p.scenes[1].time === 6);
-    ok('agent: the ground under the maths is put back after every tool', worldNow() === ground);
+    ok('agent: the ground under the math is put back after every tool', worldNow() === ground);
     const wrong = [['nothing_like_it', {}], ['add_shot', { foo: 1 }], ['add_shot', { keyframes: [{ t: 1, x: 0, y: 5, z: 20 }] }], ['add_shot', { move: { id: 'orbit', target: 'Nobody' } }], ['edit_thing', { thing: 'Ana', color: 'red' }], ['add_thing', { kind: 'dragon', x: 0, z: 0 }], ['add_thing', { kind: 'person', x: NaN, z: 0 }], ['add_thing', { kind: 'person', x: '3', z: 0 }], ['get_shot', {}], ['get_shot', null], ['export_plan', { format: 'mavlink', shot: 'By hand' }]];
     const silent = wrong.filter(([n, a]) => { const was = JSON.stringify(p), m = said(() => runTool(p, n, a)); return !plain(m) || JSON.stringify(p) !== was; });
     ok('agent: wrong input is refused in a plain sentence and changes nothing', !silent.length, silent.map((q) => `${JSON.stringify(q)} → ${said(() => runTool(p, ...q))}`).join(' | '));

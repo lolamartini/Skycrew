@@ -51,7 +51,7 @@
       <h2>On set</h2>
       <div id="things"></div>
       <div class="adders">
-        <button data-add="person">＋ Person</button><button data-add="tree">＋ Tree</button><button data-add="block">＋ Building</button><button data-add="car">＋ Car</button><button data-add="cat">＋ Cat</button><button data-add="bird">＋ Bird</button><button data-add="bee">＋ Bumblebee</button><button data-add="model" title="A .glb file from Unreal Engine, Blender or another 3D tool">＋ 3D model</button><button data-add="place" title="Build a real place in 3D from a video of it">＋ Place from a video…</button>
+        <button data-add="person">＋ Person</button><button data-add="tree">＋ Tree</button><button data-add="block">＋ Building</button><button data-add="car">＋ Car</button><button data-add="cat">＋ Cat</button><button data-add="bird">＋ Bird</button><button data-add="bee">＋ Bumblebee</button><button data-add="model" title="A .glb file from Unreal Engine, Blender, or another 3D tool">＋ 3D model</button><button data-add="place" title="Build a real place in 3D from a video of it">＋ Place from a video…</button>
       </div>
     </section>
     <section>
@@ -72,7 +72,7 @@
     <div id="clipside" hidden><video muted playsinline preload="auto"></video><span>The clip</span><button title="Take the clip away (it is not part of the film)">✕</button></div>
     <button id="near" title="Bring the Director's view in close and keep it with the person this shot is about. Drag and scroll still turn and zoom. (N)">◎ Near<span class="wide"> the hero</span></button>
     <div id="roam-hint" title="Move the Director's view: W A S D across the set, Q E turn, R up, C down, hold Shift to go faster. A game controller works too: left stick moves, right stick looks round, R1 / L1 up and down, the triggers come closer and back off.">W A S D · Q E · R C move this view</div>
-    <div id="viewbar"><button id="frame-it" title="Bring the Director's view to whatever is chosen: a person, a prop or a keyframe. With nothing chosen, to the person this shot is about. (G, or double-click the thing)">⌖ Frame<span class="wide"> this</span></button><button id="here" title="The drone goes where this view is, looking the same way: it moves the chosen keyframe, or makes one at the playhead. (P)">⬇ <span class="wide">Put the drone here</span><span class="ph">Drone here</span></button><span id="spots" role="group" aria-label="Saved viewpoints"></span></div>
+    <div id="viewbar"><button id="frame-it" title="Bring the Director's view to whatever is chosen: a person, a prop, or a keyframe. With nothing chosen, to the person this shot is about. (G, or double-click the thing)">⌖ Frame<span class="wide"> this</span></button><button id="here" title="The drone goes where this view is, looking the same way: it moves the chosen keyframe, or makes one at the playhead. (P)">⬇ <span class="wide">Put the drone here</span><span class="ph">Drone here</span></button><span id="spots" role="group" aria-label="Saved viewpoints"></span></div>
     <div id="fly-help"></div>
     <div id="sticks"><div class="stick" data-stick="l"><i></i><span></span></div>
       <div class="stick-keys"><button data-hold="up" data-by="1"></button><button data-hold="zoom" data-by="1">＋<small>Zoom in</small></button><button data-hold="up" data-by="-1"></button><button data-hold="zoom" data-by="-1">－<small>Zoom out</small></button></div>
@@ -90,7 +90,7 @@
       <span id="fb-time">0:00 / 0:00</span>
       <div id="fb-track" title="Click or drag to move through the film"><div id="fb-scenes"></div><i id="fb-fill"></i></div>
       <button data-fb="pip" title="Show or hide the small Director's view while the film plays (D)">◰</button>
-      <button data-fb="swap" title="Swap the pictures: watch from the Director's view, with the film in the small one. Drag, scroll or W A S D to move about (V)">⇄</button>
+      <button data-fb="swap" title="Swap the pictures: watch from the Director's view, with the film in the small one. Drag, scroll, or W A S D to move about (V)">⇄</button>
       <button data-fb="near" title="Keep the Director's view close to the person each shot is about (N)">◎</button>
       <button data-fb="full" title="Full screen on and off (the film keeps its place)">⛶</button>
       <button data-fb="close" title="Stop the film and go back to editing (Esc)">✎ <span class="wide">Edit</span></button>
@@ -112,14 +112,14 @@
     <button id="board-toggle" title="Show or hide the storyboard: a picture of every shot">▦ Storyboard</button>
     <button id="video" title="Save the film as a video file (MP4 where the browser can)">🎞 Save as video</button>
     <button id="rehearse" hidden title="The actors move while you fly, and nothing is recorded (T)">▶ Rehearse</button>
-    <button id="practise" hidden title="Fly the chosen shot by hand, chasing a pale drone that flies the plan (G)">◎ Practise shot</button>
+    <button id="practise" hidden title="Fly the chosen shot by hand, chasing a pale drone that flies the plan (G)">◎ Practice shot</button>
     <button id="record" class="rec" hidden title="Record your flight as a new shot, with everyone starting from their marks (R)">● Record flight</button>
     <button id="again" hidden title="Put the drone and the actors back where the take or rehearsal began. A take still running is dropped and started again. (Backspace)">↺ Try again</button>
     <span id="pad-tools" hidden>
       <label class="padpick">Controller <select id="pad-layout" title="How the sticks work"></select></label>
       <button id="pad-overlay" title="Show or hide the controls picture (H)">🎮 Controls</button>
     </span>
-    <button id="pad-settings" title="Controller settings: sensitivity, rumble and the DualSense triggers" aria-label="Controller settings">⚙<span class="wide"> Controller settings</span></button>
+    <button id="pad-settings" title="Controller settings: sensitivity, rumble, and the DualSense triggers" aria-label="Controller settings">⚙<span class="wide"> Controller settings</span></button>
     <span id="pad-status"></span>
   </div>
   <div id="board" aria-label="Storyboard"></div>

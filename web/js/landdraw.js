@@ -8,7 +8,7 @@ const COLOR = ['#7f9c57', '#55713f', '#869159', '#b3a768', '#a89c8a', '#dccba0',
 const WALLS = ['#d9cdb8', '#cfc4b4', '#c9b39a', '#b98f76', '#d8d4cc', '#c4bfb8', '#e3d8c3', '#b5aa9c'], ROOFS = ['#8c6f60', '#77706b', '#9a8f86', '#6d6460', '#a2674f', '#85807b'];
 const any = (n) => { let h = Math.imul((n * 1000) | 0, 374761393); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
-// The detailed middle, painted once from the map: half a metre a dot.
+// The detailed middle, painted once from the map: half a meter a dot.
 function paint(real, grain) {
   const n = 2048, cv = document.createElement('canvas'), x = cv.getContext('2d'), k = n / (NEAR * 2);
   cv.width = cv.height = n;
@@ -29,7 +29,7 @@ function paint(real, grain) {
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   return tex;
 }
-// The ground: a grid that is fine in the middle and gets coarser outwards. Returns a shape with two parts: the middle, the rest.
+// The ground: a grid that is fine in the middle and gets coarser outward. Returns a shape with two parts: the middle, the rest.
 function land(sc) {
   const lines = [], g = sc.ground, real = sc.real;
   for (let v = -NEAR; v <= NEAR; v += STEP) lines.push(v);
@@ -48,7 +48,7 @@ function land(sc) {
   return geo;
 }
 let glass = null;
-function windows() { // one storey of one bay, 3.2 m by 3.2 m: a window in a plain wall
+function windows() { // one story of one bay, 3.2 m by 3.2 m: a window in a plain wall
   if (glass) return glass;
   const make = (wall, pane, frame) => { const cv = document.createElement('canvas'), x = cv.getContext('2d'); cv.width = cv.height = 64; x.fillStyle = wall; x.fillRect(0, 0, 64, 64); if (frame) { x.fillStyle = frame; x.fillRect(18, 14, 28, 34); } x.fillStyle = pane; x.fillRect(20, 16, 24, 30); if (frame) { x.fillStyle = frame; x.fillRect(31, 16, 2, 30); } const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   return (glass = { day: make('#ffffff', '#5a6875', '#e8e4dc'), night: make('#000000', '#ffd08a', null) });
@@ -76,7 +76,7 @@ function town(blocks) {
 }
 let shared = null;
 export const lamplight = (night) => { if (shared) shared.walls.emissiveIntensity = night * 0.55; };
-// Everything of a real place except its trees and the sea, as a list of meshes. `grain` is the stage's fine grey pattern, `rest` its landscape material.
+// Everything of a real place except its trees and the sea, as a list of meshes. `grain` is the stage's fine gray pattern, `rest` its landscape material.
 export function drawPlace(sc, grain, rest) {
   shared = shared || { walls: new THREE.MeshStandardMaterial({ vertexColors: true, map: windows().day, emissive: 0xffffff, emissiveMap: windows().night, emissiveIntensity: 0, roughness: 0.9 }), roofs: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), wire: new THREE.LineBasicMaterial({ color: 0x2a2630 }) };
   const top = new THREE.MeshStandardMaterial({ map: paint(sc.real, grain), roughness: 1 }), out = [], ground = new THREE.Mesh(land(sc), [top, rest]);

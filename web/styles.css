@@ -355,7 +355,7 @@ body:not([data-view=director]) #viewbar, body:not([data-mode=plan]) #viewbar, bo
 #checks:empty { display: none; } #checks section { border: 0; } .air { font-weight: 400; letter-spacing: 0; text-transform: none; }
 .issue b { font-weight: 600; } .issue.pic { border-color: #6a5226; background: #2a2118; } .issue.pic b { color: var(--amber); } div.issue { border: 1px solid #5c2a33; border-radius: 8px; padding: 6px 12px; }
 .span.pic { background: var(--amber); bottom: 6px; } .mark { position: absolute; top: 0; bottom: 0; width: 1px; background: #8fe3d8; opacity: .75; pointer-events: none; }
-/* marks you can tell apart without colour */
+/* marks you can tell apart without color */
 .dot { width: 15px; height: 15px; display: grid; place-items: center; font: 700 11px/1 var(--mono); color: #141014; } .dot.note { background: var(--amber); } .dot.bad { color: #fff; border-radius: 4px; }
 .card .x { min-width: 26px; height: 26px; font-size: 14px; border-radius: 6px; } #shots .card { padding: 6px 8px; } .card.away { opacity: .45; }
 #shots { max-height: 264px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; } #things { max-height: 218px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

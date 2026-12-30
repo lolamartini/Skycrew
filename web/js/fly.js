@@ -121,7 +121,7 @@ export function createFly(settings = () => ({ layout: 'game', invertY: false, mo
       const b = p.buttons.map((x) => x.value || (x.pressed ? 1 : 0));
       const c = settings(), m = sens(c.move), l = sens(c.look);
       r += dead(p.axes[0]) * m; f -= dead(p.axes[1]) * m; yaw += dead(p.axes[2]) * l; tilt += (c.invertY ? 1 : -1) * dead(p.axes[3]) * l;
-      u += (b[5] || 0) - (b[4] || 0); zoom += ((b[7] || 0) - (b[6] || 0)) * sens(c.zoom); // evenly, from the first touch: this is travelling, not a lens
+      u += (b[5] || 0) - (b[4] || 0); zoom += ((b[7] || 0) - (b[6] || 0)) * sens(c.zoom); // evenly, from the first touch: this is traveling, not a lens
     }
     const ease = Math.min(1, dt * 7), glide = Math.min(1, dt * 4.5), want = [f, r, u, yaw, tilt, zoom], keys = ['f', 'r', 'u', 'yaw', 'tilt', 'zoom'];
     let any = 0;

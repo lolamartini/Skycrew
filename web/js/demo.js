@@ -83,7 +83,7 @@ export function demoFilm() {
   rolling(shot(light, 'How far it is', 16, [K(0, 68.6, 23.6, 2.3, 24, 287, -4), K(2.5, 69.6, 24, 7, 24, 287, -13), K(6.5, 70.9, 24.4, 23, 24, 287, -13)]), both);
 
   // II. Run
-  const pass = thingAt(mira, 35.4); // low in the grass beside her path: she comes towards us, breaks into a run, and is gone
+  const pass = thingAt(mira, 35.4); // low in the grass beside her path: she comes toward us, breaks into a run, and is gone
   rolling(shot(run, 'Setting off', 32.6, [K(0, pass.x + 1.3, pass.z + 4.1, 1.05, 28), K(4.8, pass.x + 0.3, pass.z + 3.8, 1.3, 28)], mira, { kind: 'dissolve', time: 0.8 }), both);
   rolling(shot(run, 'Into the sun', 38, along(mira, 38, 4.5, 3, (q, d, s) => [q.x - d.x * 6.2, q.z - d.z * 6.2, 1.3 + 0.9 * s, 24]), mira), both);
   rolling(shot(run, 'Between the pines', 46.6, along(mira, 46.6, 4.5, 2, (q, d) => [q.x - d.z * 23, q.z + d.x * 23, 1.7, 70]), mira), both);

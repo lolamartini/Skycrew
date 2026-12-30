@@ -1,4 +1,4 @@
-// Swoopera space maps: turns a video of a real place into a solid, coloured model of it. Pure: no screen, no 3D library.
+// Swoopera space maps: turns a video of a real place into a solid, colored model of it. Pure: no screen, no 3D library.
 //
 // The hard part, how far away everything is and where the camera stood, is done by an existing open-source network
 // (Depth Anything 3, see spacework.js). It looks at a handful of pictures at a time, and each handful comes back in a
@@ -41,7 +41,7 @@ export const on = (S, p) => { const q = spin(S.R, p); return [S.s * q[0] + S.t[0
 const then = (A, B) => ({ s: A.s * B.s, R: mul(A.R, B.R), t: on(A, B.t) }); // first B, then A
 const back = (A) => { const R = flip(A.R), t = spin(R, A.t); return { s: 1 / A.s, R, t: t.map((v) => -v / A.s) }; };
 
-// The best size, turn and shift taking points P to points Q (Horn's method), given how much each pair counts.
+// The best size, turn, and shift taking points P to points Q (Horn's method), given how much each pair counts.
 export function fit(P, Q, w) {
   const n = P.length / 3, a = [0, 0, 0], b = [0, 0, 0]; let W = 0;
   for (let i = 0; i < n; i++) { const k = w[i]; W += k; for (let j = 0; j < 3; j++) { a[j] += k * P[i * 3 + j]; b[j] += k * Q[i * 3 + j]; } }
@@ -108,7 +108,7 @@ function solve(A, b, n) { // Cholesky, in place
   return b;
 }
 
-// How far the view has slid between two small grey pictures (n by n), as a share of the picture's width. The sums of the
+// How far the view has slid between two small gray pictures (n by n), as a share of the picture's width. The sums of the
 // columns and of the rows are slid along each other until they match, which is quick and good enough to tell a slow walk from a whip round.
 export function slide(a, b, n) {
   const sums = (g) => { const c = new Float32Array(n), r = new Float32Array(n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { c[x] += g[y * n + x] / n; r[y] += g[y * n + x] / n; } return [c, r]; };
@@ -117,7 +117,7 @@ export function slide(a, b, n) {
   return Math.sqrt(out);
 }
 
-// Put every group in one world. Neighbours give a chain; every further link (a loop above all) says something the chain
+// Put every group in one world. Neighbors give a chain; every further link (a loop above all) says something the chain
 // may not agree with, and the disagreement is shared out over all of them.
 export function joinGroups(groups, w, h) {
   for (const g of groups) if (g.floor == null) { const s = []; for (let i = 0; i < g.conf.length; i += 97) s.push(g.conf[i]); g.floor = at(s, 0.12); }
@@ -160,7 +160,7 @@ export function joinGroups(groups, w, h) {
     const c = camOf(g, k), o = k * w * h;
     views.set(f, { frame: f, mid, group: i, R: mul(S[i].R, c.R), c: on(S[i], c.c), fx: c.fx, fy: c.fy, cx: c.cx, cy: c.cy, s: S[i].s, floor: g.floor, depth: g.depth.subarray(o, o + w * h), conf: g.conf.subarray(o, o + w * h) });
   }); });
-  return { S, links, w, h, views: [...views.values()].sort((a, b) => a.frame - b.frame), lost: S.filter((s) => !s).length, rough: median(links.filter((l) => !groups[l.i].loop && !groups[l.j].loop).map((l) => l.err)), worst: Math.max(0, ...links.filter((l) => !groups[l.i].loop && !groups[l.j].loop && l.j === l.i + 1).map((l) => l.err)) }; // how well neighbours agree: under 0.04 is good, over 0.06 the place comes out bent
+  return { S, links, w, h, views: [...views.values()].sort((a, b) => a.frame - b.frame), lost: S.filter((s) => !s).length, rough: median(links.filter((l) => !groups[l.i].loop && !groups[l.j].loop).map((l) => l.err)), worst: Math.max(0, ...links.filter((l) => !groups[l.i].loop && !groups[l.j].loop && l.j === l.i + 1).map((l) => l.err)) }; // how well neighbors agree: under 0.04 is good, over 0.06 the place comes out bent
 }
 
 // Where on picture v does point p land? [x, y, distance ahead], or null when it is behind the camera or outside.
@@ -187,7 +187,7 @@ export function findLoops(map, { far = 10, most = 8, half = 4 } = {}) {
 }
 
 // ---- standing it up
-// Stand the place on its floor and square it up with its walls. Returns the same views in metres, y up, x east, z south,
+// Stand the place on its floor and square it up with its walls. Returns the same views in meters, y up, x east, z south,
 // the floor at y = 0 and the middle of the camera's walk at the middle of the set. `eye` is how high the camera was held.
 export function upright(map, { eye = 1.5 } = {}) {
   const { views: V, w, h } = map;
@@ -293,7 +293,7 @@ function tidy(m, small) { // drop crumbs: pieces holding less than a small share
   return { pos: Float32Array.from(pos), tri: Uint32Array.from(tri) };
 }
 
-// ---- paint: which picture shows each triangle best (near, face on, sharp, nothing in the way), then neighbours are
+// ---- paint: which picture shows each triangle best (near, face on, sharp, nothing in the way), then neighbors are
 // talked into using the same picture, so the seams are few.
 export function paint(mesh, map, most = 48) {
   const { w, h } = map, all = map.views, skip = Math.max(1, Math.ceil(all.length / most)), V = all.filter((_, i) => i % skip === 0), { pos, tri } = mesh, T = tri.length / 3, K = V.length;
@@ -322,8 +322,8 @@ export function paint(mesh, map, most = 48) {
 }
 
 // Shape the painted surface for writing out. Corners are doubled where two pictures meet; `cols` and `rows` say how the
-// pictures lie on the one big picture sheet. Triangles no picture saw properly get plain colours, borrowed from the ones beside
-// them. `rgb(k, x, y)` gives the colour (0..255 each) of picture k of `V`. The result is centred and stands on y = 0.
+// pictures lie on the one big picture sheet. Triangles no picture saw properly get plain colors, borrowed from the ones beside
+// them. `rgb(k, x, y)` gives the color (0..255 each) of picture k of `V`. The result is centered and stands on y = 0.
 export function dress(mesh, painted, map, rgb) {
   const { pos, tri } = mesh, { pick, V } = painted, { w, h } = map, T = tri.length / 3, n = pos.length / 3, cols = Math.ceil(Math.sqrt((V.length * h) / w)), rows = Math.ceil(V.length / cols);
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], q = pos.slice();
@@ -350,7 +350,7 @@ export function dress(mesh, painted, map, rgb) {
   return { parts: [P, B].filter((p) => p.idx.length), cols, rows, mid, size: [hi[0] - lo[0], hi[1], hi[2] - lo[2]], plain: { pos: q, tri }, triangles: T };
 }
 
-// The place seen straight from above, with the pictures on it: { w, h, px (RGBA; see-through where nothing was seen) }, `fine` dots a metre.
+// The place seen straight from above, with the pictures on it: { w, h, px (RGBA; see-through where nothing was seen) }, `fine` dots a meter.
 // Only what faces up and is lower than `top`, so a ceiling does not hide the room. `sheet` = the picture sheet { px, w, h }.
 export function fromAbove(parts, sheet, size, { fine = 100, top = 1.9 } = {}) {
   const W = Math.max(1, Math.ceil(size[0] * fine)), H = Math.max(1, Math.ceil(size[2] * fine)), px = new Uint8ClampedArray(W * H * 4), high = new Float32Array(W * H).fill(-1e9), X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
@@ -403,7 +403,7 @@ export function solidMap(plain, vol, mid, size) {
   return { cell: +cell.toFixed(4), nx, ny, nz, ox: +ox.toFixed(3), oz: +oz.toFixed(3), solid: pack(solid), seen: pack(seen) };
 }
 const opened = new WeakMap(), bitsOf = (m) => { let o = opened.get(m); if (!o) opened.set(m, (o = { solid: open(m.solid), seen: open(m.seen) })); return o; };
-// Is anything solid within `margin` of (x, y, z)? In the place's own metres.
+// Is anything solid within `margin` of (x, y, z)? In the place's own meters.
 // `open`: boxes [x0, y0, z0, x1, y1, z1] that someone says are free, whatever the video showed
 export function solidNear(m, x, y, z, margin = 0, open = null) {
   const { solid } = bitsOf(m), c = m.cell, i0 = Math.max(0, Math.floor((x - margin - m.ox) / c)), i1 = Math.min(m.nx - 1, Math.floor((x + margin - m.ox) / c)), j0 = Math.max(0, Math.floor((y - margin) / c)), j1 = Math.min(m.ny - 1, Math.floor((y + margin) / c)), k0 = Math.max(0, Math.floor((z - margin - m.oz) / c)), k1 = Math.min(m.nz - 1, Math.floor((z + margin - m.oz) / c));
@@ -439,7 +439,7 @@ export function clearSpot(m, away = [], room = 0.45) {
   return best;
 }
 // The map from above, one number per cell: 0 not seen, 1 floor you can walk on, 2 furniture (solid below head height), 3 wall (solid at
-// low, middle and high).
+// low, middle, and high).
 export function floorPlan(m) {
   const { solid, seen } = bitsOf(m), out = new Uint8Array(m.nx * m.nz), get = (b, i, j, k) => { const o = (k * m.ny + j) * m.nx + i; return (b[o >> 3] >> (o & 7)) & 1; };
   for (let k = 0; k < m.nz; k++) for (let i = 0; i < m.nx; i++) {
@@ -449,7 +449,7 @@ export function floorPlan(m) {
   return out;
 }
 
-// The size that suits several measured distances best, and how far the worst of them is off then. `list` = [{ gap: as mapped, real: metres }].
+// The size that suits several measured distances best, and how far the worst of them is off then. `list` = [{ gap: as mapped, real: meters }].
 // Long ones count for more, because a click is off by as much on a short one.
 export function bestSize(list) {
   const ok = list.filter((q) => q.gap > 0.05 && q.real > 0); if (!ok.length) return null;
@@ -459,7 +459,7 @@ export function bestSize(list) {
 
 // Is this video any good for a map? `look` = moments of it, in order: { t, moved: share of the width the view slid since the one before,
 // light: 0 to 255, crisp: how much fine detail there is for the contrast }. Returns plain sentences, each with where it is worst.
-export const POOR = { fast: 2, dark: 34, soft: 0.023 }; // set between a video that maps well and copies of it that were darkened, blurred and speeded up three times
+export const POOR = { fast: 2, dark: 34, soft: 0.023 }; // set between a video that maps well and copies of it that were darkened, blurred, and sped up three times
 export function footage(look) {
   if (look.length < 4) return []; const out = [], T = look[look.length - 1].t + 1e-6, clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const runs = (bad) => { const list = []; let a = -1; look.forEach((q, i) => { if (bad(q, i)) { if (a < 0) a = i; } else if (a >= 0) { list.push([a, i - 1]); a = -1; } }); if (a >= 0) list.push([a, look.length - 1]); return list; };
@@ -471,5 +471,5 @@ export function footage(look) {
   if (look.reduce((n, q) => n + q.moved, 0) < 0.4) out.push({ kind: 'still', share: 1, text: 'The camera hardly moves, so there is little to measure from' });
   return out;
 }
-// How sharp a grey picture is, whatever its light and contrast: fine differences against coarse ones.
+// How sharp a gray picture is, whatever its light and contrast: fine differences against coarse ones.
 export function crispness(g, n) { let fine = 0, wide = 0; for (let y = 4; y < n - 4; y++) for (let x = 4; x < n - 4; x++) { const k = y * n + x; fine += Math.abs(4 * g[k] - g[k - 1] - g[k + 1] - g[k - n] - g[k + n]); wide += Math.abs(g[k + 4] - g[k - 4]) + Math.abs(g[k + 4 * n] - g[k - 4 * n]); } return wide ? fine / wide / 4 : 0; }

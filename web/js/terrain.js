@@ -1,4 +1,4 @@
-// Swoopera locations: the landscape around the set. Pure maths, no drawing.
+// Swoopera locations: the landscape around the set. Pure math, no drawing.
 //
 // Every location is made from a seed, so the same place is always the same shape, on every computer.
 // The middle of every location is a flat meadow (the set), about 60 m in every direction, at height 0.

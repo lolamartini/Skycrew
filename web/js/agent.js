@@ -25,17 +25,17 @@ const B = (description) => ({ type: 'boolean', description }), O = (properties, 
 const A = (items, description, more = {}) => ({ type: 'array', items, description, ...more }), orNull = (s) => ({ ...s, type: [s.type, 'null'] });
 const FAR = 2000;
 
-const ROUTE = A(O({ x: N('metres east', -FAR, FAR), z: N('metres south', -FAR, FAR), y: N('height above the ground, only for things that fly', 0, 500), wait: N('seconds to stand still here', 0, 600), pace: N('speed towards this point, m/s', 0.1, 60) }, ['x', 'z']),
+const ROUTE = A(O({ x: N('meters east', -FAR, FAR), z: N('meters south', -FAR, FAR), y: N('height above the ground, only for things that fly', 0, 500), wait: N('seconds to stand still here', 0, 600), pace: N('speed toward this point, m/s', 0.1, 60) }, ['x', 'z']),
   'Where it goes after its starting place, point by point. An empty list takes the route away.', { maxItems: 200 });
 const THING = {
-  name: S('What to call it'), x: N('metres east of the middle of the set', -FAR, FAR), z: N('metres SOUTH of the middle (north is negative)', -FAR, FAR), y: N('height above the ground, only for things that fly', 0, 500),
+  name: S('What to call it'), x: N('meters east of the middle of the set', -FAR, FAR), z: N('meters SOUTH of the middle (north is negative)', -FAR, FAR), y: N('height above the ground, only for things that fly', 0, 500),
   size: N('1 is normal size', 0.05, 20), turn: N('compass degrees it faces: 0 north, 90 east', -360, 360), color: S('#rrggbb', { pattern: '^#[0-9a-fA-F]{6}$' }),
   figure: S('people', { enum: ids(FIGURES) }), hair: S('people', { enum: ids(HAIR_STYLES) }), hairColor: S('people: #rrggbb', { pattern: '^#[0-9a-fA-F]{6}$' }), skin: S('people: #rrggbb', { pattern: '^#[0-9a-fA-F]{6}$' }),
   glasses: S('people', { enum: ['none', 'rose', 'black'] }), outfit: S('women', { enum: ids(OUTFITS) }),
   route: ROUTE, pace: N(`m/s along the route: ${PACES.map((p) => `${p.v} ${p.label.toLowerCase()}`).join(', ')}`, 0.1, 60), delay: N('seconds before it sets off', 0, 3600), smooth: B('curve through the points and ease in and out of stops'),
   repeat: S('at the end of the route', { enum: Object.keys(REPEATS) }), scenes: A(S('scene id or name'), 'Only on set in these scenes. An empty list means every scene.'),
 };
-const KEYS = A(O({ t: N('seconds from the start of the shot', 0, 3600), x: N('metres east', -FAR, FAR), y: N('height in metres above the middle of the set, not above the ground below', -500, 1000), z: N('metres south (north is negative)', -FAR, FAR),
+const KEYS = A(O({ t: N('seconds from the start of the shot', 0, 3600), x: N('meters east', -FAR, FAR), y: N('height in meters above the middle of the set, not above the ground below', -500, 1000), z: N('meters south (north is negative)', -FAR, FAR),
   yaw: N('compass heading of the camera; ignored when lookAt is used', -720, 720), pitch: N('tilt: 0 level, -90 straight down; ignored when lookAt is used', -90, 90), focal: N('lens, mm (35 mm equivalent)', 8, 400), bend: N('0 turn sharply at this point, 1 normal, 2 wide sweep', 0, 2) }, ['t', 'x', 'y', 'z']),
   'The path by hand: where the drone is and when. The first one is at t = 0. Replaces a ready-made move.', { minItems: 1, maxItems: 400 });
 const MOVE = O({ id: S('which ready-made move', { enum: ids(PRESETS) }), target: S('id or name of who or what it is about'), numbers: { type: 'object', description: 'Any of the move\'s own numbers (get_options lists them), such as {"radius": 10, "time": 12}. Left out: a sensible size.', additionalProperties: { type: 'number' } } }, ['id'], 'A ready-made camera move, which keeps up when its target\'s route changes.');
@@ -44,7 +44,7 @@ const SHOT = {
   watch: orNull(S('id or name: only check that they are in the picture')), clock: N('the moment of the scene\'s story (everyone\'s routes) at which the shot starts, in seconds', 0, 36000), carryOn: B('start the story clock where the shot before it ends'),
   duration: N('length in seconds: stretches or squeezes the whole move', 0.5, 600), into: O({ kind: S('transition into this shot', { enum: Object.keys(TRANSITIONS) }), time: N('seconds', 0.2, 6) }, ['kind']), evenSpeed: B('fly the whole path at one even speed'),
 };
-const RIG = { drone: S('drone profile', { enum: Object.keys(DRONES) }), ceiling: N('highest the drone may fly, m', 2, 500), floor: N('lowest, m', 0, 50), safeDistance: N('metres to keep from people', 0, 50) };
+const RIG = { drone: S('drone profile', { enum: Object.keys(DRONES) }), ceiling: N('highest the drone may fly, m', 2, 500), floor: N('lowest, m', 0, 50), safeDistance: N('meters to keep from people', 0, 50) };
 const SCENE = { name: S('What to call it'), time: N('hour of the day, 0 to 24 (17.5 is half past five)', 0, 24), until: orNull(N('the light moves to this hour by the end of the scene; null for a fixed hour', 0, 24)), title: B('show a title card'),
   words: O({ big: S('main line'), small: S('line below') }, [], 'Your own words on the title card'), place: S('where it is: a place id from get_options, or a real place already in the film'), ...RIG };
 const which = { shot: S('shot id or name') };
@@ -52,7 +52,7 @@ const read = { readOnlyHint: true, openWorldHint: false }, edit = { readOnlyHint
 
 export const TOOLS = [
   { name: 'get_film', title: 'Look at the film', annotations: read, description: 'The whole film in short: scenes, shots with their length and number of problems, and everyone and everything on set. Start here.', inputSchema: O({}) },
-  { name: 'get_options', title: 'List what can be chosen', annotations: read, description: 'Everything that can be chosen: camera moves with their numbers, kinds of things, looks, drones, places, frame shapes, transitions, examples and export formats.', inputSchema: O({}) },
+  { name: 'get_options', title: 'List what can be chosen', annotations: read, description: 'Everything that can be chosen: camera moves with their numbers, kinds of things, looks, drones, places, frame shapes, transitions, examples, and export formats.', inputSchema: O({}) },
   { name: 'get_shot', title: 'Look at one shot', annotations: read, description: 'One shot in full: its keyframes, where the drone is each second, and what the flight check says.', inputSchema: O(which, ['shot']) },
   { name: 'check_film', title: 'Flight check', annotations: read, description: 'Runs the flight check on every shot: speed, height, people, trees, walls, the way there and back, and whether the person a shot is about can be seen. It is a helper, not a guarantee.', inputSchema: O({}) },
   { name: 'new_film', title: 'Start a film', annotations: cut, description: 'Starts an empty film or opens an example. This puts away the film that is open; in the app it stays under Open.', inputSchema: O({ name: S('Name of the film'), example: S('open this example instead of an empty film', { enum: ids(EXAMPLES) }), place: S('where it is', { enum: Object.keys(LOCATIONS) }) }) },
@@ -60,7 +60,7 @@ export const TOOLS = [
   { name: 'add_scene', title: 'Add a scene', annotations: edit, description: 'Adds a scene at the end, or a copy of another scene right after it.', inputSchema: O({ ...SCENE, copyOf: S('scene id or name to copy') }) },
   { name: 'edit_scene', title: 'Change a scene', annotations: edit, description: 'Changes a scene. The drone and limits belong to the place, so they change for every scene in the same place.', inputSchema: O({ scene: S('scene id or name'), ...SCENE }, ['scene']) },
   { name: 'remove_scene', title: 'Remove a scene', annotations: cut, description: 'Removes a scene and its shots.', inputSchema: O({ scene: S('scene id or name') }, ['scene']) },
-  { name: 'add_thing', title: 'Put something on the set', annotations: edit, description: 'Puts a person, tree, building, car, cat, bird or bumblebee on the set, with a route if it moves.', inputSchema: O({ kind: S('what it is', { enum: Object.keys(KINDS).filter((k) => k !== 'model') }), ...THING }, ['kind', 'x', 'z']) },
+  { name: 'add_thing', title: 'Put something on the set', annotations: edit, description: 'Puts a person, tree, building, car, cat, bird, or bumblebee on the set, with a route if it moves.', inputSchema: O({ kind: S('what it is', { enum: Object.keys(KINDS).filter((k) => k !== 'model') }), ...THING }, ['kind', 'x', 'z']) },
   { name: 'edit_thing', title: 'Change something on the set', annotations: edit, description: 'Moves or changes somebody or something. Ready-made moves about them are worked out again.', inputSchema: O({ thing: S('id or name'), ...THING }, ['thing']) },
   { name: 'remove_thing', title: 'Take something off the set', annotations: cut, description: 'Takes somebody or something off the set.', inputSchema: O({ thing: S('id or name') }, ['thing']) },
   { name: 'add_shot', title: 'Add a shot', annotations: edit, description: 'Adds a shot, from a ready-made move or from your own keyframes, and says what the flight check thinks of it.', inputSchema: O({ scene: S('scene id or name; the last scene if left out'), before: S('put it in front of this shot'), ...SHOT }) },
@@ -229,7 +229,7 @@ const RUN = {
   },
   check_film(p) {
     const list = p.shots.map((sh) => ({ id: sh.id, name: sh.name, ...verdict(p, sh) })), bad = list.filter((q) => !q.ok), dim = list.filter((q) => q.picture.length);
-    return { say: !list.length ? 'There are no shots yet.' : `${bad.length ? `${bad.length} of ${list.length} shots need attention: ${bad.map((q) => q.name).join(', ')}.` : `All ${list.length} shots pass the flight check.`}${dim.length ? ` Notes about the picture in: ${dim.map((q) => q.name).join(', ')}.` : ''} The check knows nothing about wind, GPS error or what is not on the set. The person flying is the pilot.`, data: { shots: list } };
+    return { say: !list.length ? 'There are no shots yet.' : `${bad.length ? `${bad.length} of ${list.length} shots need attention: ${bad.map((q) => q.name).join(', ')}.` : `All ${list.length} shots pass the flight check.`}${dim.length ? ` Notes about the picture in: ${dim.map((q) => q.name).join(', ')}.` : ''} The check knows nothing about wind, GPS error, or what is not on the set. The person flying is the pilot.`, data: { shots: list } };
   },
   new_film(p, a) {
     if (a.example && a.place) throw new Error('An example already has a place. Open it first, then change its scenes.');
@@ -300,7 +300,7 @@ const RUN = {
   edit_home(p, a) { const sc = a.scene ? find(p.scenes, a.scene, 'scene') : p.scenes[0], rig = rigOf(p, sc.id); rig.settings.home = { ...(rig.settings.home || {}), lat: a.lat, lon: a.lon }; return { say: `The middle of the set is at ${a.lat}, ${a.lon}.` }; },
 };
 
-// The ground under the maths belongs to whoever is drawing, so it is put back afterwards.
+// The ground under the math belongs to whoever is drawing, so it is put back afterward.
 const stand = (p) => { knowMaps(p); setPicture(aspectOf(p)); setWorld(scenery(p.settings.location)); };
 export function runTool(project, name, args = {}) {
   const tool = TOOLS.find((t) => t.name === name); if (!tool) throw new Error(`There is no tool “${name}”.`);
@@ -310,7 +310,7 @@ export function runTool(project, name, args = {}) {
 // Brings a real place (made by gatherPlace in realmap.js) into the film and puts a scene there, or the whole film.
 export const useMap = (project, sceneKey, d) => within(project, false, (p) => {
   const id = 'map-' + uid(), sc = sceneKey ? find(p.scenes, sceneKey, 'scene') : null; p.maps = { ...(p.maps || {}), [id]: d }; knowMaps(p); setPlace(p, sc ? sc.id : null, id);
-  return { say: `${sc ? sc.name : 'The film'} is now at ${d.name || 'a real place'}: ${d.count} buildings${d.guessed ? `, ${d.guessed} of them with a guessed height` : ''}. Wires, trees and new buildings may be missing from the map, and a map is not permission to fly.`, data: { place: id } };
+  return { say: `${sc ? sc.name : 'The film'} is now at ${d.name || 'a real place'}: ${d.count} buildings${d.guessed ? `, ${d.guessed} of them with a guessed height` : ''}. Wires, trees, and new buildings may be missing from the map, and a map is not permission to fly.`, data: { place: id } };
 });
 function within(project, reads, fn) {
   const was = worldNow(), pic = aspectOf(project); let p = copy(project);

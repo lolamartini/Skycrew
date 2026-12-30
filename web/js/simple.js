@@ -1,4 +1,4 @@
-// Swoopera simple shapes: a place mapped from a video (space.js) redrawn as a clean model: a floor, straight walls and plain boxes.
+// Swoopera simple shapes: a place mapped from a video (space.js) redrawn as a clean model: a floor, straight walls, and plain boxes.
 // Pure. It is for planning, so it keeps where things are and how big they are, and drops everything else.
 // The place is already square to the map (`upright` in space.js), so most walls and all boxes run along x or z; slanted and curved walls are in bends.js.
 
@@ -31,7 +31,7 @@ export function simpleShapes({ pos, tri, col }) {
     const a = tri[t * 3] * 3, b = tri[t * 3 + 1] * 3, d = tri[t * 3 + 2] * 3, ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[d] - pos[a], vy = pos[d + 1] - pos[a + 1], vz = pos[d + 2] - pos[a + 2];
     const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], l = Math.hypot(...n) || 1; A[t] = l / 2; for (let i = 0; i < 3; i++) { N[t * 3 + i] = n[i] / l; P[t * 3 + i] = (pos[a + i] + pos[b + i] + pos[d + i]) / 3; }
   }
-  // a colour that stands for many: the middle one of each part, a little lighter, so nothing is a black hole
+  // a color that stands for many: the middle one of each part, a little lighter, so nothing is a black hole
   const paint = (list) => { if (!list.length) return [176, 170, 164]; const s = list.length > 900 ? list.filter((_, i) => i % Math.ceil(list.length / 900) === 0) : list, m = [0, 1, 2].map((i) => mid(s.map((t) => col[t * 3 + i]))); return m.map((v) => Math.round(v * 0.82 + 38)); };
 
   // walls: flat upright surface above desk height, piled up by where it stands; a tall pile is a wall
@@ -105,7 +105,7 @@ export function simpleShapes({ pos, tri, col }) {
 }
 
 // The flat faces of the shapes: { o: a corner, u, v: the two directions, w, h: lengths, n: which way it looks, color, kind }, and `edges`,
-// the outlines, two points a line. Walls look inwards only, so from outside you see over and through them into the room.
+// the outlines, two points a line. Walls look inward only, so from outside you see over and through them into the room.
 // Each face also says which shape it belongs to (`id`, `side`), whether it was painted (`flat`), and in `pic` the same face where the
 // video had it, if the shape has been moved or resized since: that is where its picture is taken from.
 export function facesOf({ floor, walls, blocks, bends = [] }) {
@@ -188,7 +188,7 @@ function press(f, w, h, { pos, tri, uv, px, W, H }) {
     }
   return C;
 }
-// Fill the holes of a picture (4 numbers a dot, the last one how sure): halve it until there are no holes, then bring the colours back down.
+// Fill the holes of a picture (4 numbers a dot, the last one how sure): halve it until there are no holes, then bring the colors back down.
 export function fill(C, w, h, plain) {
   if (w * h <= 1) { for (let i = 0; i < w * h; i++) { const s = C[i * 4 + 3]; for (let c = 0; c < 3; c++) C[i * 4 + c] = C[i * 4 + c] * s + plain[c] * (1 - s); } return; }
   const W = Math.ceil(w / 2), H = Math.ceil(h / 2), S = new Float32Array(W * H * 4);

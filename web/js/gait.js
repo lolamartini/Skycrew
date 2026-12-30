@@ -6,7 +6,7 @@
 export const THIGH = 0.38, SHIN = 0.38, ANKLE = 0.06, HIPS = THIGH + SHIN + ANKLE;
 const mix = (a, b, k) => a + (b - a) * k, clamp01 = (v) => Math.min(1, Math.max(0, v)), ease = (v) => v * v * (3 - 2 * v), TAU = Math.PI * 2;
 
-// How far one full stride (a left step and a right step) carries someone at this speed (m/s), in metres.
+// How far one full stride (a left step and a right step) carries someone at this speed (m/s), in meters.
 export const strideOf = (v) => (v < 1.4 ? 0.7 + 0.35 * Math.max(0.2, v) : v < 3 ? mix(1.19, 2.05, (v - 1.4) / 1.6) : Math.min(3, 2.05 + 0.3 * (v - 3)));
 // 0 for walking, 1 for running.
 export const runness = (v) => ease(clamp01((v - 1.7) / 1.1));
@@ -23,7 +23,7 @@ function foot(u, run, half, down, out) {
 }
 const f = { z: 0, y: 0, tip: 0 };
 // The pose at a point of the stride. `phase` is in radians (one stride is a full turn), `v` the speed. Fills and returns
-// `out`: hips (change of height), and for each side a thigh, knee, ankle, shoulder and elbow angle in radians, forward positive.
+// `out`: hips (change of height), and for each side a thigh, knee, ankle, shoulder, and elbow angle in radians, forward positive.
 export function gait(phase, v, out) {
   const run = runness(v), down = mix(0.58, 0.35, run), half = Math.min(0.37, (strideOf(v) * down) / 2), u0 = (((phase / TAU) % 1) + 1) % 1;
   const beat = Math.cos(2 * TAU * (u0 - down / 2)); // 1 when one leg is straight under the body

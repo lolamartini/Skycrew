@@ -1,8 +1,8 @@
 // Swoopera data model: what a project is made of. No drawing code here.
 //
-// Coordinates: metres. x = east, y = up (altitude above the take-off ground), z = south (so north is -z).
+// Coordinates: meters. x = east, y = up (altitude above the take-off ground), z = south (so north is -z).
 // Heading (yaw): compass degrees, 0 = north, 90 = east. Tilt (pitch): 0 = level, -90 = straight down.
-// Lens (focal): millimetres, "35 mm equivalent", the number photographers already know.
+// Lens (focal): millimeters, "35 mm equivalent", the number photographers already know.
 
 export const FORMAT = 'swoopera-project';
 export const VERSION = 1;
@@ -21,14 +21,14 @@ export const KINDS = {
   bee: { label: 'Bumblebee', h: 0.22, r: 0.16, aim: 0.1, icon: '🐝', air: true, soft: true, y: 1.2 }, // drawn about fifteen times life size, so a camera can find it
   model: { label: '3D model', h: 3, r: 2, aim: 1.8, icon: '📦', air: true }, // an imported file; its real size is in thing.dims
 };
-// Height, half-width and aim height of a thing at size 1. Imported models carry their own measurements.
+// Height, half-width, and aim height of a thing at size 1. Imported models carry their own measurements.
 export const dimsOf = (th) => (th.kind === 'model' && th.dims ? { ...KINDS.model, h: th.dims.h, r: th.dims.r, aim: th.dims.h * 0.6 } : KINDS[th.kind] || KINDS.person);
 
 // How a person looks. Women by default; every part can be chosen, and anything not chosen is picked from the
 // person's id, so the same person always looks the same.
 export const FIGURES = [{ id: 'woman', label: 'Woman' }, { id: 'man', label: 'Man' }];
 export const HAIR_STYLES = [{ id: 'bun', label: 'Messy bun' }, { id: 'long', label: 'Long waves' }, { id: 'pony', label: 'High ponytail' }, { id: 'bob', label: 'Bob with a fringe' },
-  { id: 'braids', label: 'Two plaits' }, { id: 'buns', label: 'Space buns' }, { id: 'curls', label: 'Curls' }, { id: 'pixie', label: 'Pixie cut' }, { id: 'crop', label: 'Short crop' }];
+  { id: 'braids', label: 'Two braids' }, { id: 'buns', label: 'Space buns' }, { id: 'curls', label: 'Curls' }, { id: 'pixie', label: 'Pixie cut' }, { id: 'crop', label: 'Short crop' }];
 export const HAIR_COLORS = ['#2b2024', '#5a3a26', '#8a5a34', '#d9b36c', '#b5482f', '#e8e2dc', '#f2a7c3', '#3d261b'];
 export const SKIN_TONES = ['#f6d3b8', '#e9b996', '#c98f68', '#a46c47', '#6f4a33', '#e3b48c'];
 export const GLASSES = [{ id: 'no', label: 'None' }, { id: 'yes', label: 'Round, rose gold' }, { id: 'black', label: 'Big and round, black' }];
@@ -171,7 +171,7 @@ function mend(p, fresh) {
   }
   p.shots = p.shots.filter((sh) => sh.keys.length > 0);
 }
-// How fast people on the set move, in metres a second.
+// How fast people on the set move, in meters a second.
 export const PACES = [{ v: 0.4, label: 'Drift' }, { v: 0.8, label: 'Stroll' }, { v: 1.4, label: 'Walk' }, { v: 3, label: 'Jog' }, { v: 5.5, label: 'Run' }, { v: 8, label: 'Bike' }, { v: 14, label: 'Car' }];
 export const REPEATS = { once: 'Stops at the end', loop: 'Goes round again', ping: 'Turns back' };
 

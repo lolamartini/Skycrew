@@ -68,7 +68,7 @@ function mission({ id, name, blurb, curved }) {
       add(0, 16, [0, 0, 0, 0], pad.lat, pad.lon, 0); // home: the take-off spot
       add(3, 22, [0, 0, 0, 0], pad.lat, pad.lon, high - T.y); // straight up to a height that clears the set
       speed(cruise); go(first, high); // across, above everything
-      const fixed = target && !shot.place && !(target.walk && target.walk.length); // a walking subject, or one kept off-centre, can't be a fixed point of interest
+      const fixed = target && !shot.place && !(target.walk && target.walk.length); // a walking subject, or one kept off-center, can't be a fixed point of interest
       if (fixed) { const a = aimAt(target, 0), g = ll(a); add(3, 201, [0, 0, 0, 0], g.lat, g.lon, a.y - T.y); } // keep camera on the subject
       // A point for the camera to look at during the second before sample i. (Plain headings do not work: at each waypoint
       // the drone first swings its nose round to where it is going.) It is far off, so that flying past it changes little.
@@ -83,7 +83,7 @@ function mission({ id, name, blurb, curved }) {
       // Stretches: a second each, or longer where the drone hardly moves. Points closer than about 1.5 m make it overshoot or stop.
       const stops = [0];
       for (let i = 1, way = 0; i <= n; i++) { way += gap(i, i - 1); if (!curved || way >= 1.5) { stops.push(i); way = 0; } else if (i === n) { if (stops.length > 1) stops.pop(); stops.push(n); } }
-      const left = samples.map(() => 0); for (let i = n - 1; i >= 0; i--) left[i] = left[i + 1] + gap(i, i + 1); // metres to the end
+      const left = samples.map(() => 0); for (let i = n - 1; i >= 0; i--) left[i] = left[i + 1] + gap(i, i + 1); // meters to the end
       for (let q = 1; q < stops.length; q++) {
         const a = stops[q - 1], b = stops[q], time = samples[b].t - samples[a].t; let way = 0;
         for (let i = a + 1; i <= b; i++) way += gap(i, i - 1);
@@ -105,11 +105,11 @@ function mission({ id, name, blurb, curved }) {
 export const ADAPTERS = [
   {
     id: 'swoopera', name: 'Swoopera flight plan', ext: '.flightplan.json', scope: 'film',
-    blurb: 'The open Swoopera format: every shot as a timed path (10 points a second) with heading, camera tilt and zoom. For your own drone software.',
+    blurb: 'The open Swoopera format: every shot as a timed path (10 points a second) with heading, camera tilt, and zoom. For your own drone software.',
     run(project) {
       const plan = {
         format: 'swoopera-flightplan', version: 1, film: project.name,
-        frame: 'ENU metres from the take-off point; heading in compass degrees; gimbalPitch 0 = level, -90 = straight down',
+        frame: 'ENU meters from the take-off point; heading in compass degrees; gimbalPitch 0 = level, -90 = straight down',
         home: takeoffOnMap(project),
         aspect: aspectOf(project),
         drone: project.drone,
@@ -125,7 +125,7 @@ export const ADAPTERS = [
     blurb: 'The same flight for drones that run PX4, in straight lines from point to point because PX4 has no curved waypoints. Not tried in any simulator: expect it to fly slower than planned.' }),
   {
     id: 'csv', name: 'Spreadsheet (CSV)', ext: '.csv', scope: 'shot',
-    blurb: 'The path as a table: time, position, heading, tilt, zoom and speed, with the run-up and the slowing down of a shot that starts or ends on the move. Handy for checking numbers or feeding other tools.',
+    blurb: 'The path as a table: time, position, heading, tilt, zoom, and speed, with the run-up and the slowing down of a shot that starts or ends on the move. Handy for checking numbers or feeding other tools.',
     run(project, shot) {
       const head = 'time_s,east_m,north_m,up_m,heading_deg,gimbal_pitch_deg,focal35_mm,speed_m_s,part';
       const map = fromTakeoff(takeoffOf(project));
@@ -139,7 +139,7 @@ export const ADAPTERS = [
   },
 ];
 
-// A shot's file is made at the shot's own place, with that place's drone, landscape and take-off spot.
+// A shot's file is made at the shot's own place, with that place's drone, landscape, and take-off spot.
 for (const a of ADAPTERS) if (a.scope === 'shot') for (const k of ['run', 'warn']) if (a[k]) { const f = a[k]; a[k] = (project, shot) => withPlace(project, shot.scene, (p) => f.call(a, p, shot)); }
 
 export const canRun = (adapter, project, shot) => !adapter.needsHome || hasHome(shot ? atPlace(project, shot.scene) : project);

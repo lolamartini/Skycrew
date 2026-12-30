@@ -24,7 +24,7 @@ Helpers you will want, all in `web/js/path.js`:
 - `sampleShot(shot, project.things, dt)`: the flight as a list of moments `dt` seconds apart, each with
   `t, x, y, z, yaw, pitch, focal, speed`.
 - `toENU(p)`: Swoopera's `x, y, z` to east, north, up.
-- `toLatLon(home, east, north)`: metres to latitude and longitude.
+- `toLatLon(home, east, north)`: meters to latitude and longitude.
 - `takeoffOf(project)`: the take-off spot on the set. Measure everything from there, not from the middle of the set.
   `settings.home` is the middle of the set on the map; `takeoffOnMap(project)` in `exporters.js` gives the spot's own
   latitude and longitude.
@@ -38,7 +38,7 @@ won't do (for example, waypoint missions can't hold exact timing).
 | Adapter | State |
 |---|---|
 | Swoopera flight plan | The reference. See `FLIGHT-PLAN-FORMAT.md`. |
-| ArduPilot mission (`QGC WPL 110`) | Experimental. Flown in ArduPilot's simulator, never on a real drone. Goes straight up from the take-off spot to a safe height (22), crosses to above the first point, comes down and holds three seconds (16), then flies the shot in spline waypoints (82), looking at the subject when it stands still in the middle of the picture, otherwise at a far point that moves with every stretch (201, with 112 for slow turns). Then up, back across and down on the H (21). |
+| ArduPilot mission (`QGC WPL 110`) | Experimental. Flown in ArduPilot's simulator, never on a real drone. Goes straight up from the take-off spot to a safe height (22), crosses to above the first point, comes down, and holds three seconds (16), then flies the shot in spline waypoints (82), looking at the subject when it stands still in the middle of the picture, otherwise at a far point that moves with every stretch (201, with 112 for slow turns). Then up, back across, and down on the H (21). |
 | PX4 mission (`QGC WPL 110`) | Experimental and not tried anywhere. The same, with one straight waypoint a second. |
 | CSV | For spreadsheets and other tools. |
 

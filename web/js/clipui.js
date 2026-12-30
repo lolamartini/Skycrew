@@ -2,12 +2,12 @@
 //   1. choose the part of the clip, and mark anyone who should walk in the film too
 //   2. watch it work (reading frames, following details, solving the camera)
 //   3. give it a size and a place on the set, then add it to the film
-// The maths is in clip.js; this file only shows pictures and asks questions. The clip never leaves the computer.
+// The math is in clip.js; this file only shows pictures and asks questions. The clip never leaves the computer.
 
 import { createTracker, solveClip, placeClip, boxRoute, pictureGap, findCuts } from './clip.js';
 import { compassName } from './presets.js';
 
-const WORK = 640; // the long side of the small grey picture the solver looks at
+const WORK = 640; // the long side of the small gray picture the solver looks at
 const RATE = 12, MOST = 480; // pictures a second taken from the clip, and the most it will take
 const STRIP_W = 1144, STRIP_H = 112; // the strip of small pictures under the clip
 const KINDS = [['person', 'Person'], ['car', 'Car'], ['cat', 'Cat']];
@@ -86,7 +86,7 @@ export function createClipImport({ dlg, openDialog, toast, esc, add }) {
     $('[data-clip=go]').disabled = len < 1;
     const sb = $('#clip-shot'); if (sb) sb.hidden = !job.cuts.length;
   }
-  function layout() { // where the chosen part, the greyed-out rest and the white line sit on the strip
+  function layout() { // where the chosen part, the grayed-out rest, and the white line sit on the strip
     const sel = $('#clip-sel'); if (!sel || !job) return;
     const pc = (t) => `${(100 * t) / job.dur}%`;
     sel.style.left = pc(job.t0); sel.style.width = pc(job.t1 - job.t0);
@@ -361,7 +361,7 @@ export function createClipImport({ dlg, openDialog, toast, esc, add }) {
     const { sol, clip } = job, rep = sol.report;
     if (!sol.ok) {
       return openDialog(`<h1>I could not work this one out</h1><p class="sub">${esc(sol.why || 'The camera could not be found in this clip.')}</p>
-        <p class="hint">What helps: a part of the clip where the camera really travels (not only turns or zooms), a background with detail in it (trees, buildings, rocks; not sky, water or mist), a steady picture without heavy blur, and one shot with no cuts.</p>
+        <p class="hint">What helps: a part of the clip where the camera really travels (not only turns or zooms), a background with detail in it (trees, buildings, rocks; not sky, water, or mist), a steady picture without heavy blur, and one shot with no cuts.</p>
         <div class="buttons"><span class="grow"></span><button data-clip="back">Back</button><button class="primary" data-close>Close</button></div>`);
     }
     const first = placeClip(sol, {}), turn = first.info.turn, followed = clip.boxes.filter((b) => b.frames.length >= 3);
@@ -378,7 +378,7 @@ export function createClipImport({ dlg, openDialog, toast, esc, add }) {
       ${sol.points && sol.points.length ? `<div class="clipview" id="clip-eye" hidden><canvas id="clip-eye-cv" width="${job.w}" height="${job.h}"></canvas></div>
       <div class="clipplay"><button data-clip="eye" id="clip-eye-btn">▶ Check it by eye</button><span class="hint" id="clip-eye-say"></span></div>` : ''}
       ${notes.length ? `<p class="warn">Worth knowing: ${esc(notes.join('; '))}.</p>` : ''}
-      <p class="hint">A clip has no metres in it and no compass, so tell Swoopera what you know. Everything can be reshaped afterwards.</p>
+      <p class="hint">A clip has no meters in it and no compass, so tell Swoopera what you know. Everything can be reshaped afterward.</p>
       <div class="form clipform">
         ${turn ? '' : `<label class="row"><span>Size it by</span><select id="place-by"><option value="travel">how far the camera travels</option>${first.info.groundSeen ? '<option value="height">how high the camera starts</option>' : ''}${job.person && first.info.groundSeen ? '<option value="person">the height of the person I marked</option>' : ''}</select></label>
         <label class="row"><span>The camera travels</span><input type="number" id="place-travel" min="0.5" max="5000" step="0.5" value="${job.ask.travel}"><em>m</em></label>`}

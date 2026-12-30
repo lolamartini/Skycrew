@@ -6,7 +6,7 @@
 // deep inside the crown and brighter at the edges, which is what gives a tree its depth.
 //
 // Every style has several variants grown from different seeds, plus a lighter version for trees far away.
-// Shapes, pictures and materials are made once and shared by every tree.
+// Shapes, pictures, and materials are made once and shared by every tree.
 
 import * as THREE from 'three';
 
@@ -65,7 +65,7 @@ function tube(B, pts, radii, sides, tint) {
 }
 
 // A flat card from `base`, `U` long and `V` wide, drooping by `sag` at its tip. Visible from both sides.
-// `normalAt` says which way each corner faces for lighting: we point them outwards from the crown so the
+// `normalAt` says which way each corner faces for lighting: we point them outward from the crown so the
 // whole tree shades like one soft volume instead of a pile of flat cards.
 const _p = new V3(), _c = new THREE.Color();
 function card(B, base, U, V, sag, normalAt, c0, c1) {
@@ -175,7 +175,7 @@ function shrub(seed, green, fine) {
 const RECIPES = { pine, round, shrub };
 export const VARIANTS = 4;
 const shapes = new Map();
-// The shape of one tree. Same style, colour and variant always give the same tree.
+// The shape of one tree. Same style, color, and variant always give the same tree.
 export function treeGeometry(style, color, variant = 0, fine = true) {
   const key = `${style}|${color}|${variant}|${fine}`;
   if (!shapes.has(key)) shapes.set(key, (RECIPES[style] || pine)(1000 + variant * 7919 + style.length * 31, new THREE.Color(color), fine));
@@ -336,7 +336,7 @@ function hash3(x, y, z, seed) {
   return mix(mix(mix(h(xi, yi, zi), h(xi + 1, yi, zi), u), mix(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), u), w),
     mix(mix(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), u), mix(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), u), w), q);
 }
-// Stone: speckles, pits and a few hairline cracks.
+// Stone: speckles, pits, and a few hairline cracks.
 export function rockMaterial() {
   if (mats.has('rock')) return mats.get('rock');
   const cv = document.createElement('canvas'); cv.width = cv.height = 256;

@@ -28,7 +28,7 @@ export function shotFacts(project, shot, samples, height) {
   let round = 0; // how far the drone goes round the subject, in degrees
   if (who) for (let i = 1; i < samples.length; i++) { const p = bearing(ref(samples[i - 1]), samples[i - 1]), q = bearing(ref(samples[i]), samples[i]); round += ((q - p + 540) % 360) - 180; }
   const da = Math.hypot(a.x - ref(a).x, a.z - ref(a).z), db = Math.hypot(b.x - ref(b).x, b.z - ref(b).z), words = [];
-  if (Math.abs(round) > 40) words.push(`circle ${round > 0 ? 'clockwise' : 'anticlockwise'} about ${n0(Math.abs(round) / 5) * 5}° round ${name}`);
+  if (Math.abs(round) > 40) words.push(`circle ${round > 0 ? 'clockwise' : 'counterclockwise'} about ${n0(Math.abs(round) / 5) * 5}° round ${name}`);
   if (Math.abs(db - da) > least) words.push(`${db > da ? 'back away' : 'close in'} from ${m(da)} to ${m(db)} m`);
   if (Math.abs(b.y - a.y) > (room ? 0.3 : 1)) words.push(`${b.y > a.y ? 'rise' : 'come down'} from ${n1(a.y - T.y)} to ${n1(b.y - T.y)} m`);
   if (Math.abs(b.focal - a.focal) > 2) words.push(`zoom ${b.focal > a.focal ? 'in' : 'out'} from ${n0(a.focal)} to ${n0(b.focal)} mm`);

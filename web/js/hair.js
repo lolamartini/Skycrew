@@ -1,15 +1,15 @@
 // Swoopera hair: the one place where the little people get more detail than they strictly need.
 //
 // The figures are deliberately simple, so their hair carries their character. Every style is sculpted from the same
-// three pieces, all measured from the middle of the head (a ball 0.2 m in radius, face towards -z):
+// three pieces, all measured from the middle of the head (a ball 0.2 m in radius, face toward -z):
 //   - a scalp: a shell that sits just outside the head and ends in a real hairline (high on the forehead, down
 //     past the ears, lower at the nape), with fine grooves so it reads as combed strands. It can never cut into
 //     the head, because every point of it is further out than the head is.
 //   - locks: tapering ribbons of hair that follow a path (a fringe, a tail, a stray wisp), ridged along their length.
-//   - extras: buns coiled from locks, plaits, curls, and the ribbons, scrunchies and flowers that go with them.
-// Hair is coloured corner by corner in greys (grooves dark, a band of shine near the crown); the hair colour is
-// the material's own colour, so one shape serves every colour. Accessories come back as a second shape, which
-// the stage paints in the colour of the person's clothes.
+//   - extras: buns coiled from locks, braids, curls, and the ribbons, scrunchies, and flowers that go with them.
+// Hair is colored corner by corner in grays (grooves dark, a band of shine near the crown); the hair color is
+// the material's own color, so one shape serves every color. Accessories come back as a second shape, which
+// the stage paints in the color of the person's clothes.
 //
 // Each style is built once, the first time someone wears it, and shared by everyone who does.
 
@@ -115,7 +115,7 @@ function wisps(B, R, long = true) {
     lock(B, [P(sg * 26, 24, 0.223), P(sg * 46, 56, 0.229), a, new V3(a.x * 1.04, -0.09, a.z * 1.02), new V3(a.x * 1.0, -0.16, a.z * 1.12)], 0.014, { flat: 0.55, root: 0.7 });
   }
 }
-// A loose strand that leaves the head at (turn, down) and hangs `len` metres in a soft corkscrew, staying just
+// A loose strand that leaves the head at (turn, down) and hangs `len` meters in a soft corkscrew, staying just
 // clear of the face and neck all the way down.
 let LOOSE = null, loosed = 0; // while a style is being built: loose strands go into a shape of their own, so they can sway
 function tendril(B, R, turn, down, len, w = 0.011, twist = 1) {
@@ -152,7 +152,7 @@ function bun(B, R, c, size, strays = 7) {
     lock(B, [c.clone().addScaledVector(dir, size * 0.8), c.clone().addScaledVector(dir, size * 0.8 + len * 0.55).addScaledVector(bend, 0.4), c.clone().addScaledVector(dir, size * 0.8 + len).add(bend).addScaledVector(up, -len * 0.35)], 0.0075, { flat: 0.7, root: 1, hub: c, segs: 8 });
   }
 }
-// A bow: two loops, a knot and two tails.
+// A bow: two loops, a knot, and two tails.
 function bow(T, c, s, ry = 0) {
   for (const sg of [-1, 1]) { T.add(BALL, at(c.clone().add(new V3(sg * s * 0.95, 0, 0).applyAxisAngle(new V3(0, 1, 0), ry)), s, 0, ry, sg * 0.35, s * 0.62, s * 0.34)); T.add(BALL, at(c.clone().add(new V3(sg * s * 0.5, -s * 1.0, 0).applyAxisAngle(new V3(0, 1, 0), ry)), s * 0.3, 0, ry, sg * 0.45, s * 0.75, s * 0.14)); }
   T.add(BALL, at(c, s * 0.36));
@@ -162,7 +162,7 @@ function flower(T, c, s) { for (let i = 0; i < 5; i++) T.add(BALL, at(c.clone().
 // ---- the styles ------------------------------------------------------------------------------------------
 
 const STYLES = {
-  // Pulled up into a knot that is coming undone: stray ends, loose strands by the face, a scrunchie and a hair stick.
+  // Pulled up into a knot that is coming undone: stray ends, loose strands by the face, a scrunchie, and a hair stick.
   bun(B, T, R) {
     scalp(B, { line: hairline(50, 97, 118), grooves: 38, swirl: 0.15, puff: 0.02 });
     wisps(B, R, false);
@@ -215,7 +215,7 @@ const STYLES = {
     }
     T.add(BALL, at(P(-56, 50, 0.246), 0.03, 0, 0.9, 0.5, 0.011, 0.011)); T.add(BALL, at(P(-50, 57, 0.245), 0.03, 0, 0.8, 0.5, 0.011, 0.011));
   },
-  // Two plaits brought forward over the shoulders, each finished with a bow.
+  // Two braids brought forward over the shoulders, each finished with a bow.
   braids(B, T, R) {
     scalp(B, { line: hairline(50, 99, 120), grooves: 34, swirl: 0.1 });
     sweptFringe(B, R, 0, -56, 56, 9);
@@ -265,7 +265,7 @@ const STYLES = {
 };
 
 const cache = new Map();
-// The shapes for a hairstyle: `hair` (take the hair colour) and `trim` (ribbons and the like, or null).
+// The shapes for a hairstyle: `hair` (take the hair color) and `trim` (ribbons and the like, or null).
 export function hairGeometry(style) {
   const id = STYLES[style] ? style : 'crop';
   if (!cache.has(id)) {

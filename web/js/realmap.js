@@ -1,10 +1,10 @@
-// A real place from open map data: ground heights, buildings, roads, woods, water and power lines round one point on the map.
+// A real place from open map data: ground heights, buildings, roads, woods, water, and power lines round one point on the map.
 // Pure: fetching and reading pictures are handed in. Two steps:
 //   gatherPlace(…) asks the map servers and packs what matters into a few dozen kilobytes, which are kept inside the film;
 //   placeWorld(…) turns that back into a landscape with the same shape as the invented ones in terrain.js.
 //
-// Set axes as everywhere: x east, z south, metres from the middle of the set; the ground in the middle is height 0.
-// What is real and what is not: outlines and roads are mapped, usually good to a metre or two. Heights of the ground come from
+// Set axes as everywhere: x east, z south, meters from the middle of the set; the ground in the middle is height 0.
+// What is real and what is not: outlines and roads are mapped, usually good to a meter or two. Heights of the ground come from
 // surveys with a point every 10 to 30 m. Many buildings have no height on the map: theirs is a guess and marked as one.
 // Woods are real, but where each tree in them stands is made up. Wires are drawn on maps now and then, never all of them.
 
@@ -13,7 +13,7 @@ import { tileX, tileY, lonOf, latOf, openArchive, readTile, newest } from './map
 import { metresPerDegree } from './path.js';
 
 export const HEIGHTS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/', SHAPES = 'https://overturemaps-extras-us-west-2.s3.amazonaws.com/';
-export const CREDIT = '© OpenStreetMap contributors, Overture Maps Foundation. Land cover: ESA WorldCover 2021. Ground heights: Mapzen/AWS terrain tiles, from USGS, NOAA, Copernicus and national surveys.';
+export const CREDIT = '© OpenStreetMap contributors, Overture Maps Foundation. Land cover: ESA WorldCover 2021. Ground heights: Mapzen/AWS terrain tiles, from USGS, NOAA, Copernicus, and national surveys.';
 export const NEAR = 504, STEP = 8, FAR = 1700, WIDE = 50; // the detailed middle and its grid; the surroundings and theirs
 const N = (NEAR * 2) / STEP + 1, M = (FAR * 2) / WIDE + 1, REACH = 720; // buildings are kept a little past the detailed middle, so the view does not end at its edge
 export const GROUND = { grass: 0, wood: 1, scrub: 2, crop: 3, bare: 4, sand: 5, water: 6, paved: 7, pitch: 8, snow: 9, marsh: 10 };
@@ -51,7 +51,7 @@ export function cutRing(r, s) {
   }
   return r;
 }
-// Leaves out points that add less than `tol` metres.
+// Leaves out points that add less than `tol` meters.
 export function thin(r, tol, closed = true) {
   const n = r.length / 2; if (n < (closed ? 4 : 3)) return r;
   const keep = new Uint8Array(n), run = (a, b) => { let far = 0, at = -1; for (let i = a + 1; i < b; i++) { const d = toSegment(r[i * 2], r[i * 2 + 1], r[a * 2], r[a * 2 + 1], r[b * 2], r[b * 2 + 1]); if (d > far) { far = d; at = i; } } if (far > tol) { keep[at] = 1; run(a, at); run(at, b); } };
@@ -61,7 +61,7 @@ export function thin(r, tol, closed = true) {
   return closed && out.length < 6 ? r : out;
 }
 
-// ---- numbers as text: whole numbers of 16 bits, lengths in decimetres
+// ---- numbers as text: whole numbers of 16 bits, lengths in decimeters
 
 const pack = (list) => { const a = Int16Array.from(list, (v) => clamp(Math.round(v), -32768, 32767)); return bytesToBase64(new Uint8Array(a.buffer)); };
 const unpack = (text) => { const b = base64ToBytes(text); return new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.byteLength & ~1))); };
@@ -79,7 +79,7 @@ function groundOf(layer, p) {
   return -1;
 }
 const ROAD = { motorway: 14, trunk: 12, primary: 10, secondary: 9, tertiary: 8, residential: 6.5, unclassified: 6, living_street: 6, service: 4, unknown: 4, pedestrian: 5, track: 3, cycleway: 2.5, footway: 1.8, path: 1.4, steps: 1.8, bridleway: 1.8 };
-// How high a building is: [metres, is that a guess?]
+// How high a building is: [meters, is that a guess?]
 function heightOf(p, size) {
   if (p.height > 0) return [Math.min(p.height, 830), false];
   if (p.num_floors > 0) return [Math.min(p.num_floors * 3.2 + 1, 830), true];
@@ -92,7 +92,7 @@ function heightOf(p, size) {
 export async function gatherPlace({ lat, lon, name }, { get, pixels, say = () => {} }) {
   const K = metresPerDegree(lat), X = (lo) => ((((lo - lon + 540) % 360) + 360) % 360 - 180) * K.lon, Z = (la) => (lat - la) * K.lat;
   const tiles = (z, reach) => { const a = reach / K.lon, b = reach / K.lat, out = [], n = 2 ** z; for (let y = Math.floor(tileY(lat + b, z)); y <= Math.floor(tileY(lat - b, z)); y++) for (let x = Math.floor(tileX(lon - a, z)); x <= Math.floor(tileX(lon + a, z)); x++) if (y >= 0 && y < n) out.push([((x % n) + n) % n, y, x]); return out; };
-  // ---- ground heights: pictures whose colours are numbers
+  // ---- ground heights: pictures whose colors are numbers
   say('Fetching the shape of the ground…', 0.02);
   const heights = async (z, reach) => { const T = new Map(); await Promise.all(tiles(z, reach).map(async ([x, y, col]) => T.set(col + ',' + y, await pixels(await get(`${HEIGHTS}${z}/${x}/${y}.png`)))));
     const at = (px, py) => { const cx = Math.floor(px / 256), cy = Math.floor(py / 256), t = T.get(cx + ',' + cy); if (!t) return NaN; const i = ((py - cy * 256) * t.w + (px - cx * 256)) * 4; return t.rgba[i] * 256 + t.rgba[i + 1] + t.rgba[i + 2] / 256 - 32768; };
@@ -102,12 +102,12 @@ export async function gatherPlace({ lat, lon, name }, { get, pixels, say = () =>
   say('Asking for the newest map…', 0.2);
   const release = newest(new TextDecoder().decode(await get(`${SHAPES}?list-type=2&delimiter=/&prefix=tiles/`)));
   if (!release) throw new Error('The map server does not say which map is the newest.');
-  let done = 0, all = 1; const step = () => say('Fetching buildings, roads, woods and water…', 0.22 + (0.7 * ++done) / all);
+  let done = 0, all = 1; const step = () => say('Fetching buildings, roads, woods, and water…', 0.22 + (0.7 * ++done) / all);
   const layer = async (file, reach, names) => {
     const a = await openArchive(`${SHAPES}${release}${file}.pmtiles`, get), z = a.maxZoom, list = tiles(z, reach); all += list.length;
     const got = await Promise.all(list.map(async ([x, y, col]) => { const b = await a.tile(z, x, y); step(); return b ? { col, y, z, layers: readTile(b, names) } : null; }));
     const out = [];
-    for (const t of got) if (t) for (const [n, L] of Object.entries(t.layers)) for (const s of L.shapes) { // tile units -> metres from the middle
+    for (const t of got) if (t) for (const [n, L] of Object.entries(t.layers)) for (const s of L.shapes) { // tile units -> meters from the middle
       out.push({ layer: n, type: s.type, p: s.props, rings: s.rings.map((r) => { const q = new Array(r.length); for (let i = 0; i < r.length; i += 2) { q[i] = X(lonOf(t.col + r[i] / L.extent, z)); q[i + 1] = Z(latOf(t.y + r[i + 1] / L.extent, z)); } return q; }) });
     }
     return out;
@@ -192,7 +192,7 @@ export function placeWorld(id, d, shapes) { // `shapes`: how big the kinds of tr
   for (let n = 0, tries = 0; n < 450 && tries < 6000; tries++) { const a = hash(tries, 11) * Math.PI * 2, r = NEAR + hash(tries, 12) ** 1.4 * 1000, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.max(Math.abs(x), Math.abs(z)) > NEAR && kindAt(x, z) === 1) { plant(x, z, tries + 5e5, false); n++; } }
   [...trees].sort((a, b) => a.x * a.x + a.z * a.z - b.x * b.x - b.z * b.z).forEach((t, i) => { t.fine = i < 160 && Math.hypot(t.x, t.z) < 200; }); // only so many are drawn in full detail
   const treeAt = finder(trees, 24, (t) => [t.x - T.r * t.s - 1, t.z - T.r * t.s - 1, t.x + T.r * t.s + 1, t.z + T.r * t.s + 1]);
-  // What is in the way at a point, with `room` metres to spare: '' for nothing, or its name.
+  // What is in the way at a point, with `room` meters to spare: '' for nothing, or its name.
   const hit = (x, y, z, room = 1) => {
     for (const b of blockAt(x, z)) if (y < b.top + room && y > b.foot + b.low - room && (insideRing(b.r, x, z) || (room > 0 && toEdge(b.r, x, z) < room * 2))) return b.guess ? 'guess' : 'building';
     for (const w of wireAt(x, z)) if (room > 0 && y < ground(x, z) + w.h + 5 * room && toSegment(x, z, ...w.r) < 8 * room) return 'wires';

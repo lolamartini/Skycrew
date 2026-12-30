@@ -97,17 +97,17 @@ export function createTools({ pass, S, stage, thing, commit, redraw, inspect, to
   function panel(th) {
     const on = (k) => (tool && tool.kind === k ? 'on' : ''), n = (k, label, v, min, max, unit = 'm') => `<label class="row"><span>${label}</span><input type="number" data-shape="${k}" value="${Math.round(v * 100) / 100}" min="${min}" max="${max}" step="0.05"><em>${unit}</em></label>`;
     let h = `<div class="pair"><button data-tool="tape" class="${on('tape')}" title="Click two points to see how far apart they are, and correct the size of the room">📏 Measure</button><button data-tool="join" class="${on('join')}" title="Put this room against another one, doorway to doorway">🚪 Join to a room</button></div>
-      <div class="pair"><button data-tool="shape" class="${on('shape')}" title="Move, resize, paint, add or delete walls and boxes, and cut doorways">✎ Change shapes</button><button data-tool="wipe" class="${on('wipe')}" title="Brush away smears and people who were in the video">🖌 Clean pictures</button></div><button data-tool="pass" class="${on('pass')}" title="Makes a new shot that flies straight through a doorway you click">🎬 Fly through a doorway</button>`;
+      <div class="pair"><button data-tool="shape" class="${on('shape')}" title="Move, resize, paint, add, or delete walls and boxes, and cut doorways">✎ Change shapes</button><button data-tool="wipe" class="${on('wipe')}" title="Brush away smears and people who were in the video">🖌 Clean pictures</button></div><button data-tool="pass" class="${on('pass')}" title="Makes a new shot that flies straight through a doorway you click">🎬 Fly through a doorway</button>`;
     if (droneOf(S.project, S.sceneId).profile !== 'indoor') h += '<button data-tool-do="indoors" title="A small slow drone, 1 m from people, a low ceiling. All of it can be changed in the Drone panel">Set the drone up for indoors</button>';
     if (!tool || tool.kind !== 'shape') return h;
     const S0 = stage.shapesOf(th), s = S0 && tool.id && shapeIn(S0, tool.id);
     h += `<h2 class="sub2" id="shape-head">${s ? { wall: 'This wall', block: 'This box', bend: s.line && s.line.length > 4 ? 'This curved wall' : 'This slanted wall' }[kindOf(s)] : 'Shapes'}</h2>`;
     if (s) {
-      h += `<label class="row"><span>Colour</span><input type="color" data-shape="paint" value="${hex(s.paint || s.color)}"></label>${s.paint && (!s.own || s.like) ? '<button data-tool-do="unpaint">Use the pictures again</button>' : ''}`;
+      h += `<label class="row"><span>Color</span><input type="color" data-shape="paint" value="${hex(s.paint || s.color)}"></label>${s.paint && (!s.own || s.like) ? '<button data-tool-do="unpaint">Use the pictures again</button>' : ''}`;
       if (s.axis) h += n('len', 'Length', s.to - s.from, 0.1, 100) + n('h', 'Height', s.h, 0.1, 20) + `<button data-tool-do="turnwall" title="Which side of the wall can be seen">Face the other way</button><button data-tool-do="door">＋ Cut a doorway</button>` + (s.doors || []).map((q, i) => `<div class="doorbox">${n(`door.${i}.at`, `Doorway ${i + 1}, along`, q.at - s.from, 0, 100)}${n(`door.${i}.w`, 'Width', q.w, 0.4, 10)}${n(`door.${i}.h`, 'Height', q.h, 0.5, 10)}<button data-tool-do="undoor" data-i="${i}">✕ Fill it in</button></div>`).join('');
       else if (s.line) h += n('len', 'Length', lengthOf(s.line), 0.1, 100) + n('h', 'Height', s.h, 0.1, 20) + '<button data-tool-do="turnwall" title="Which side of the wall can be seen">Face the other way</button>';
       else h += n('w', 'Width', s.w, 0.05, 50) + n('d', 'Depth', s.d, 0.05, 50) + n('h', 'Height', s.h, 0.05, 20);
-      if (kindOf(s) !== 'block') h += (s.doors || []).length ? '<p class="hint">A wall with a doorway cannot be slanted.</p>' : '<div class="pair"><button data-tool-do="spin" data-by="-5" title="Five degrees anticlockwise, seen from above">↺ Turn 5°</button><button data-tool-do="spin" data-by="5" title="Five degrees clockwise, seen from above">↻ Turn 5°</button></div>';
+      if (kindOf(s) !== 'block') h += (s.doors || []).length ? '<p class="hint">A wall with a doorway cannot be slanted.</p>' : '<div class="pair"><button data-tool-do="spin" data-by="-5" title="Five degrees counterclockwise, seen from above">↺ Turn 5°</button><button data-tool-do="spin" data-by="5" title="Five degrees clockwise, seen from above">↻ Turn 5°</button></div>';
       h += '<div class="pair"><button data-tool-do="copy" title="Ctrl+D">⧉ Duplicate</button><button data-tool-do="remove" title="Delete">✕ Delete it</button></div>';
     } else h += '<p class="hint">Click a wall or a box in the picture.</p>';
     h += `<div class="pair"><button data-tool-do="addblock">＋ A box</button><button data-tool-do="addwall">＋ A wall</button></div>${th.shapes ? '<button data-tool-do="reset" title="Back to the shapes Swoopera found, with their pictures">↺ Start again from the video</button>' : ''}
@@ -116,7 +116,7 @@ export function createTools({ pass, S, stage, thing, commit, redraw, inspect, to
   }
   function act(b) {
     if (b.dataset.tool) return start(b.dataset.tool); const what = b.dataset.toolDo;
-    if (what === 'resize') { const t = thing(tool.pts[0].thing), v = Number(document.querySelector('#tape-real').value), k = v / length(); if (!(v > 0) || !(k > 0.02 && k < 50)) return toast('Type the real distance first, in metres.'); carry(t); around(t, S.project.things.filter((q) => q !== t && isPlace(q)), () => { t.size = Math.round((t.size || 1) * k * 1000) / 1000; }); settle(); tool.pts = []; commit(); show(); return toast(`${t.name} is now ${k > 1 ? 'bigger' : 'smaller'}, so that distance is ${f2(v)} m.`); }
+    if (what === 'resize') { const t = thing(tool.pts[0].thing), v = Number(document.querySelector('#tape-real').value), k = v / length(); if (!(v > 0) || !(k > 0.02 && k < 50)) return toast('Type the real distance first, in meters.'); carry(t); around(t, S.project.things.filter((q) => q !== t && isPlace(q)), () => { t.size = Math.round((t.size || 1) * k * 1000) / 1000; }); settle(); tool.pts = []; commit(); show(); return toast(`${t.name} is now ${k > 1 ? 'bigger' : 'smaller'}, so that distance is ${f2(v)} m.`); }
     if (what === 'indoors') return 'indoors';
     const r = room(), M = r && mine(r), s = M && tool.id && shapeIn(M, tool.id); if (!M) return;
     const spot = () => { const v = stage.viewpoint().t, e = r.shape.vox, lim = (q, a, n) => Math.min(a + n * e.cell - 0.5, Math.max(a + 0.5, q)), [x, z] = toRoom(r, v[0], v[2]); return [lim(x, e.ox, e.nx), lim(z, e.oz, e.nz)]; };
@@ -129,14 +129,14 @@ export function createTools({ pass, S, stage, thing, commit, redraw, inspect, to
     else if (what === 'undoor') dropDoor(M, tool.id, Number(b.dataset.i));
     commit(); show(); inspect();
   }
-  function set(el) { // a number or a colour in the panel
+  function set(el) { // a number or a color in the panel
     const r = room(), M = r && mine(r), s = M && tool.id && shapeIn(M, tool.id), k = el.dataset.shape; if (!s) return;
     if (k === 'paint') change(M, tool.id, { paint: rgb(el.value) });
     else { const v = Number(el.value); if (el.value.trim() === '' || !Number.isFinite(v)) return inspect(); const c = Math.min(Number(el.max), Math.max(Number(el.min), v)); if (k === 'len' && s.line) stretch(M, tool.id, c); else if (k === 'len') { const m = (s.from + s.to) / 2; change(M, tool.id, { from: m - c / 2, to: m + c / 2 }); } else if (k.startsWith('door.')) { const [, i, f] = k.split('.'), doors = s.doors.map((q, j) => (j === Number(i) ? { ...q, seen: undefined, [f]: f === 'at' ? s.from + c : c } : q)); change(M, tool.id, { doors: doors.map((q) => ({ ...q, h: Math.min(q.h, s.h), w: Math.min(q.w, s.to - s.from - 0.1) })) }); } else change(M, tool.id, { [k]: c }); }
     commit(); show(); inspect();
   }
   // Keys that would otherwise act on the whole room: while a tool is out they act on the chosen wall or box, never on the room.
-  // `what` is 'remove', 'copy' or [dx, dz, up] in metres on the set. True if it was used up here.
+  // `what` is 'remove', 'copy' or [dx, dz, up] in meters on the set. True if it was used up here.
   function key(what) {
     if (!tool || (tool.kind === 'tape' && !tool.room)) return false; if (tool.kind !== 'shape') { if (what === 'remove') toast('Press Done first, then Delete takes away what is chosen.'); return true; }
     if (!tool.id) { toast('Click a wall or a box first.'); return true; } if (typeof what === 'string') { act({ dataset: { toolDo: what } }); return true; }
